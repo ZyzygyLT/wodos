@@ -24,6 +24,7 @@ describe("POST /api/groups/invites/[id]/accept", () => {
     ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
       id: "group-1",
       name: "Exploradores",
+      clanId: null,
       _count: { groupMembers: 9 },
     })
     ;(mockDb.groupMember.findUnique as Mock).mockResolvedValue(null)
@@ -52,6 +53,7 @@ describe("POST /api/groups/invites/[id]/accept", () => {
     ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
       id: "group-1",
       name: "Exploradores",
+      clanId: null,
       _count: { groupMembers: 10 },
     })
 

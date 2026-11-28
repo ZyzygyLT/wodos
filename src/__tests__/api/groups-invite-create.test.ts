@@ -18,6 +18,7 @@ describe("POST /api/groups/[id]/invite", () => {
       id: "group-1",
       name: "Exploradores",
       leaderId: "hero-1",
+      clanId: null,
       groupMembers: [],
       _count: { groupMembers: 1 },
     })
