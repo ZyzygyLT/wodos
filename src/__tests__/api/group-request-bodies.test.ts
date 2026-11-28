@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Mock } from "vitest"
+import { auth } from "@/auth"
+import { getActiveHeroByUserId } from "@/lib/hero-utils"
+import { mockDb } from "../setup"
+
+vi.mock("@/lib/hero-utils", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/hero-utils")>("@/lib/hero-utils")
+  return { ...actual, getActiveHeroByUserId: vi.fn() }
+})
+
+const groupParams = { params: Promise.resolve({ id: "group-1" }) }
+
+function request(body: string) {
+  return new Request("http://localhost/api/groups", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+  })
+}
+
+describe("group mutation request bodies", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(auth as Mock).mockResolvedValue({ user: { id: "user-1" } })
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-1" })
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({ id: "group-1", leaderId: "hero-1" })
+  })
+
+  const routes = [
+    {
+      name: "create",
+      load: async () => (await import("@/app/api/groups/route")).POST,
+      params: undefined,
+      blocked: () => {
+        expect(mockDb.clanGroup.count).not.toHaveBeenCalled()
+        expect(mockDb.clanGroup.create).not.toHaveBeenCalled()
+      },
+    },
+    {
+      name: "kick",
+      load: async () => (await import("@/app/api/groups/[id]/kick/route")).POST,
+      params: groupParams,
+      blocked: () => expect(mockDb.groupMember.findUnique).not.toHaveBeenCalled(),
+    },
+    {
+      name: "transfer",
+      load: async () => (await import("@/app/api/groups/[id]/transfer/route")).POST,
+      params: groupParams,
+      blocked: () => expect(mockDb.groupMember.findUnique).not.toHaveBeenCalled(),
+    },
+  ] as const
+
+  for (const route of routes) {
+    describe(route.name, () => {
+      it("returns 400 for malformed JSON without performing the mutation", async () => {
+        const post = await route.load()
+        const response = await post(request("{invalid json"), route.params as never)
+
+        expect(response.status).toBe(400)
+        expect(await response.json()).toEqual({ error: "JSON inválido" })
+        route.blocked()
+      })
+
+      it.each(["null", "[]", '"invalid"'])("rejects non-object JSON body %s", async body => {
+        const post = await route.load()
+        const response = await post(request(body), route.params as never)
+
+        expect(response.status).toBe(400)
+        expect(await response.json()).toEqual({ error: "Solicitud inválida" })
+        route.blocked()
+      })
+    })
+  }
+})

@@ -15,7 +15,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!group) return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 })
   if (group.leaderId !== hero.id) return NextResponse.json({ error: "Solo el líder puede transferir" }, { status: 403 })
 
-  const { heroId: targetId } = await req.json()
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 })
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 })
+  }
+  const targetId = "heroId" in body && typeof body.heroId === "string" ? body.heroId.trim() : ""
   if (!targetId) return NextResponse.json({ error: "heroId requerido" }, { status: 400 })
   if (targetId === hero.id) return NextResponse.json({ error: "Ya sos el líder" }, { status: 400 })
 
