@@ -233,8 +233,13 @@ export async function processPendingDungeonRunPostProcessing(limit = 20) {
 export async function processPostRun(params: PostRunParams) {
   const { result, heroesData, dungeon, runId, clanMemberRec, levelUps } = params
 
+  // Death log entries identify the defeated unit via targetId (not actorId).
+  // Exclude participant heroes so their deaths never count as enemy kills.
+  const participantIds = new Set(heroesData.map(hero => hero.id))
   const kills = (result.log as any[])?.filter(
-    (l: any) => l.type === 'death' && !l.actorId?.startsWith('hero')
+    (entry: any) => entry.type === 'death' &&
+      typeof entry.targetId === 'string' &&
+      !participantIds.has(entry.targetId)
   ).length ?? 0
 
   const epShares = splitIntegerReward(result.epGained, result.heroesFinalState.length)

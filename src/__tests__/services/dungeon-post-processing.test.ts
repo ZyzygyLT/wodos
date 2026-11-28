@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest"
 import type { HeroData, RunResult } from "@/lib/combat-engine/dungeon-runner"
 import { mockDb } from "@/__tests__/setup"
-import { persistRunResult, processDungeonRunPostProcessing } from "@/services/dungeon-execution.service"
+import { persistRunResult, processDungeonRunPostProcessing, processPostRun } from "@/services/dungeon-execution.service"
 
 vi.mock("@/lib/craft/material-drops", () => ({ grantMaterialDrops: vi.fn(async () => true) }))
 vi.mock("@/services/event.service", () => ({ trackHeroEventProgress: vi.fn(async () => {}) }))
 vi.mock("@/services/faction.service", () => ({ adjustRep: vi.fn(async () => ({ rep: 1 })) }))
+vi.mock("@/lib/quests/progress", () => ({ updateQuestProgress: vi.fn(async () => {}) }))
+vi.mock("@/lib/achievements/checker", () => ({ checkAchievements: vi.fn(async () => {}) }))
+vi.mock("@/lib/notifications/emitter", () => ({ notify: vi.fn(async () => {}) }))
+vi.mock("@/lib/analytics/events", () => ({ trackDungeonCompleted: vi.fn() }))
 
 describe("dungeon post-processing outbox", () => {
   it("creates the post-run task using the settlement transaction", async () => {
@@ -80,4 +84,38 @@ describe("dungeon post-processing outbox", () => {
       data: expect.objectContaining({ status: "completed" }),
     }))
   })
+
+  it("counts defeated enemies but never fallen heroes as dungeon kills", async () => {
+    const { updateQuestProgress } = await import("@/lib/quests/progress")
+    vi.mocked(updateQuestProgress).mockClear()
+
+    await processPostRun({
+      result: {
+        victory: false,
+        log: [
+          { type: "death", targetId: "hero-1", message: "Hero fallen" },
+          { type: "death", targetId: "enemy-1", message: "Enemy defeated" },
+        ],
+        epGained: 0,
+        goldGained: 0,
+        fameGained: 0,
+        levelsCleared: 0,
+        loot: [],
+        heroesFinalState: [{ id: "hero-1", hp: 0, mp: 0 }],
+      } as unknown as RunResult,
+      heroesData: [{ id: "hero-1" } as HeroData],
+      totalHeroes: 1,
+      dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
+      runId: "run-kill-count",
+      levelUps: [],
+      clanMemberRec: null,
+    })
+
+    expect(updateQuestProgress).toHaveBeenCalledWith("hero-1", expect.objectContaining({
+      type: "total_kills",
+      kills: 1,
+      sourceRunId: "run-kill-count",
+    }))
+  })
+
 })
