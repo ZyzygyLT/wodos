@@ -44,8 +44,18 @@ export async function POST(req: NextRequest) {
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
   if (!hero.clanMember) return NextResponse.json({ error: "No pertenecés a un clan" }, { status: 400 })
 
-  const { name } = await req.json()
-  if (!name || name.length < 2) return NextResponse.json({ error: "Nombre del grupo (min 2 caracteres)" }, { status: 400 })
+  let payload: unknown
+  try {
+    payload = await req.json()
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 })
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 })
+  }
+
+  const name = "name" in payload && typeof payload.name === "string" ? payload.name.trim() : ""
+  if (name.length < 2) return NextResponse.json({ error: "Nombre del grupo (min 2 caracteres)" }, { status: 400 })
 
   const clanId = hero.clanMember.clanId
   const groupCount = await db.clanGroup.count({ where: { clanId } })
