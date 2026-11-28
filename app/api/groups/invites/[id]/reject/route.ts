@@ -11,12 +11,17 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   const hero = await getActiveHeroByUserId(session.user.id, { select: { id: true } })
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
 
-  const invite = await db.groupInvite.findUnique({ where: { id } })
+  const invite = await db.groupInvite.findUnique({
+    where: { id },
+    include: { group: { select: { clanId: true } } },
+  })
   if (!invite) return NextResponse.json({ error: "Invitación no encontrada" }, { status: 404 })
   if (invite.heroId !== hero.id) return NextResponse.json({ error: "No es tu invitación" }, { status: 403 })
+  if (invite.group.clanId !== null) {
+    return NextResponse.json({ error: "Invitación de grupo independiente no encontrada" }, { status: 404 })
+  }
   if (invite.status !== "pending") return NextResponse.json({ error: "Invitación ya procesada" }, { status: 400 })
 
-  // Acceptance and rejection both claim only a still-pending invitation.
   const rejectedInvite = await db.groupInvite.updateMany({
     where: { id, heroId: hero.id, status: "pending" },
     data: { status: "rejected" },

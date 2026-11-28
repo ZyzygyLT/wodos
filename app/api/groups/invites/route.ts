@@ -11,7 +11,11 @@ export async function GET() {
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
 
   const invites = await db.groupInvite.findMany({
-    where: { heroId: hero.id, status: "pending" },
+    where: {
+      heroId: hero.id,
+      status: "pending",
+      group: { is: { clanId: null } },
+    },
     include: {
       group: { select: { id: true, name: true, icon: true, leaderId: true, clan: { select: { name: true } } } },
     },

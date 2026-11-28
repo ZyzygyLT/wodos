@@ -18,33 +18,49 @@ describe("POST /api/groups/invites/[id]/reject", () => {
       id: "invite-1",
       heroId: "hero-1",
       status: "pending",
+      group: { clanId: null },
     })
     ;(mockDb.groupInvite.updateMany as Mock).mockResolvedValue({ count: 1 })
   })
 
-  it("rejects a pending invitation with a conditional update", async () => {
+  it("rejects a pending independent-group invitation with a conditional update", async () => {
     const { POST } = await import("@/app/api/groups/invites/[id]/reject/route")
     const response = await POST({} as never, { params: Promise.resolve({ id: "invite-1" }) })
 
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ success: true })
+    expect(mockDb.groupInvite.findUnique).toHaveBeenCalledWith({
+      where: { id: "invite-1" },
+      include: { group: { select: { clanId: true } } },
+    })
     expect(mockDb.groupInvite.updateMany).toHaveBeenCalledWith({
       where: { id: "invite-1", heroId: "hero-1", status: "pending" },
       data: { status: "rejected" },
     })
   })
 
-  it("returns a conflict if acceptance or another rejection wins the race", async () => {
+  it("does not let the independent-group endpoint reject a clan invitation", async () => {
+    ;(mockDb.groupInvite.findUnique as Mock).mockResolvedValue({
+      id: "invite-1",
+      heroId: "hero-1",
+      status: "pending",
+      group: { clanId: "clan-1" },
+    })
+
+    const { POST } = await import("@/app/api/groups/invites/[id]/reject/route")
+    const response = await POST({} as never, { params: Promise.resolve({ id: "invite-1" }) })
+
+    expect(response.status).toBe(404)
+    expect(mockDb.groupInvite.updateMany).not.toHaveBeenCalled()
+  })
+
+  it("returns a conflict if another action processes the invitation first", async () => {
     ;(mockDb.groupInvite.updateMany as Mock).mockResolvedValue({ count: 0 })
 
     const { POST } = await import("@/app/api/groups/invites/[id]/reject/route")
     const response = await POST({} as never, { params: Promise.resolve({ id: "invite-1" }) })
 
     expect(response.status).toBe(409)
-    expect(mockDb.groupInvite.updateMany).toHaveBeenCalledWith({
-      where: { id: "invite-1", heroId: "hero-1", status: "pending" },
-      data: { status: "rejected" },
-    })
   })
 
   it("does not reject an invitation owned by another hero", async () => {
@@ -52,6 +68,7 @@ describe("POST /api/groups/invites/[id]/reject", () => {
       id: "invite-1",
       heroId: "other-hero",
       status: "pending",
+      group: { clanId: null },
     })
 
     const { POST } = await import("@/app/api/groups/invites/[id]/reject/route")
