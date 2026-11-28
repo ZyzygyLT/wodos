@@ -226,7 +226,7 @@ describe('updateQuestProgress', () => {
       id: 'q-2',
       objectives: [{ id: 'next-objective', type: 'total_kills', required: 5 }],
     }
-    mockDb.heroQuest.findUnique.mockResolvedValue({ ...baseHq(), quest: completedQuest })
+    mockDb.heroQuest.findUnique.mockResolvedValue({ ...baseHq({ progress: { o1: 1, o2: 50 } }), quest: completedQuest })
     mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
     mockDb.hero.update.mockResolvedValue({})
     mockDb.quest.findUnique.mockResolvedValue(nextQuest)
