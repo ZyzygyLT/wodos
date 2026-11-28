@@ -156,4 +156,48 @@ describe("clan group membership transaction boundaries", () => {
     expect(mockDb.clanGroup.create).not.toHaveBeenCalled()
     expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
   })
+
+  it("serializes group kicks and conditionally clears only the target's current membership", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-2",
+      clanMember: { clanId: "clan-1" },
+    })
+    ;(mockDb.clanMember.findUnique as Mock)
+      .mockResolvedValueOnce({ heroId: "hero-2", clanId: "clan-1", groupId: "group-1", groupRole: "leader" })
+      .mockResolvedValueOnce({ heroId: "hero-1", clanId: "clan-1", groupId: "group-1" })
+    const { POST } = await import("@/app/api/clan/groups/[groupId]/kick/route")
+    const response = await POST(new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ heroId: "hero-1" }),
+    }) as never, groupParams)
+
+    expect(response.status).toBe(200)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(3)
+    expect(mockDb.clanMember.updateMany).toHaveBeenCalledWith({
+      where: { heroId: "hero-1", clanId: "clan-1", groupId: "group-1" },
+      data: { groupId: null, groupRole: null },
+    })
+    expect(mockDb.clanMember.update).not.toHaveBeenCalled()
+  })
+
+  it("does not kick a hero who has already moved to another group", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-2",
+      clanMember: { clanId: "clan-1" },
+    })
+    ;(mockDb.clanMember.findUnique as Mock)
+      .mockResolvedValueOnce({ heroId: "hero-2", clanId: "clan-1", groupId: "group-1", groupRole: "leader" })
+      .mockResolvedValueOnce({ heroId: "hero-1", clanId: "clan-1", groupId: "another-group" })
+    const { POST } = await import("@/app/api/clan/groups/[groupId]/kick/route")
+    const response = await POST(new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ heroId: "hero-1" }),
+    }) as never, groupParams)
+
+    expect(response.status).toBe(404)
+    expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
+    expect(mockDb.clanMember.update).not.toHaveBeenCalled()
+  })
 })
