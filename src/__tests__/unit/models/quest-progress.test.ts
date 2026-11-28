@@ -24,8 +24,9 @@ const mockLevelUpResult = { leveledUp: true, levelsGained: 1, newLevel: 2, newHp
 const mockApplyLevelUpInTransaction = vi.fn().mockResolvedValue(mockLevelUpResult)
 const mockPublishLevelUpEffects = vi.fn()
 vi.mock('@/lib/level-up', () => ({
-  applyLevelUpInTransaction: (...args: any[]) => mockApplyLevelUpInTransaction(...args),
-  publishLevelUpEffects: (...args: any[]) => mockPublishLevelUpEffects(...args),
+  applyLevelUpInTransaction: (_tx: unknown, _heroId: string) => mockApplyLevelUpInTransaction(),
+  publishLevelUpEffects: (heroId: string, levelUp: typeof mockLevelUpResult, sourceRunId?: string) =>
+    mockPublishLevelUpEffects(heroId, levelUp, sourceRunId),
 }))
 vi.mock('@/lib/notifications/emitter', () => ({ notify: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/services/faction.service', () => ({ adjustRep: vi.fn().mockResolvedValue(undefined) }))
