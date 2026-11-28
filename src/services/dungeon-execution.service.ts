@@ -272,7 +272,7 @@ interface PostRunHeroContext {
 
 async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext) {
   const { result, dungeon, runId, kills, epShare, goldShare, levelUp } = ctx
-  if (levelUp) publishLevelUpEffects(heroId, levelUp)
+  if (levelUp) publishLevelUpEffects(heroId, levelUp, runId)
   await grantMaterialDrops(heroId, dungeon.id, runId)
   await updateQuestProgressForHero(heroId, dungeon, kills, epShare, runId)
   await checkAchievements(heroId, { type: 'dungeon_complete' })

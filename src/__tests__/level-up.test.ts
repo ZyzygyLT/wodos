@@ -1,7 +1,37 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Prisma } from "@prisma/client"
 
-import { applyLevelUpInTransaction, totalEpForLevel } from "@/lib/level-up"
+import { applyLevelUpInTransaction, publishLevelUpEffects, totalEpForLevel } from "@/lib/level-up"
+import { updateQuestProgress } from "@/lib/quests/progress"
+import { notify } from "@/lib/notifications/emitter"
+
+vi.mock("@/lib/quests/progress", () => ({ updateQuestProgress: vi.fn().mockResolvedValue(undefined) }))
+vi.mock("@/lib/achievements/checker", () => ({ checkAchievements: vi.fn().mockResolvedValue(undefined) }))
+vi.mock("@/lib/notifications/emitter", () => ({ notify: vi.fn().mockResolvedValue(undefined) }))
+
+
+describe("publishLevelUpEffects", () => {
+  it("deduplicates level quest progress and notification for a retried dungeon run", () => {
+    publishLevelUpEffects("hero-1", {
+      leveledUp: true,
+      levelsGained: 1,
+      newLevel: 2,
+      newHpMax: 30,
+      newMpMax: 12,
+      pointsAwarded: 5,
+    }, "run-retry")
+
+    expect(updateQuestProgress).toHaveBeenCalledWith("hero-1", {
+      type: "level",
+      sourceRunId: "run-retry",
+    })
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+      heroId: "hero-1",
+      type: "level_up",
+      dedupeKey: "level_up:run-retry:hero-1",
+    }))
+  })
+})
 
 describe("applyLevelUpInTransaction", () => {
   it("updates level, resources and attribute points in the caller transaction", async () => {

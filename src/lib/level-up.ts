@@ -80,16 +80,17 @@ export async function applyLevelUpInTransaction(
 }
 
 /** Publishes non-critical effects only after the level-up transaction commits. */
-export function publishLevelUpEffects(heroId: string, result: LevelUpResult): void {
+export function publishLevelUpEffects(heroId: string, result: LevelUpResult, sourceRunId?: string): void {
   if (!result.leveledUp) return
 
-  updateQuestProgress(heroId, { type: "level" }).catch(e => logger.error("level-up", "Background operation failed", e))
+  updateQuestProgress(heroId, { type: "level", ...(sourceRunId ? { sourceRunId } : {}) }).catch(e => logger.error("level-up", "Background operation failed", e))
   checkAchievements(heroId, { type: "level" }).catch(e => logger.error("level-up", "Background operation failed", e))
   notify({
     heroId,
     type: "level_up",
     title: `¡Subiste a nivel ${result.newLevel}!`,
     body: `Ganaste ${result.pointsAwarded} puntos de atributo. HP: ${result.newHpMax}, MP: ${result.newMpMax}`,
+    ...(sourceRunId ? { dedupeKey: `level_up:${sourceRunId}:${heroId}` } : {}),
     data: {
       newLevel: result.newLevel,
       levelsGained: result.levelsGained,
