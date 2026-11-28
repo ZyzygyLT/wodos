@@ -263,4 +263,68 @@ describe("clan group membership transaction boundaries", () => {
     expect(mockDb.clanGroup.updateMany).not.toHaveBeenCalled()
   })
 
+  it("deletes a clan group atomically and detaches its related records", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-2",
+      clanMember: { clanId: "clan-1" },
+    })
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1",
+      clanId: "clan-1",
+      leaderId: "hero-2",
+    })
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+      heroId: "hero-2",
+      clanId: "clan-1",
+      groupId: "group-1",
+      groupRole: "leader",
+    })
+    ;(mockDb.clanGroup.deleteMany as Mock).mockResolvedValue({ count: 1 })
+    const { DELETE } = await import("@/app/api/clan/groups/[groupId]/route")
+    const response = await DELETE(new Request("http://localhost"), groupParams)
+
+    expect(response.status).toBe(200)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(mockDb.groupInvite.deleteMany).toHaveBeenCalledWith({ where: { groupId: "group-1" } })
+    expect(mockDb.groupMember.deleteMany).toHaveBeenCalledWith({ where: { groupId: "group-1" } })
+    expect(mockDb.clanMember.updateMany).toHaveBeenCalledWith({
+      where: { clanId: "clan-1", groupId: "group-1" },
+      data: { groupId: null, groupRole: null },
+    })
+    expect(mockDb.dungeonRun.updateMany).toHaveBeenCalledWith({
+      where: { groupId: "group-1" },
+      data: { groupId: null },
+    })
+    expect(mockDb.clanGroup.deleteMany).toHaveBeenCalledWith({
+      where: { id: "group-1", clanId: "clan-1", leaderId: "hero-2" },
+    })
+  })
+
+  it("does not delete a clan group when its leader membership is no longer current", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-2",
+      clanMember: { clanId: "clan-1" },
+    })
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1",
+      clanId: "clan-1",
+      leaderId: "hero-2",
+    })
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+      heroId: "hero-2",
+      clanId: "clan-1",
+      groupId: null,
+      groupRole: null,
+    })
+    const { DELETE } = await import("@/app/api/clan/groups/[groupId]/route")
+    const response = await DELETE(new Request("http://localhost"), groupParams)
+
+    expect(response.status).toBe(403)
+    expect(mockDb.groupInvite.deleteMany).not.toHaveBeenCalled()
+    expect(mockDb.groupMember.deleteMany).not.toHaveBeenCalled()
+    expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
+    expect(mockDb.dungeonRun.updateMany).not.toHaveBeenCalled()
+    expect(mockDb.clanGroup.deleteMany).not.toHaveBeenCalled()
+  })
+
 })
