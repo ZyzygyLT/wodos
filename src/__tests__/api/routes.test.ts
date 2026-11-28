@@ -325,6 +325,7 @@ describe('POST /api/quests/accept', () => {
   it('accepts a quest', async () => {
     mockSession()
     ;(mockDb.hero.findFirst as Mock).mockResolvedValue({ id: FAKE_HERO_ID, level: 5, heroQuests: [] })
+    ;(mockDb.quest.findMany as Mock).mockResolvedValue([])
     ;(mockDb.quest.findUnique as Mock).mockResolvedValue({
       id: 1, slug: 'test-quest', name: 'Test Quest', levelReq: 3,
       objectives: [{ id: 'obj1', type: 'kill', required: 10 }],
@@ -340,6 +341,50 @@ describe('POST /api/quests/accept', () => {
     const res = await POST(req as any)
     expect(res.status).toBe(201)
     expect((await jsonResponse(res)).progress).toEqual({ obj1: 0 })
+  })
+
+  it('rejects a chained quest until its predecessor is completed', async () => {
+    mockSession()
+    ;(mockDb.hero.findFirst as Mock).mockResolvedValue({ id: FAKE_HERO_ID, level: 10, heroQuests: [] })
+    ;(mockDb.quest.findUnique as Mock).mockResolvedValue({
+      id: 2, slug: 'bosque-profundo', name: 'Bosque Profundo', levelReq: 3,
+      objectives: [{ id: 'obj1', type: 'kill', required: 1 }],
+      rewards: { ep: 10 },
+    })
+    ;(mockDb.quest.findMany as Mock).mockResolvedValue([{ id: 1 }])
+
+    const { POST } = await import('@/app/api/quests/accept/route')
+    const req = new Request('http://localhost/api/quests/accept', {
+      method: 'POST', body: JSON.stringify({ questSlug: 'bosque-profundo' }),
+    })
+    const res = await POST(req as any)
+    expect(res.status).toBe(400)
+    expect((await jsonResponse(res)).error).toContain('misión anterior')
+    expect(mockDb.heroQuest.create).not.toHaveBeenCalled()
+  })
+
+  it('allows a chained quest after its predecessor is completed', async () => {
+    mockSession()
+    ;(mockDb.hero.findFirst as Mock).mockResolvedValue({
+      id: FAKE_HERO_ID, level: 10,
+      heroQuests: [{ questId: 1, status: 'completed' }],
+    })
+    ;(mockDb.quest.findUnique as Mock).mockResolvedValue({
+      id: 2, slug: 'bosque-profundo', name: 'Bosque Profundo', levelReq: 3,
+      objectives: [{ id: 'obj1', type: 'kill', required: 1 }],
+      rewards: { ep: 10 },
+    })
+    ;(mockDb.quest.findMany as Mock).mockResolvedValue([{ id: 1 }])
+    ;(mockDb.heroQuest.create as Mock).mockResolvedValue({
+      id: 'hq-2', heroId: FAKE_HERO_ID, questId: 2, progress: { obj1: 0 },
+    })
+
+    const { POST } = await import('@/app/api/quests/accept/route')
+    const req = new Request('http://localhost/api/quests/accept', {
+      method: 'POST', body: JSON.stringify({ questSlug: 'bosque-profundo' }),
+    })
+    const res = await POST(req as any)
+    expect(res.status).toBe(201)
   })
 
   it('rejects if level too low', async () => {

@@ -21,6 +21,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Requiere nivel ${quest.levelReq}` }, { status: 400 })
   }
 
+  const predecessors = await db.quest.findMany({
+    where: { chainNext: quest.slug },
+    select: { id: true },
+  })
+  const completedQuestIds = new Set(
+    hero.heroQuests.filter(hq => hq.status === "completed").map(hq => hq.questId)
+  )
+  if (predecessors.some(predecessor => !completedQuestIds.has(predecessor.id))) {
+    return NextResponse.json({ error: "Debes completar la misión anterior de esta cadena" }, { status: 400 })
+  }
+
   const existing = hero.heroQuests.find(hq => hq.questId === quest.id)
   if (existing) return NextResponse.json({ error: "Quest ya activa o completada" }, { status: 400 })
 

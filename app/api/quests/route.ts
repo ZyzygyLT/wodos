@@ -13,15 +13,19 @@ export async function GET() {
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
 
   const activeQuests = hero.heroQuests.filter(hq => hq.status === "active")
-  const allQuests = await db.quest.findMany({ where: { levelReq: { lte: hero.level } } })
+  const allQuests = await db.quest.findMany()
   const activeIds = new Set(hero.heroQuests.map(hq => hq.questId))
-  const completedSlugs = new Set(
-    hero.heroQuests.filter(hq => hq.status === "completed").map(hq => hq.quest.slug)
+  const completedIds = new Set(
+    hero.heroQuests.filter(hq => hq.status === "completed").map(hq => hq.questId)
   )
 
   const available = allQuests.filter(q => {
+    if (q.levelReq > hero.level) return false
     if (activeIds.has(q.id)) return false
-    if (!q.isRepeatable && completedSlugs.has(q.slug)) return false
+    if (!q.isRepeatable && completedIds.has(q.id)) return false
+
+    const predecessors = allQuests.filter(candidate => candidate.chainNext === q.slug)
+    if (predecessors.some(predecessor => !completedIds.has(predecessor.id))) return false
     return true
   })
 
