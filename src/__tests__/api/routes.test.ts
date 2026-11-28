@@ -357,7 +357,7 @@ describe('POST /api/quests/accept', () => {
     const req = new Request('http://localhost/api/quests/accept', {
       method: 'POST', body: JSON.stringify({ questSlug: 'bosque-profundo' }),
     })
-    const res = await POST(req as any)
+    const res = await POST(req as unknown as Parameters<typeof POST>[0])
     expect(res.status).toBe(400)
     expect((await jsonResponse(res)).error).toContain('misión anterior')
     expect(mockDb.heroQuest.create).not.toHaveBeenCalled()
@@ -383,7 +383,7 @@ describe('POST /api/quests/accept', () => {
     const req = new Request('http://localhost/api/quests/accept', {
       method: 'POST', body: JSON.stringify({ questSlug: 'bosque-profundo' }),
     })
-    const res = await POST(req as any)
+    const res = await POST(req as unknown as Parameters<typeof POST>[0])
     expect(res.status).toBe(201)
   })
 
