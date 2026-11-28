@@ -46,7 +46,7 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
         const currentObjectives = current.quest.objectives as any[]
         const progress = { ...(current.progress as Record<string, number>) }
         let updated = false
-        const increment = event.kills || event.value || 1
+        const increment = event.kills ?? event.value ?? 1
         for (const obj of currentObjectives) {
           if (obj.type !== event.type) continue
           if (obj.type === "dungeon_complete" && obj.dungeonSlug && event.dungeonSlug && obj.dungeonSlug !== event.dungeonSlug) continue

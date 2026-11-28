@@ -133,6 +133,23 @@ describe('updateQuestProgress', () => {
     expect(data.progress.o2).toBe(50)
   })
 
+  it('does not advance EP objectives when an expedition grants zero EP', async () => {
+    const quest = {
+      ...baseQuest,
+      objectives: [{ id: 'ep', type: 'ep_total', required: 100 }],
+    }
+    const heroQuest = baseHq({ progress: { ep: 25 }, objectives: quest.objectives })
+    mockDb.heroQuest.findMany.mockResolvedValue([{ ...heroQuest, quest }])
+    mockDb.heroQuest.findUnique.mockResolvedValue({ ...heroQuest, quest })
+
+    await updateQuestProgress('hero-1', { type: 'ep_total', value: 0, sourceRunId: 'run-zero-ep' })
+
+    expect(mockDb.heroQuest.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'hq-1' },
+      data: { progress: { ep: 25 } },
+    }))
+  })
+
   it('ignores non-matching event types', async () => {
     mockDb.heroQuest.findMany.mockResolvedValue([baseHq()])
     await updateQuestProgress('hero-1', { type: 'level', value: 5 })
