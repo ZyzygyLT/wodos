@@ -58,7 +58,7 @@ describe('POST /api/dungeon/register', () => {
     const req = new Request('http://localhost/api/dungeon/register', {
       method: 'POST', body: '{invalid json',
     })
-    const res = await POST(req as any)
+    const res = await POST(req as Parameters<typeof POST>[0])
     expect(res.status).toBe(400)
     expect(await jsonResponse(res)).toEqual({ error: 'JSON inválido' })
     expect(mockDb.hero.findFirst).not.toHaveBeenCalled()
