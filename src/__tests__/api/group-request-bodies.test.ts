@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Mock } from "vitest"
+import type { NextRequest } from "next/server"
 import { auth } from "@/auth"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
 import { mockDb } from "../setup"
@@ -11,12 +12,12 @@ vi.mock("@/lib/hero-utils", async () => {
 
 const groupParams = { params: Promise.resolve({ id: "group-1" }) }
 
-function request(body: string) {
+function request(body: string): NextRequest {
   return new Request("http://localhost/api/groups", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body,
-  })
+  }) as unknown as NextRequest
 }
 
 describe("group mutation request bodies", () => {
