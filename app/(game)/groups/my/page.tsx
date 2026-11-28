@@ -141,17 +141,20 @@ export default function MyGroupsPage() {
         </div>
       </div>
 
+      {inviteFeedback && (
+        <div className="bg-gray-900 rounded-xl border border-amber-900/40 overflow-hidden">
+          <p role="alert" className="px-4 py-3 text-sm text-amber-300 bg-amber-950/30">
+            {inviteFeedback}
+          </p>
+        </div>
+      )}
+
       {/* Pending invites */}
       {pendingInvites.length > 0 && (
         <div className="bg-gray-900 rounded-xl border border-amber-900/40 overflow-hidden">
           <div className="p-4 border-b border-amber-900/30 text-sm font-bold text-amber-400">
             📩 Invitaciones pendientes ({pendingInvites.length})
           </div>
-          {inviteFeedback && (
-            <p role="alert" className="px-4 py-3 text-sm text-amber-300 bg-amber-950/30 border-b border-amber-900/30">
-              {inviteFeedback}
-            </p>
-          )}
           <div className="divide-y divide-gray-800">
             {pendingInvites.map(inv => (
               <div key={inv.id} className="p-4 flex items-center justify-between">
