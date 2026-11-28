@@ -1,9 +1,10 @@
+import type { Prisma } from "@prisma/client"
 import db from "@/lib/db"
 import { trackQuestCompleted } from "@/lib/analytics/events"
 import { applyLevelUpInTransaction, publishLevelUpEffects, type LevelUpResult } from "@/lib/level-up"
 import logger from "@/lib/logger"
 import { notify } from "@/lib/notifications/emitter"
-import { adjustRep } from "@/services/faction.service"
+import { adjustRepInTransaction, publishFactionRepEffects, type FactionRepUpdateResult } from "@/services/faction.service"
 
 type QuestProgressEvent = {
   type: "dungeon_complete" | "total_kills" | "ep_total" | "level" | "arena_wins" | "skills_unlocked" | "skills_upgraded" | "enchant_item" | "socket_rune" | "craft_items" | "login"
@@ -77,10 +78,12 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
           },
         })
         const levelUp = await applyLevelUpInTransaction(tx, heroId)
-        return { quest: current.quest, rewards, heroQuestId: current.id, levelUp }
+        const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, current.id)
+        await chainNextQuest(tx, heroId, current.quest)
+        return { quest: current.quest, rewards, heroQuestId: current.id, levelUp, factionUpdates }
       })
 
-      if (completion) await afterQuestCompletion(heroId, completion.quest, completion.rewards, completion.heroQuestId, completion.levelUp, event.sourceRunId)
+      if (completion) await afterQuestCompletion(heroId, completion.quest, completion.rewards, completion.levelUp, completion.factionUpdates, event.sourceRunId)
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002" && event.sourceRunId) continue
       throw error
@@ -88,7 +91,14 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
   }
 }
 
-async function afterQuestCompletion(heroId: string, quest: any, rewards: any, heroQuestId: string, levelUp: LevelUpResult, sourceRunId?: string) {
+async function afterQuestCompletion(
+  heroId: string,
+  quest: any,
+  rewards: any,
+  levelUp: LevelUpResult,
+  factionUpdates: { factionId: number; result: FactionRepUpdateResult | null }[],
+  sourceRunId?: string,
+) {
   const hero = await db.hero.findFirst({ where: { id: heroId }, select: { userId: true } })
   if (hero) {
     trackQuestCompleted(hero.userId, { questName: quest.name, questType: quest.type })
@@ -102,34 +112,43 @@ async function afterQuestCompletion(heroId: string, quest: any, rewards: any, he
   }).catch(e => logger.error("quests", "Quest completion notification failed", e))
 
   publishLevelUpEffects(heroId, levelUp, sourceRunId)
-  await grantFactionRepForQuest(heroId, quest.type, heroQuestId)
-  await chainNextQuest(heroId, quest)
-}
-
-async function grantFactionRepForQuest(heroId: string, questType: string, heroQuestId: string) {
-  try {
-    const source = { sourceType: "quest_completion", sourceId: heroQuestId }
-    if (questType === "main") {
-      await adjustRep(heroId, 1, 10, undefined, source)
-      await adjustRep(heroId, 5, 5, undefined, source)
-    } else if (questType === "daily") {
-      await adjustRep(heroId, 2, 3, undefined, source)
-    } else if (questType === "clan") {
-      await adjustRep(heroId, 1, 5, undefined, source)
-    }
-  } catch (e) {
-    logger.error("quest-progress", "Error en faction rep", e)
+  for (const update of factionUpdates) {
+    publishFactionRepEffects(heroId, update.factionId, update.result)
+      .catch(e => logger.error("quest-progress", "Faction title notification failed", e))
   }
 }
 
-async function chainNextQuest(heroId: string, quest: any) {
+async function grantFactionRepForQuest(
+  tx: Prisma.TransactionClient,
+  heroId: string,
+  questType: string,
+  heroQuestId: string,
+): Promise<{ factionId: number; result: FactionRepUpdateResult | null }[]> {
+  const source = { sourceType: "quest_completion", sourceId: heroQuestId }
+  const rewards = questType === "main"
+    ? [{ factionId: 1, amount: 10 }, { factionId: 5, amount: 5 }]
+    : questType === "daily"
+      ? [{ factionId: 2, amount: 3 }]
+      : questType === "clan"
+        ? [{ factionId: 1, amount: 5 }]
+        : []
+
+  const updates: { factionId: number; result: FactionRepUpdateResult | null }[] = []
+  for (const reward of rewards) {
+    const result = await adjustRepInTransaction(tx, heroId, reward.factionId, reward.amount, source)
+    updates.push({ factionId: reward.factionId, result })
+  }
+  return updates
+}
+
+async function chainNextQuest(tx: Prisma.TransactionClient, heroId: string, quest: any) {
   if (!quest.chainNext) return
-  const nextQuest = await db.quest.findUnique({ where: { slug: quest.chainNext } })
+  const nextQuest = await tx.quest.findUnique({ where: { slug: quest.chainNext } })
   if (!nextQuest) return
   const initialProgress: Record<string, number> = {}
   const nextObjs = nextQuest.objectives as any[]
   for (const obj of nextObjs) initialProgress[obj.id] = 0
-  await db.heroQuest.upsert({
+  await tx.heroQuest.upsert({
     where: { heroId_questId: { heroId, questId: nextQuest.id } },
     update: {},
     create: { heroId, questId: nextQuest.id, progress: initialProgress },

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client"
 import db from "@/lib/db"
 import { notify } from "@/lib/notifications/emitter"
 
@@ -95,6 +96,71 @@ export interface FactionRepGrantSource {
   sourceId: string
 }
 
+export interface FactionRepUpdateResult {
+  rep: Awaited<ReturnType<typeof db.heroFactionRep.upsert>>
+  newTitle: string | null
+  factionName: string | null
+}
+
+export async function adjustRepInTransaction(
+  tx: Prisma.TransactionClient,
+  heroId: string,
+  factionId: number,
+  amount: number,
+  grantSource?: FactionRepGrantSource,
+): Promise<FactionRepUpdateResult | null> {
+  const factionExists = await tx.faction.findUnique({ where: { id: factionId }, select: { id: true } })
+  if (!factionExists) return null
+
+  if (grantSource) {
+    await tx.factionRepGrant.create({
+      data: {
+        heroId,
+        factionId,
+        sourceType: grantSource.sourceType,
+        sourceId: grantSource.sourceId,
+      },
+    })
+  }
+
+  const rep = await tx.heroFactionRep.upsert({
+    where: { heroId_factionId: { heroId, factionId } },
+    update: { rep: { increment: amount } },
+    create: { heroId, factionId, rep: amount },
+  })
+
+  const newTitle = getTitleForRep(factionId, rep.rep)
+  const titleChanged = newTitle !== rep.title
+  if (titleChanged) {
+    await tx.heroFactionRep.update({
+      where: { heroId_factionId: { heroId, factionId } },
+      data: { title: newTitle },
+    })
+  }
+
+  const faction = titleChanged
+    ? await tx.faction.findUnique({ where: { id: factionId }, select: { name: true } })
+    : null
+
+  return { rep, newTitle: titleChanged ? newTitle : null, factionName: faction?.name ?? null }
+}
+
+export async function publishFactionRepEffects(
+  heroId: string,
+  factionId: number,
+  result: FactionRepUpdateResult | null,
+) {
+  if (!result?.newTitle) return
+
+  await notify({
+    heroId,
+    type: "faction",
+    title: "¡Nuevo título de facción!",
+    body: `Ahora sos "${result.newTitle}" en la facción ${result.factionName ?? "#" + factionId}.`,
+    data: { factionId },
+  })
+}
+
 export async function adjustRep(
   heroId: string,
   factionId: number,
@@ -102,42 +168,10 @@ export async function adjustRep(
   reason?: string,
   grantSource?: FactionRepGrantSource,
 ) {
-  let result: { rep: Awaited<ReturnType<typeof db.heroFactionRep.upsert>>; newTitle: string | null; factionName: string | null }
+  let result: FactionRepUpdateResult | null
 
   try {
-    result = await db.$transaction(async tx => {
-      if (grantSource) {
-        await tx.factionRepGrant.create({
-          data: {
-            heroId,
-            factionId,
-            sourceType: grantSource.sourceType,
-            sourceId: grantSource.sourceId,
-          },
-        })
-      }
-
-      const rep = await tx.heroFactionRep.upsert({
-        where: { heroId_factionId: { heroId, factionId } },
-        update: { rep: { increment: amount } },
-        create: { heroId, factionId, rep: amount },
-      })
-
-      const newTitle = getTitleForRep(factionId, rep.rep)
-      const titleChanged = newTitle !== rep.title
-      if (titleChanged) {
-        await tx.heroFactionRep.update({
-          where: { heroId_factionId: { heroId, factionId } },
-          data: { title: newTitle },
-        })
-      }
-
-      const faction = titleChanged
-        ? await tx.faction.findUnique({ where: { id: factionId }, select: { name: true } })
-        : null
-
-      return { rep, newTitle: titleChanged ? newTitle : null, factionName: faction?.name ?? null }
-    })
+    result = await db.$transaction(tx => adjustRepInTransaction(tx, heroId, factionId, amount, grantSource))
   } catch (error) {
     if (grantSource && error && typeof error === "object" && "code" in error && error.code === "P2002") {
       return null
@@ -145,15 +179,6 @@ export async function adjustRep(
     throw error
   }
 
-  if (result.newTitle) {
-    await notify({
-      heroId,
-      type: "faction",
-      title: "¡Nuevo título de facción!",
-      body: `Ahora sos "${result.newTitle}" en la facción ${result.factionName ?? "#" + factionId}.`,
-      data: { factionId },
-    })
-  }
-
-  return result.rep
+  await publishFactionRepEffects(heroId, factionId, result)
+  return result?.rep ?? null
 }

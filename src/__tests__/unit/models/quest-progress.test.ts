@@ -14,6 +14,9 @@ const mockDb = {
   },
   quest: { findUnique: vi.fn() },
   dungeonRunRewardGrant: { create: vi.fn() },
+  faction: { findUnique: vi.fn() },
+  factionRepGrant: { create: vi.fn() },
+  heroFactionRep: { upsert: vi.fn(), update: vi.fn() },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
 }
@@ -34,7 +37,12 @@ vi.mock('@/lib/level-up', () => ({
     mockPublishLevelUpEffects(...args),
 }))
 vi.mock('@/lib/notifications/emitter', () => ({ notify: vi.fn().mockResolvedValue(undefined) }))
-vi.mock('@/services/faction.service', () => ({ adjustRep: vi.fn().mockResolvedValue(undefined) }))
+const mockAdjustRepInTransaction = vi.fn().mockResolvedValue(null)
+const mockPublishFactionRepEffects = vi.fn().mockResolvedValue(undefined)
+vi.mock('@/services/faction.service', () => ({
+  adjustRepInTransaction: (...args: Parameters<typeof mockAdjustRepInTransaction>) => mockAdjustRepInTransaction(...args),
+  publishFactionRepEffects: (...args: Parameters<typeof mockPublishFactionRepEffects>) => mockPublishFactionRepEffects(...args),
+}))
 vi.unmock('@/lib/quests/progress')
 
 const { updateQuestProgress } = await import('@/lib/quests/progress')
@@ -49,6 +57,7 @@ beforeEach(() => {
   mockDb.$transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) => callback(mockDb))
   mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
   mockDb.hero.findFirst.mockResolvedValue({ userId: 'user-1' })
+  mockDb.quest.findUnique.mockResolvedValue(null)
 })
 
 describe('updateQuestProgress', () => {
@@ -119,12 +128,48 @@ describe('updateQuestProgress', () => {
     expect(mockDb.$transaction).toHaveBeenCalled()
     expect(mockApplyLevelUpInTransaction).toHaveBeenCalledWith(mockDb, 'hero-1')
     expect(mockPublishLevelUpEffects).toHaveBeenCalledWith('hero-1', mockLevelUpResult, undefined)
+    expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
+      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+    )
+    expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
+      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+    )
     expect(mockDb.heroQuest.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'hq-1', status: 'active' },
         data: expect.objectContaining({ status: 'completed' }),
       })
     )
+  })
+
+  it('applies faction reputation and starts the next quest in the reward transaction', async () => {
+    const completedQuest = {
+      ...baseQuest,
+      chainNext: 'follow-up-quest',
+      objectives: [{ id: 'o1', type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas', required: 1 }],
+    }
+    const nextQuest = {
+      id: 'q-2',
+      objectives: [{ id: 'next-objective', type: 'total_kills', required: 5 }],
+    }
+    mockDb.heroQuest.findMany.mockResolvedValue([baseHq({ objectives: completedQuest.objectives })])
+    mockDb.heroQuest.findUnique.mockResolvedValue({ ...baseHq(), quest: completedQuest })
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.heroQuest.update.mockResolvedValue({})
+    mockDb.hero.update.mockResolvedValue({})
+    mockDb.quest.findUnique.mockResolvedValue(nextQuest)
+
+    await updateQuestProgress('hero-1', { type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas' })
+
+    expect(mockAdjustRepInTransaction).toHaveBeenCalledWith(
+      mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+    )
+    expect(mockDb.quest.findUnique).toHaveBeenCalledWith({ where: { slug: 'follow-up-quest' } })
+    expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
+      where: { heroId_questId: { heroId: 'hero-1', questId: 'q-2' } },
+      update: {},
+      create: { heroId: 'hero-1', questId: 'q-2', progress: { 'next-objective': 0 } },
+    })
   })
 
   it('clamps progress to required value', async () => {
