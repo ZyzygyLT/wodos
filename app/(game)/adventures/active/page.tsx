@@ -481,7 +481,7 @@ export default function ActiveAdventurePage() {
                       </div>
                     ))}
                   </div>
-                  <p className="mt-3 text-xs text-gray-400">El combate puede consumir salud y maná. Los valores actuales de tu héroe se conservarán al terminar.</p>
+                  <p className="mt-3 text-xs text-gray-400">El combate puede consumir salud y maná. El maná restante se conserva en tu héroe; la salud restante queda registrada en esta expedición y no modifica la salud persistente del héroe.</p>
                 </div>
               )}
 
@@ -628,7 +628,7 @@ export default function ActiveAdventurePage() {
               </h2>
               {active?.status === 'failed' && !isAbandoned && (
                 <p className="text-sm text-gray-300 mt-2">
-                  Tu salud y tu maná restantes se conservan para tu héroe. La energía gastada al iniciar esta expedición no se recupera.
+                  El maná restante se conserva en tu héroe. La salud restante queda registrada en esta expedición y no modifica la salud persistente del héroe. La energía gastada al iniciar esta expedición no se recupera.
                 </p>
               )}
               {(active?.status === 'completed' || hasRecoverableRewards) && (
