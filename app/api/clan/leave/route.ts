@@ -67,6 +67,10 @@ export async function POST() {
         if (removed.count !== 1) throw new Error("CLAN_GROUP_LEAVE_CONFLICT")
       }
 
+      await tx.groupInvite.deleteMany({
+        where: { heroId: hero.id, group: { clanId: member.clanId } },
+      })
+
       return { status: 200 }
     })
 

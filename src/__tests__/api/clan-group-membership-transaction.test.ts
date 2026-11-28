@@ -408,6 +408,9 @@ describe("clan leave group integrity", () => {
     expect(mockDb.clanMember.deleteMany).toHaveBeenCalledWith({
       where: { heroId: "hero-1", clanId: "clan-1", groupId: "group-1" },
     })
+    expect(mockDb.groupInvite.deleteMany).toHaveBeenCalledWith({
+      where: { heroId: "hero-1", group: { clanId: "clan-1" } },
+    })
   })
 
   it("rejects a stale clan leave after the hero's group membership changes", async () => {
