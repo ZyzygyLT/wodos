@@ -328,3 +328,101 @@ describe("clan group membership transaction boundaries", () => {
   })
 
 })
+
+
+describe("clan leave group integrity", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(auth as Mock).mockResolvedValue({ user: { id: "user-1" } })
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-1",
+      clanMember: { clanId: "clan-1", role: "member", groupId: "group-1" },
+    })
+    ;(mockDb.$queryRaw as Mock).mockResolvedValue([])
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+      heroId: "hero-1",
+      clanId: "clan-1",
+      role: "member",
+      groupId: "group-1",
+      groupRole: "leader",
+    })
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1",
+      clanId: "clan-1",
+      leaderId: "hero-1",
+    })
+    ;(mockDb.clanMember.deleteMany as Mock).mockResolvedValue({ count: 1 })
+    ;(mockDb.clanGroup.deleteMany as Mock).mockResolvedValue({ count: 1 })
+  })
+
+  it("deletes a member-led group atomically when its leader leaves the clan", async () => {
+    const { POST } = await import("@/app/api/clan/leave/route")
+    const response = await POST()
+
+    expect(response.status).toBe(200)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(mockDb.groupInvite.deleteMany).toHaveBeenCalledWith({ where: { groupId: "group-1" } })
+    expect(mockDb.groupMember.deleteMany).toHaveBeenCalledWith({ where: { groupId: "group-1" } })
+    expect(mockDb.clanMember.deleteMany).toHaveBeenCalledWith({
+      where: { heroId: "hero-1", clanId: "clan-1", groupId: "group-1" },
+    })
+    expect(mockDb.clanMember.updateMany).toHaveBeenCalledWith({
+      where: { clanId: "clan-1", groupId: "group-1" },
+      data: { groupId: null, groupRole: null },
+    })
+    expect(mockDb.dungeonRun.updateMany).toHaveBeenCalledWith({
+      where: { groupId: "group-1" },
+      data: { groupId: null },
+    })
+    expect(mockDb.clanGroup.deleteMany).toHaveBeenCalledWith({
+      where: { id: "group-1", clanId: "clan-1", leaderId: "hero-1" },
+    })
+    expect(mockDb.clanMember.delete).not.toHaveBeenCalled()
+  })
+
+  it("removes a regular member without deleting the group", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-1",
+      clanMember: { clanId: "clan-1", role: "member", groupId: "group-1" },
+    })
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+      heroId: "hero-1",
+      clanId: "clan-1",
+      role: "member",
+      groupId: "group-1",
+      groupRole: "member",
+    })
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1",
+      clanId: "clan-1",
+      leaderId: "hero-2",
+    })
+    const { POST } = await import("@/app/api/clan/leave/route")
+    const response = await POST()
+
+    expect(response.status).toBe(200)
+    expect(mockDb.groupMember.deleteMany).toHaveBeenCalledWith({
+      where: { groupId: "group-1", heroId: "hero-1" },
+    })
+    expect(mockDb.clanGroup.deleteMany).not.toHaveBeenCalled()
+    expect(mockDb.clanMember.deleteMany).toHaveBeenCalledWith({
+      where: { heroId: "hero-1", clanId: "clan-1", groupId: "group-1" },
+    })
+  })
+
+  it("rejects a stale clan leave after the hero's group membership changes", async () => {
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+      heroId: "hero-1",
+      clanId: "clan-1",
+      role: "member",
+      groupId: "group-2",
+      groupRole: "member",
+    })
+    const { POST } = await import("@/app/api/clan/leave/route")
+    const response = await POST()
+
+    expect(response.status).toBe(409)
+    expect(mockDb.clanMember.deleteMany).not.toHaveBeenCalled()
+    expect(mockDb.clanGroup.deleteMany).not.toHaveBeenCalled()
+  })
+})
