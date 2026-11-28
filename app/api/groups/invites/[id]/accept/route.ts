@@ -22,7 +22,11 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const lockedGroups = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM clan_groups WHERE id = ${initialInvite.groupId} FOR UPDATE`
     if (lockedGroups.length === 0) return { error: "Grupo no encontrado", status: 404 }
 
-    // Re-read after acquiring the group lock; another request may have processed this invite.
+    // A hero can only belong to one independent group. Lock the hero row as well,
+    // because different invitations may target different groups concurrently.
+    await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${hero.id} FOR UPDATE`
+
+    // Re-read after acquiring locks; another request may have processed this invite.
     const invite = await tx.groupInvite.findUnique({ where: { id } })
     if (!invite) return { error: "Invitación no encontrada", status: 404 }
     if (invite.heroId !== hero.id) return { error: "No es tu invitación", status: 403 }

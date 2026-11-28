@@ -27,19 +27,19 @@ describe("POST /api/groups/invites/[id]/accept", () => {
       clanId: null,
       _count: { groupMembers: 9 },
     })
-    ;(mockDb.groupMember.findUnique as Mock).mockResolvedValue(null)
+    ;(mockDb.groupMember.findFirst as Mock).mockResolvedValue(null)
     ;(mockDb.groupInvite.updateMany as Mock).mockResolvedValue({ count: 1 })
     ;(mockDb.groupMember.create as Mock).mockResolvedValue({ id: "member-1" })
   })
 
-  it("locks the group before checking capacity and adding the member", async () => {
+  it("locks both the group and hero before checking capacity and adding the member", async () => {
     const { POST } = await import("@/app/api/groups/invites/[id]/accept/route")
     const response = await POST({} as never, { params: Promise.resolve({ id: "invite-1" }) })
     const data = await response.json()
 
     expect(response.status).toBe(200)
     expect(data).toEqual({ success: true, groupName: "Exploradores" })
-    expect(mockDb.$queryRaw).toHaveBeenCalledOnce()
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
     expect(mockDb.groupInvite.updateMany).toHaveBeenCalledWith({
       where: { id: "invite-1", heroId: "hero-1", status: "pending" },
       data: { status: "accepted" },
@@ -61,6 +61,18 @@ describe("POST /api/groups/invites/[id]/accept", () => {
     const response = await POST({} as never, { params: Promise.resolve({ id: "invite-1" }) })
 
     expect(response.status).toBe(400)
+    expect(mockDb.groupInvite.updateMany).not.toHaveBeenCalled()
+    expect(mockDb.groupMember.create).not.toHaveBeenCalled()
+  })
+
+  it("rejects a second pending invitation after the hero has joined another group", async () => {
+    ;(mockDb.groupMember.findFirst as Mock).mockResolvedValue({ id: "existing-membership" })
+
+    const { POST } = await import("@/app/api/groups/invites/[id]/accept/route")
+    const response = await POST({} as never, { params: Promise.resolve({ id: "invite-1" }) })
+
+    expect(response.status).toBe(400)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
     expect(mockDb.groupInvite.updateMany).not.toHaveBeenCalled()
     expect(mockDb.groupMember.create).not.toHaveBeenCalled()
   })

@@ -42,6 +42,21 @@ describe("group mutation request bodies", () => {
     expect(mockDb.$transaction).not.toHaveBeenCalled()
   })
 
+  it("rechecks independent-group membership under a hero lock before creating", async () => {
+    ;(mockDb.groupMember.findFirst as Mock)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "membership-from-concurrent-join" })
+    const { POST } = await import("@/app/api/groups/route")
+    const response = await POST(request(JSON.stringify({ name: "Nuevo grupo" })))
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: "Ya pertenecés a un grupo. Salí primero para crear otro." })
+    expect(mockDb.$queryRaw).toHaveBeenCalledOnce()
+    expect(mockDb.groupMember.findFirst).toHaveBeenCalledTimes(2)
+    expect(mockDb.clanGroup.create).not.toHaveBeenCalled()
+    expect(mockDb.groupMember.create).not.toHaveBeenCalled()
+  })
+
   it("prevents independent-group invitations from targeting clan groups", async () => {
     ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
       id: "group-1",
@@ -94,7 +109,7 @@ describe("group mutation request bodies", () => {
         route.blocked()
       })
 
-      it.each(["null", "[]", '"invalid"'])("rejects non-object JSON body %s", async body => {
+      it.each(["null", "[]", '"invalid"'])( "rejects non-object JSON body %s", async body => {
         const post = await route.load()
         const response = await post(request(body), route.params as never)
 

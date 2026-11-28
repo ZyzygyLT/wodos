@@ -71,6 +71,14 @@ export async function POST(req: NextRequest) {
   if (existing) return NextResponse.json({ error: "Ya existe un grupo con ese nombre" }, { status: 400 })
 
   const group = await db.$transaction(async (tx) => {
+    // Serialize group creation with invitation acceptance for this hero.
+    await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${hero.id} FOR UPDATE`
+    const membershipAfterLock = await tx.groupMember.findFirst({
+      where: { heroId: hero.id },
+      select: { id: true },
+    })
+    if (membershipAfterLock) return null
+
     const g = await tx.clanGroup.create({
       data: { name, clanId: null, leaderId: hero.id },
     })
@@ -82,6 +90,10 @@ export async function POST(req: NextRequest) {
       include: { groupMembers: { include: { hero: { include: { class: true } } } } },
     })
   })
+
+  if (!group) {
+    return NextResponse.json({ error: "Ya pertenecés a un grupo. Salí primero para crear otro." }, { status: 400 })
+  }
 
   return NextResponse.json(group, { status: 201 })
 }
