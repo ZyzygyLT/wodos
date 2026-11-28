@@ -98,6 +98,11 @@ describe("clan group membership transaction boundaries", () => {
   })
 
   it("clears membership only if it still points to the group being left", async () => {
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+      heroId: "hero-1",
+      clanId: "clan-1",
+      groupId: "group-1",
+    })
     const { POST } = await import("@/app/api/clan/groups/[groupId]/leave/route")
     const response = await POST(new Request("http://localhost"), groupParams)
 
