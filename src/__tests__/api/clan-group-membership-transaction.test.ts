@@ -575,3 +575,60 @@ describe("clan kick group integrity", () => {
     expect(mockDb.clanGroup.deleteMany).not.toHaveBeenCalled()
   })
 })
+
+
+describe("clan leadership transfer transaction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(auth as Mock).mockResolvedValue({ user: { id: "user-1" } })
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-1",
+      clanMember: { clanId: "clan-1", role: "leader" },
+    })
+    ;(mockDb.$queryRaw as Mock).mockResolvedValue([])
+    ;(mockDb.clanMember.findUnique as Mock)
+      .mockResolvedValueOnce({ heroId: "hero-1", clanId: "clan-1", role: "leader", groupId: "group-1", groupRole: "leader" })
+      .mockResolvedValueOnce({ heroId: "hero-2", clanId: "clan-1", role: "officer" })
+    ;(mockDb.clanMember.updateMany as Mock).mockResolvedValue({ count: 1 })
+  })
+
+  it("locks both memberships and conditionally transfers only clan leadership", async () => {
+    const { POST } = await import("@/app/api/clan/transfer/route")
+    const response = await POST(request(JSON.stringify({ heroId: "hero-2" })) as never)
+
+    expect(response.status).toBe(200)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(mockDb.clanMember.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { heroId: "hero-1", clanId: "clan-1", role: "leader" },
+      data: { role: "member" },
+    })
+    expect(mockDb.clanMember.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { heroId: "hero-2", clanId: "clan-1", role: "officer" },
+      data: { role: "leader" },
+    })
+    expect(mockDb.clanMember.update).not.toHaveBeenCalled()
+  })
+
+  it("rejects a transfer when the actor has already lost clan leadership", async () => {
+    ;(mockDb.clanMember.findUnique as Mock)
+      .mockReset()
+      .mockResolvedValueOnce({ heroId: "hero-1", clanId: "clan-1", role: "member" })
+    const { POST } = await import("@/app/api/clan/transfer/route")
+    const response = await POST(request(JSON.stringify({ heroId: "hero-2" })) as never)
+
+    expect(response.status).toBe(403)
+    expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
+  })
+
+  it("rejects a target who has left the clan before the locked recheck", async () => {
+    ;(mockDb.clanMember.findUnique as Mock)
+      .mockReset()
+      .mockResolvedValueOnce({ heroId: "hero-1", clanId: "clan-1", role: "leader" })
+      .mockResolvedValueOnce({ heroId: "hero-2", clanId: "clan-2", role: "member" })
+    const { POST } = await import("@/app/api/clan/transfer/route")
+    const response = await POST(request(JSON.stringify({ heroId: "hero-2" })) as never)
+
+    expect(response.status).toBe(404)
+    expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
+  })
+})
