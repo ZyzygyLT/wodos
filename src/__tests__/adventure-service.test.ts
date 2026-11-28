@@ -23,7 +23,7 @@ vi.mock("@/lib/dungeon-helpers", () => ({
 }))
 
 import {
-  adventureRequiresCombat, canClaimAdventureRewards, combineAdventureRewards, hasAdventureRewardPayload,
+  adventureRequiresCombat, canStartAdventure, canClaimAdventureRewards, combineAdventureRewards, hasAdventureRewardPayload,
   isAdventureBlockingNewStart, markAdventureAbandoned, withAdventureChoicePreviews,
   getAdventureChoiceCosts, canAffordAdventureChoice,
 } from "@/lib/adventures/adventure-helpers"
@@ -66,6 +66,15 @@ describe("adventure start readiness", () => {
       { type: "narrative", name: "Entrada", description: "Una puerta." },
       { type: "choice", name: "Cruce", description: "Elige.", choices: [] },
     ])).toBe(false)
+  })
+
+  it("blocks combat adventures at zero HP but allows non-combat adventures", () => {
+    const combatSteps = [{ type: "combat" as const, name: "Emboscada", description: "Enemigos.", enemies: [] }]
+    const narrativeSteps = [{ type: "narrative" as const, name: "Entrada", description: "Una puerta." }]
+
+    expect(canStartAdventure(combatSteps, 0)).toBe(false)
+    expect(canStartAdventure(combatSteps, 1)).toBe(true)
+    expect(canStartAdventure(narrativeSteps, 0)).toBe(true)
   })
 })
 

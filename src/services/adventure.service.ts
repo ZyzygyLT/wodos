@@ -6,7 +6,7 @@ import { buildHeroData, mergeHeroAttrs } from '@/lib/dungeon-helpers'
 import { createAdventureCombatDungeon, mapAdventureCombatResult } from '@/lib/adventures/combat-adapter'
 import type { AdventureRewardTable, AdventureStep, StepResult, StepRewards, AdventureChoice } from '@/lib/adventures/types'
 import {
-  adventureRequiresCombat, calcEnergyRecharge, getNextEnergyRechargeAt, resolveAdventureChoice, rollAdventureRewards,
+  adventureRequiresCombat, canStartAdventure, calcEnergyRecharge, getNextEnergyRechargeAt, resolveAdventureChoice, rollAdventureRewards,
   ADVENTURE_STATUSES_BLOCKING_NEW_START, isAdventureBlockingNewStart, markAdventureAbandoned, combineAdventureRewards,
   canClaimAdventureRewards, withAdventureChoicePreviews, getAdventureChoiceCosts, canAffordAdventureChoice,
   isAdventureStepTerminal,
@@ -116,16 +116,27 @@ export async function listAdventures(heroId: string) {
     isAdventureBlockingNewStart(entry.status, entry.result)
   )
 
+  const effectiveHpCurrent = Math.max(0, Math.min(effectiveMaxima.hpMax, hero.hpCurrent))
+  const heroResources = {
+    hpCurrent: effectiveHpCurrent,
+    hpMax: effectiveMaxima.hpMax,
+    mpCurrent: hero.mpCurrent,
+    mpMax: effectiveMaxima.mpMax,
+  }
+
   return {
     adventures: adventures.map(a => {
       const rewardTable = a.rewards as unknown as AdventureRewardTable | null
+      const steps = a.steps as unknown as AdventureStep[]
+      const requiresCombat = adventureRequiresCombat(steps)
+      const canStart = canStartAdventure(steps, effectiveHpCurrent)
       return {
         id: a.id, name: a.name, slug: a.slug, icon: a.icon, description: a.description,
         lore: a.lore, levelReq: a.levelReq, maxLevel: a.maxLevel, duration: a.duration, energyCost: a.energyCost,
         faction: a.faction, canAfford: hero.adventureEnergy >= a.energyCost,
-        requiresCombat: adventureRequiresCombat(a.steps as unknown as AdventureStep[]),
-        canStart: true,
-        startBlockReason: null,
+        requiresCombat,
+        canStart,
+        startBlockReason: canStart ? null : "Necesitás recuperar salud antes de iniciar esta aventura.",
         completionRewards: rewardTable ? {
           goldMin: rewardTable.goldMin,
           goldMax: rewardTable.goldMax,
@@ -136,7 +147,7 @@ export async function listAdventures(heroId: string) {
     }),
     energy: hero.adventureEnergy,
     energyMax: hero.adventureEnergyMax,
-    heroResources: { hpCurrent: effectiveMaxima.hpMax, hpMax: effectiveMaxima.hpMax, mpCurrent: hero.mpCurrent, mpMax: effectiveMaxima.mpMax },
+    heroResources,
     hasActiveAdventure: !!activeAdventure,
     blockingAdventureStatus: activeAdventure?.status ?? null,
   }
@@ -151,7 +162,7 @@ export async function startAdventure(heroId: string, adventureId: number) {
 
     const hero = await tx.hero.findUnique({
       where: { id: heroId },
-      select: { id: true, level: true, adventureEnergy: true },
+      select: { id: true, level: true, adventureEnergy: true, hpCurrent: true },
     })
     const adventure = await tx.adventure.findUnique({ where: { id: adventureId } })
     const existingCandidates = await tx.heroAdventure.findMany({
@@ -179,6 +190,9 @@ export async function startAdventure(heroId: string, adventureId: number) {
 
     const steps = adventure.steps as unknown as AdventureStep[]
     if (steps.length === 0) throw new Error("La aventura no tiene pasos configurados")
+    if (!canStartAdventure(steps, hero.hpCurrent)) {
+      throw new Error("Necesitás recuperar salud antes de iniciar esta aventura")
+    }
 
     const energyUpdate = await tx.hero.updateMany({
       where: { id: heroId, adventureEnergy: { gte: adventure.energyCost } },

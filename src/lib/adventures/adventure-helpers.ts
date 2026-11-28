@@ -119,6 +119,11 @@ export function adventureRequiresCombat(steps: AdventureStep[]): boolean {
   return steps.some(step => step.type === 'combat')
 }
 
+/** Combat adventures require a living hero before they can be started. */
+export function canStartAdventure(steps: AdventureStep[], hpCurrent: number): boolean {
+  return !adventureRequiresCombat(steps) || hpCurrent > 0
+}
+
 export function calcEnergyRecharge(lastRechargeAt: Date | null): number {
   if (!lastRechargeAt) return 0
   const elapsedMinutes = (Date.now() - lastRechargeAt.getTime()) / 60000
