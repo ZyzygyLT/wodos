@@ -20,7 +20,13 @@ const mockDb = {
 
 vi.mock('@/lib/db', () => ({ default: mockDb }))
 vi.mock('@/lib/analytics/events', () => ({ trackQuestCompleted: vi.fn() }))
-vi.mock('@/lib/level-up', () => ({ checkLevelUp: vi.fn().mockResolvedValue(null) }))
+const mockLevelUpResult = { leveledUp: true, levelsGained: 1, newLevel: 2, newHpMax: 30, newMpMax: 12, pointsAwarded: 5 }
+const mockApplyLevelUpInTransaction = vi.fn().mockResolvedValue(mockLevelUpResult)
+const mockPublishLevelUpEffects = vi.fn()
+vi.mock('@/lib/level-up', () => ({
+  applyLevelUpInTransaction: (...args: any[]) => mockApplyLevelUpInTransaction(...args),
+  publishLevelUpEffects: (...args: any[]) => mockPublishLevelUpEffects(...args),
+}))
 vi.mock('@/lib/notifications/emitter', () => ({ notify: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/services/faction.service', () => ({ adjustRep: vi.fn().mockResolvedValue(undefined) }))
 vi.unmock('@/lib/quests/progress')
@@ -105,6 +111,8 @@ describe('updateQuestProgress', () => {
     await updateQuestProgress('hero-1', { type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas' })
 
     expect(mockDb.$transaction).toHaveBeenCalled()
+    expect(mockApplyLevelUpInTransaction).toHaveBeenCalledWith(mockDb, 'hero-1')
+    expect(mockPublishLevelUpEffects).toHaveBeenCalledWith('hero-1', mockLevelUpResult, undefined)
     expect(mockDb.heroQuest.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'hq-1', status: 'active' },

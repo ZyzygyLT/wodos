@@ -1,6 +1,6 @@
 import db from "@/lib/db"
 import { trackQuestCompleted } from "@/lib/analytics/events"
-import { checkLevelUp } from "@/lib/level-up"
+import { applyLevelUpInTransaction, publishLevelUpEffects, type LevelUpResult } from "@/lib/level-up"
 import logger from "@/lib/logger"
 import { notify } from "@/lib/notifications/emitter"
 import { adjustRep } from "@/services/faction.service"
@@ -76,10 +76,11 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
             fame: { increment: rewards.fame || 0 },
           },
         })
-        return { quest: current.quest, rewards, heroQuestId: current.id }
+        const levelUp = await applyLevelUpInTransaction(tx, heroId)
+        return { quest: current.quest, rewards, heroQuestId: current.id, levelUp }
       })
 
-      if (completion) await afterQuestCompletion(heroId, completion.quest, completion.rewards, completion.heroQuestId)
+      if (completion) await afterQuestCompletion(heroId, completion.quest, completion.rewards, completion.heroQuestId, completion.levelUp, event.sourceRunId)
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002" && event.sourceRunId) continue
       throw error
@@ -87,7 +88,7 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
   }
 }
 
-async function afterQuestCompletion(heroId: string, quest: any, rewards: any, heroQuestId: string) {
+async function afterQuestCompletion(heroId: string, quest: any, rewards: any, heroQuestId: string, levelUp: LevelUpResult, sourceRunId?: string) {
   const hero = await db.hero.findFirst({ where: { id: heroId }, select: { userId: true } })
   if (hero) {
     trackQuestCompleted(hero.userId, { questName: quest.name, questType: quest.type })
@@ -100,7 +101,7 @@ async function afterQuestCompletion(heroId: string, quest: any, rewards: any, he
     data: { questName: quest.name, rewards },
   }).catch(e => logger.error("quests", "Quest completion notification failed", e))
 
-  checkLevelUp(heroId).catch(e => logger.error("quests", "Quest completion level-up failed", e))
+  publishLevelUpEffects(heroId, levelUp, sourceRunId)
   await grantFactionRepForQuest(heroId, quest.type, heroQuestId)
   await chainNextQuest(heroId, quest)
 }
