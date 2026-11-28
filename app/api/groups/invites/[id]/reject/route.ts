@@ -3,7 +3,7 @@ import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: "No autenticado" }, { status: 401 })
@@ -16,10 +16,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (invite.heroId !== hero.id) return NextResponse.json({ error: "No es tu invitación" }, { status: 403 })
   if (invite.status !== "pending") return NextResponse.json({ error: "Invitación ya procesada" }, { status: 400 })
 
-  await db.groupInvite.update({
-    where: { id },
+  // Acceptance and rejection both claim only a still-pending invitation.
+  const rejectedInvite = await db.groupInvite.updateMany({
+    where: { id, heroId: hero.id, status: "pending" },
     data: { status: "rejected" },
   })
+  if (rejectedInvite.count !== 1) {
+    return NextResponse.json({ error: "La invitación ya fue procesada" }, { status: 409 })
+  }
 
   return NextResponse.json({ success: true })
 }
