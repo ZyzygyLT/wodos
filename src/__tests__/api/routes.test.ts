@@ -318,6 +318,51 @@ describe('POST /api/clan/join', () => {
   })
 })
 
+// ─── GET /api/quests ───────────────────────────────────────────────────────────
+describe('GET /api/quests', () => {
+  beforeEach(() => { vi.clearAllMocks(); mockActiveHeroDefault() })
+
+  it('hides chained quests until their predecessor is completed', async () => {
+    mockSession()
+    activeHeroMock.mockResolvedValue({
+      id: FAKE_HERO_ID,
+      level: 10,
+      heroQuests: [],
+    })
+    ;(mockDb.quest.findMany as Mock).mockResolvedValue([
+      { id: 1, slug: 'primer-paso', levelReq: 1, isRepeatable: false, chainNext: 'bosque-profundo' },
+      { id: 2, slug: 'bosque-profundo', levelReq: 3, isRepeatable: false, chainNext: null },
+    ])
+
+    const { GET } = await import('@/app/api/quests/route')
+    const res = await GET()
+    const data = await jsonResponse(res)
+
+    expect(res.status).toBe(200)
+    expect(data.available.map((quest: { slug: string }) => quest.slug)).toEqual(['primer-paso'])
+  })
+
+  it('reveals the next quest after its predecessor is completed', async () => {
+    mockSession()
+    activeHeroMock.mockResolvedValue({
+      id: FAKE_HERO_ID,
+      level: 10,
+      heroQuests: [{ questId: 1, status: 'completed' }],
+    })
+    ;(mockDb.quest.findMany as Mock).mockResolvedValue([
+      { id: 1, slug: 'primer-paso', levelReq: 1, isRepeatable: false, chainNext: 'bosque-profundo' },
+      { id: 2, slug: 'bosque-profundo', levelReq: 3, isRepeatable: false, chainNext: null },
+    ])
+
+    const { GET } = await import('@/app/api/quests/route')
+    const res = await GET()
+    const data = await jsonResponse(res)
+
+    expect(res.status).toBe(200)
+    expect(data.available.map((quest: { slug: string }) => quest.slug)).toEqual(['bosque-profundo'])
+  })
+})
+
 // ─── POST /api/quests/accept ───────────────────────────────────────────────────
 describe('POST /api/quests/accept', () => {
   beforeEach(() => { vi.clearAllMocks(); mockActiveHeroDefault() })
