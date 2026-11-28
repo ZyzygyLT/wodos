@@ -11,6 +11,7 @@ export async function POST(req: NextRequest) {
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
   if (!hero.clanMember) return NextResponse.json({ error: "No pertenecés a un clan" }, { status: 400 })
   if (hero.clanMember.role !== "leader") return NextResponse.json({ error: "Solo el líder puede transferir el clan" }, { status: 403 })
+  const clanId = hero.clanMember.clanId
 
   let payload: unknown
   try {
@@ -35,12 +36,12 @@ export async function POST(req: NextRequest) {
       await tx.$queryRaw`SELECT "heroId" FROM "clan_members" WHERE "heroId" = ${secondHeroId} FOR UPDATE`
 
       const leader = await tx.clanMember.findUnique({ where: { heroId: hero.id } })
-      if (leader?.clanId !== hero.clanMember.clanId || leader.role !== "leader") {
+      if (leader?.clanId !== clanId || leader.role !== "leader") {
         return { status: 403, error: "Ya no sos el líder del clan" }
       }
 
       const target = await tx.clanMember.findUnique({ where: { heroId } })
-      if (target?.clanId !== hero.clanMember.clanId) {
+      if (target?.clanId !== clanId) {
         return { status: 404, error: "No está en tu clan" }
       }
       if (target.role === "leader") {
@@ -48,13 +49,13 @@ export async function POST(req: NextRequest) {
       }
 
       const demoted = await tx.clanMember.updateMany({
-        where: { heroId: hero.id, clanId: hero.clanMember.clanId, role: "leader" },
+        where: { heroId: hero.id, clanId: clanId, role: "leader" },
         data: { role: "member" },
       })
       if (demoted.count !== 1) throw new Error("CLAN_TRANSFER_CONFLICT")
 
       const promoted = await tx.clanMember.updateMany({
-        where: { heroId, clanId: hero.clanMember.clanId, role: target.role },
+        where: { heroId, clanId: clanId, role: target.role },
         data: { role: "leader" },
       })
       if (promoted.count !== 1) throw new Error("CLAN_TRANSFER_CONFLICT")
