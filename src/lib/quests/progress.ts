@@ -176,7 +176,7 @@ export async function completeQuestManually(heroId: string, questId: string) {
     if (!current) return { error: "not_found" as const }
     if (current.status !== "active") return { error: "already_completed" as const }
 
-    const objectives = current.quest.objectives as any[]
+    const objectives = current.quest.objectives as { id: string; required?: number }[]
     const progress = current.progress as Record<string, number>
     const allDone = objectives.every(obj => (progress[obj.id] || 0) >= (obj.required || 1))
     if (!allDone) return { error: "objectives_incomplete" as const }
@@ -187,7 +187,7 @@ export async function completeQuestManually(heroId: string, questId: string) {
     })
     if (claimed.count !== 1) return { error: "already_completed" as const }
 
-    const rewards = current.quest.rewards as any
+    const rewards = current.quest.rewards as { ep?: number; gold?: number; fame?: number }
     await tx.hero.update({
       where: { id: heroId },
       data: {

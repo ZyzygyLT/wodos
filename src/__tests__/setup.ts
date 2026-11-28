@@ -96,6 +96,11 @@ vi.mock('@/lib/analytics/events', () => ({
 // ─── Mock quest progress ───────────────────────────────────────────────────────
 vi.mock('@/lib/quests/progress', () => ({
   updateQuestProgress: vi.fn(() => Promise.resolve()),
+  completeQuestManually: vi.fn(async () => ({
+    quest: {},
+    rewards: { ep: 100, gold: 50, fame: 10 },
+    levelUp: { leveledUp: false },
+  })),
 }))
 
 // ─── Mock achievements ─────────────────────────────────────────────────────────

@@ -390,6 +390,8 @@ describe('POST /api/quests/complete', () => {
 
   it('rejects if objectives not complete', async () => {
     mockSession()
+    const { completeQuestManually } = await import('@/lib/quests/progress')
+    ;(completeQuestManually as Mock).mockResolvedValue({ error: 'objectives_incomplete' })
     ;(mockDb.hero.findFirst as Mock).mockResolvedValue({ id: FAKE_HERO_ID })
     ;(mockDb.heroQuest.findUnique as Mock).mockResolvedValue({
       id: 'hq-1', status: 'active',

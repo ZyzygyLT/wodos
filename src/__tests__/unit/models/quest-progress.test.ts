@@ -153,7 +153,7 @@ describe('updateQuestProgress', () => {
       objectives: [{ id: 'next-objective', type: 'total_kills', required: 5 }],
     }
     mockDb.heroQuest.findMany.mockResolvedValue([baseHq({ objectives: completedQuest.objectives })])
-    mockDb.heroQuest.findUnique.mockResolvedValue({ ...baseHq(), quest: completedQuest })
+    mockDb.heroQuest.findUnique.mockResolvedValue({ ...baseHq({ progress: { o1: 1, o2: 50 } }), quest: completedQuest })
     mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
     mockDb.heroQuest.update.mockResolvedValue({})
     mockDb.hero.update.mockResolvedValue({})
@@ -161,8 +161,11 @@ describe('updateQuestProgress', () => {
 
     await updateQuestProgress('hero-1', { type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas' })
 
-    expect(mockAdjustRepInTransaction).toHaveBeenCalledWith(
-      mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+    expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
+      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+    )
+    expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
+      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: 'hq-1' },
     )
     expect(mockDb.quest.findUnique).toHaveBeenCalledWith({ where: { slug: 'follow-up-quest' } })
     expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
