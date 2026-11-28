@@ -19,7 +19,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (group.leaderId !== hero.id) return NextResponse.json({ error: "Solo el líder puede invitar" }, { status: 403 })
   if (group._count.groupMembers >= 10) return NextResponse.json({ error: "Grupo completo (máx 10)" }, { status: 400 })
 
-  const { targetName } = await req.json()
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: "Solicitud JSON inválida" }, { status: 400 })
+  }
+
+  const targetName = body && typeof body === "object" && "targetName" in body && typeof body.targetName === "string"
+    ? body.targetName.trim()
+    : ""
   if (!targetName) return NextResponse.json({ error: "Nombre del héroe a invitar requerido" }, { status: 400 })
 
   const target = await db.hero.findFirst({ where: { name: { equals: targetName, mode: "insensitive" } } })
