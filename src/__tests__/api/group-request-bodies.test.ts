@@ -28,6 +28,20 @@ describe("group mutation request bodies", () => {
     ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({ id: "group-1", leaderId: "hero-1" })
   })
 
+  it("prevents a hero who already belongs to an independent group from creating another", async () => {
+    ;(mockDb.groupMember.findFirst as Mock).mockResolvedValue({ id: "membership-1" })
+    const { POST } = await import("@/app/api/groups/route")
+    const response = await POST(request(JSON.stringify({ name: "Nuevo grupo" })))
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: "Ya pertenecés a un grupo. Salí primero para crear otro." })
+    expect(mockDb.groupMember.findFirst).toHaveBeenCalledWith({ where: { heroId: "hero-1" }, select: { id: true } })
+    expect(mockDb.clanGroup.count).not.toHaveBeenCalled()
+    expect(mockDb.clanGroup.create).not.toHaveBeenCalled()
+    expect(mockDb.groupMember.create).not.toHaveBeenCalled()
+    expect(mockDb.$transaction).not.toHaveBeenCalled()
+  })
+
   const routes = [
     {
       name: "create",

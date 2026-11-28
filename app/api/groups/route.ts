@@ -59,6 +59,11 @@ export async function POST(req: NextRequest) {
   const name = "name" in payload && typeof payload.name === "string" ? payload.name.trim() : ""
   if (name.length < 2) return NextResponse.json({ error: "Nombre del grupo (min 2 caracteres)" }, { status: 400 })
 
+  const existingMembership = await db.groupMember.findFirst({ where: { heroId: hero.id }, select: { id: true } })
+  if (existingMembership) {
+    return NextResponse.json({ error: "Ya pertenecés a un grupo. Salí primero para crear otro." }, { status: 400 })
+  }
+
   const groupCount = await db.clanGroup.count({ where: { clanId: null } })
   if (groupCount >= MAX_GROUPS) return NextResponse.json({ error: `Máximo ${MAX_GROUPS} grupos independientes` }, { status: 400 })
 
