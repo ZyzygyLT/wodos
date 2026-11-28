@@ -43,6 +43,9 @@ export async function POST(req: NextRequest) {
   const hero = await getActiveHeroByUserId(session.user.id, { include: { clanMember: true } })
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
   if (!hero.clanMember) return NextResponse.json({ error: "No pertenecés a un clan" }, { status: 400 })
+  if (hero.clanMember.groupId) {
+    return NextResponse.json({ error: "Ya estás en un grupo. Salí primero para crear otro." }, { status: 400 })
+  }
 
   let payload: unknown
   try {

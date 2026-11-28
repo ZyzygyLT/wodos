@@ -92,6 +92,24 @@ describe("clan group request validation and access", () => {
     }
   })
 
+  describe("create clan group membership guard", () => {
+    it("prevents a hero who already belongs to a group from creating another", async () => {
+      ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+        id: "hero-1",
+        clanMember: { clanId: "clan-1", groupId: "existing-group" },
+      })
+      const { POST } = await import("@/app/api/clan/groups/route")
+      const response = await POST(request(JSON.stringify({ name: "Nuevo grupo" })))
+
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({ error: "Ya estás en un grupo. Salí primero para crear otro." })
+      expect(mockDb.clanGroup.count).not.toHaveBeenCalled()
+      expect(mockDb.clanGroup.create).not.toHaveBeenCalled()
+      expect(mockDb.clanMember.update).not.toHaveBeenCalled()
+      expect(mockDb.$transaction).not.toHaveBeenCalled()
+    })
+  })
+
   describe("GET group detail access", () => {
     it("rejects users without clan membership before loading group details", async () => {
       ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-1", clanMember: null })
