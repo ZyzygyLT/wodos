@@ -216,4 +216,45 @@ describe('updateQuestProgress', () => {
 
     expect(mockDb.heroQuest.update).not.toHaveBeenCalled()
   })
+
+  it('completes a manually claimed quest with rewards, reputation, and chain activation atomically', async () => {
+    const completedQuest = { ...baseQuest, chainNext: 'follow-up-quest' }
+    const nextQuest = {
+      id: 'q-2',
+      objectives: [{ id: 'next-objective', type: 'total_kills', required: 5 }],
+    }
+    mockDb.heroQuest.findUnique.mockResolvedValue({ ...baseHq(), quest: completedQuest })
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.hero.update.mockResolvedValue({})
+    mockDb.quest.findUnique.mockResolvedValue(nextQuest)
+
+    const { completeQuestManually } = await import('@/lib/quests/progress')
+    const result = await completeQuestManually('hero-1', 'q-1')
+
+    expect(result).not.toHaveProperty('error')
+    expect(mockDb.$transaction).toHaveBeenCalled()
+    expect(mockDb.heroQuest.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'hq-1', status: 'active' },
+      data: expect.objectContaining({ status: 'completed' }),
+    }))
+    expect(mockDb.hero.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'hero-1' },
+      data: expect.objectContaining({
+        epTotal: { increment: 100 },
+        gold: { increment: 50 },
+        fame: { increment: 10 },
+      }),
+    }))
+    expect(mockApplyLevelUpInTransaction).toHaveBeenCalledWith(mockDb, 'hero-1')
+    expect(mockAdjustRepInTransaction).toHaveBeenCalledWith(
+      mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+    )
+    expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
+      where: { heroId_questId: { heroId: 'hero-1', questId: 'q-2' } },
+      update: {},
+      create: { heroId: 'hero-1', questId: 'q-2', progress: { 'next-objective': 0 } },
+    })
+    expect(mockPublishLevelUpEffects).toHaveBeenCalledWith('hero-1', mockLevelUpResult, undefined)
+  })
+
 })

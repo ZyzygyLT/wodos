@@ -154,3 +154,55 @@ async function chainNextQuest(tx: Prisma.TransactionClient, heroId: string, ques
     create: { heroId, questId: nextQuest.id, progress: initialProgress },
   })
 }
+
+
+/**
+ * Claims a manually completed quest through the same atomic reward path as
+ * event-driven completion. This keeps rewards, level-ups, faction reputation,
+ * and chained quest activation consistent.
+ */
+export async function completeQuestManually(heroId: string, questId: string) {
+  const completion = await db.$transaction(async tx => {
+    const initial = await tx.heroQuest.findUnique({
+      where: { heroId_questId: { heroId, questId } },
+      select: { id: true },
+    })
+    if (!initial) return { error: "not_found" as const }
+    await tx.$queryRaw`SELECT "id" FROM "hero_quests" WHERE "id" = ${initial.id} FOR UPDATE`
+    const current = await tx.heroQuest.findUnique({
+      where: { id: initial.id },
+      include: { quest: true },
+    })
+    if (!current) return { error: "not_found" as const }
+    if (current.status !== "active") return { error: "already_completed" as const }
+
+    const objectives = current.quest.objectives as any[]
+    const progress = current.progress as Record<string, number>
+    const allDone = objectives.every(obj => (progress[obj.id] || 0) >= (obj.required || 1))
+    if (!allDone) return { error: "objectives_incomplete" as const }
+
+    const claimed = await tx.heroQuest.updateMany({
+      where: { id: current.id, status: "active" },
+      data: { status: "completed", completedAt: new Date() },
+    })
+    if (claimed.count !== 1) return { error: "already_completed" as const }
+
+    const rewards = current.quest.rewards as any
+    await tx.hero.update({
+      where: { id: heroId },
+      data: {
+        epTotal: { increment: rewards.ep || 0 },
+        gold: { increment: rewards.gold || 0 },
+        fame: { increment: rewards.fame || 0 },
+      },
+    })
+    const levelUp = await applyLevelUpInTransaction(tx, heroId)
+    const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, current.id)
+    await chainNextQuest(tx, heroId, current.quest)
+    return { quest: current.quest, rewards, levelUp, factionUpdates }
+  })
+
+  if ("error" in completion) return completion
+  await afterQuestCompletion(heroId, completion.quest, completion.rewards, completion.levelUp, completion.factionUpdates)
+  return completion
+}
