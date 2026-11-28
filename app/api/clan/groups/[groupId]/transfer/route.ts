@@ -17,7 +17,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ gro
   if (group.clanId !== hero.clanMember.clanId) return NextResponse.json({ error: "No es tu clan" }, { status: 403 })
   if (group.leaderId !== hero.id) return NextResponse.json({ error: "Solo el líder del grupo puede transferir" }, { status: 403 })
 
-  const { heroId } = await req.json()
+  let payload: unknown
+  try {
+    payload = await req.json()
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 })
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 })
+  }
+
+  const heroId = "heroId" in payload && typeof payload.heroId === "string" ? payload.heroId.trim() : ""
   if (!heroId) return NextResponse.json({ error: "Falta heroId" }, { status: 400 })
   if (heroId === hero.id) return NextResponse.json({ error: "Ya sos el líder" }, { status: 400 })
 
