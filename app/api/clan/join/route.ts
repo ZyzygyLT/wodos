@@ -12,27 +12,40 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 })
   }
 
-  const hero = await getActiveHeroByUserId(session.user.id, { include: { clanMember: true } })
+  const hero = await getActiveHeroByUserId(session.user.id)
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
-  if (hero.clanMember) return NextResponse.json({ error: "Ya pertenecés a un clan" }, { status: 400 })
 
   const { clanId } = await req.json()
   if (!clanId) return NextResponse.json({ error: "Falta clanId" }, { status: 400 })
 
-  const clan = await db.clan.findUnique({
-    where: { id: clanId },
-    include: { _count: { select: { members: true } } },
-  })
-  if (!clan) return NextResponse.json({ error: "Clan no encontrado" }, { status: 404 })
+  const outcome = await db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT "id" FROM "clans" WHERE "id" = ${clanId} FOR UPDATE`
 
-  const maxMembers = getMaxMembers(clan.level)
-  if (clan._count.members >= maxMembers) {
-    return NextResponse.json({ error: `El clan está lleno (max ${maxMembers})` }, { status: 400 })
+    const clan = await tx.clan.findUnique({
+      where: { id: clanId },
+      select: { id: true, level: true },
+    })
+    if (!clan) return { status: 404 as const, error: "Clan no encontrado" }
+
+    const existingMembership = await tx.clanMember.findUnique({ where: { heroId: hero.id } })
+    if (existingMembership) return { status: 400 as const, error: "Ya pertenecés a un clan" }
+
+    const maxMembers = getMaxMembers(clan.level)
+    const memberCount = await tx.clanMember.count({ where: { clanId } })
+    if (memberCount >= maxMembers) {
+      return { status: 400 as const, error: `El clan está lleno (max ${maxMembers})` }
+    }
+
+    const member = await tx.clanMember.create({
+      data: { heroId: hero.id, clanId, role: "member" },
+    })
+
+    return { status: 201 as const, member }
+  })
+
+  if (outcome.status !== 201) {
+    return NextResponse.json({ error: outcome.error }, { status: outcome.status })
   }
-
-  const member = await db.clanMember.create({
-    data: { heroId: hero.id, clanId, role: "member" },
-  })
 
   const clanMembers = await db.clanMember.findMany({
     where: { clanId, role: { in: ["leader", "officer"] } },
@@ -47,5 +60,5 @@ export async function POST(req: NextRequest) {
     }).catch(e => logger.error("api", "Background operation failed", e))
   }
 
-  return NextResponse.json(member, { status: 201 })
+  return NextResponse.json(outcome.member, { status: 201 })
 }

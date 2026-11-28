@@ -687,3 +687,58 @@ describe("clan role change transaction", () => {
     expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
   })
 })
+
+
+describe("clan join capacity transaction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(auth as Mock).mockResolvedValue({ user: { id: "user-1" } })
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-1", name: "Aventurero" })
+    ;(mockDb.$queryRaw as Mock).mockResolvedValue([])
+    ;(mockDb.clan.findUnique as Mock).mockResolvedValue({ id: "clan-1", level: 1 })
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue(null)
+    ;(mockDb.clanMember.count as Mock).mockResolvedValue(19)
+    ;(mockDb.clanMember.create as Mock).mockResolvedValue({
+      heroId: "hero-1",
+      clanId: "clan-1",
+      role: "member",
+    })
+    ;(mockDb.clanMember.findMany as Mock).mockResolvedValue([])
+  })
+
+  it("locks the clan before counting members and creating the new membership", async () => {
+    const { POST } = await import("@/app/api/clan/join/route")
+    const response = await POST(request(JSON.stringify({ clanId: "clan-1" })) as never)
+
+    expect(response.status).toBe(201)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(1)
+    expect(mockDb.clanMember.count).toHaveBeenCalledWith({ where: { clanId: "clan-1" } })
+    expect(mockDb.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      mockDb.clanMember.count.mock.invocationCallOrder[0],
+    )
+    expect(mockDb.clanMember.create).toHaveBeenCalledWith({
+      data: { heroId: "hero-1", clanId: "clan-1", role: "member" },
+    })
+  })
+
+  it("rejects a join when the locked clan has reached its member limit", async () => {
+    ;(mockDb.clanMember.count as Mock).mockResolvedValue(20)
+    const { POST } = await import("@/app/api/clan/join/route")
+    const response = await POST(request(JSON.stringify({ clanId: "clan-1" })) as never)
+
+    expect(response.status).toBe(400)
+    expect(mockDb.clanMember.create).not.toHaveBeenCalled()
+  })
+
+  it("rejects a hero who already belongs to a clan when checked inside the transaction", async () => {
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+      heroId: "hero-1",
+      clanId: "another-clan",
+    })
+    const { POST } = await import("@/app/api/clan/join/route")
+    const response = await POST(request(JSON.stringify({ clanId: "clan-1" })) as never)
+
+    expect(response.status).toBe(400)
+    expect(mockDb.clanMember.create).not.toHaveBeenCalled()
+  })
+})
