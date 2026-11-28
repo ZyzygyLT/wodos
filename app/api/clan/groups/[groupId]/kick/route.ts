@@ -11,6 +11,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ gro
   const hero = await getActiveHeroByUserId(session.user.id, { include: { clanMember: true } })
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
   if (!hero.clanMember) return NextResponse.json({ error: "No pertenecés a un clan" }, { status: 400 })
+  const heroClanId = hero.clanMember.clanId
 
   let payload: unknown
   try {
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ gro
 
     const group = await tx.clanGroup.findUnique({ where: { id: groupId } })
     if (!group) return { status: 404, error: "Grupo no encontrado" }
-    if (group.clanId !== hero.clanMember.clanId) return { status: 403, error: "No es tu clan" }
+    if (group.clanId !== heroClanId) return { status: 403, error: "No es tu clan" }
     if (group.leaderId !== hero.id) return { status: 403, error: "Solo el líder del grupo puede expulsar" }
 
     const leaderMember = await tx.clanMember.findUnique({ where: { heroId: hero.id } })
