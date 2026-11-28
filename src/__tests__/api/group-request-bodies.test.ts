@@ -25,7 +25,7 @@ describe("group mutation request bodies", () => {
     vi.clearAllMocks()
     ;(auth as Mock).mockResolvedValue({ user: { id: "user-1" } })
     ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-1" })
-    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({ id: "group-1", leaderId: "hero-1" })
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({ id: "group-1", clanId: null, leaderId: "hero-1" })
   })
 
   it("prevents a hero who already belongs to an independent group from creating another", async () => {
@@ -40,6 +40,23 @@ describe("group mutation request bodies", () => {
     expect(mockDb.clanGroup.create).not.toHaveBeenCalled()
     expect(mockDb.groupMember.create).not.toHaveBeenCalled()
     expect(mockDb.$transaction).not.toHaveBeenCalled()
+  })
+
+  it("prevents independent-group invitations from targeting clan groups", async () => {
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1",
+      clanId: "clan-1",
+      leaderId: "hero-1",
+      groupMembers: [],
+      _count: { groupMembers: 1 },
+    })
+    const { POST } = await import("@/app/api/groups/[id]/invite/route")
+    const response = await POST(request(JSON.stringify({ targetName: "Otro héroe" })), groupParams)
+
+    expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({ error: "Grupo independiente no encontrado" })
+    expect(mockDb.hero.findFirst).not.toHaveBeenCalled()
+    expect(mockDb.groupInvite.upsert).not.toHaveBeenCalled()
   })
 
   const routes = [

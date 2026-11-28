@@ -11,6 +11,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const hero = await getActiveHeroByUserId(session.user.id, { select: { id: true } })
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
 
+  const group = await db.clanGroup.findUnique({ where: { id }, select: { id: true, clanId: true } })
+  if (!group || group.clanId !== null) return NextResponse.json({ error: "Grupo independiente no encontrado" }, { status: 404 })
+
   const member = await db.groupMember.findUnique({
     where: { groupId_heroId: { groupId: id, heroId: hero.id } },
   })

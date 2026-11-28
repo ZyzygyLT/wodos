@@ -12,7 +12,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
 
   const group = await db.clanGroup.findUnique({ where: { id } })
-  if (!group) return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 })
+  if (!group || group.clanId !== null) return NextResponse.json({ error: "Grupo independiente no encontrado" }, { status: 404 })
   if (group.leaderId !== hero.id) return NextResponse.json({ error: "Solo el líder puede transferir" }, { status: 403 })
 
   let body: unknown

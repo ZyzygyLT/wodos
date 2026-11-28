@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     where: { id },
     include: { groupMembers: true, _count: { select: { groupMembers: true } } },
   })
-  if (!group) return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 })
+  if (!group || group.clanId !== null) return NextResponse.json({ error: "Grupo independiente no encontrado" }, { status: 404 })
   if (group.leaderId !== hero.id) return NextResponse.json({ error: "Solo el líder puede invitar" }, { status: 403 })
   if (group._count.groupMembers >= 10) return NextResponse.json({ error: "Grupo completo (máx 10)" }, { status: 400 })
 

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     where: { id },
     include: { groupMembers: { include: { hero: { include: { class: true } } } } },
   })
-  if (!group) return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 })
+  if (!group || group.clanId !== null) return NextResponse.json({ error: "Grupo independiente no encontrado" }, { status: 404 })
 
   const isMember = group.groupMembers.some(member => member.heroId === hero.id)
   if (!isMember) return NextResponse.json({ error: "No pertenecés a este grupo" }, { status: 403 })
@@ -32,7 +32,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
 
   const group = await db.clanGroup.findUnique({ where: { id } })
-  if (!group) return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 })
+  if (!group || group.clanId !== null) return NextResponse.json({ error: "Grupo independiente no encontrado" }, { status: 404 })
   if (group.leaderId !== hero.id) return NextResponse.json({ error: "Solo el líder puede eliminar el grupo" }, { status: 403 })
 
   await db.clanGroup.delete({ where: { id } })

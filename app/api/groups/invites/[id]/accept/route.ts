@@ -32,15 +32,13 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       where: { id: invite.groupId },
       include: { _count: { select: { groupMembers: true } } },
     })
-    if (!group) return { error: "Grupo no encontrado", status: 404 }
+    if (!group || group.clanId !== null) return { error: "Grupo independiente no encontrado", status: 404 }
     if (group._count.groupMembers >= MAX_GROUP_SIZE) {
       return { error: "Grupo completo (máx 10)", status: 400 }
     }
 
-    const alreadyMember = await tx.groupMember.findUnique({
-      where: { groupId_heroId: { groupId: invite.groupId, heroId: hero.id } },
-    })
-    if (alreadyMember) return { error: "Ya estás en el grupo", status: 400 }
+    const existingMembership = await tx.groupMember.findFirst({ where: { heroId: hero.id }, select: { id: true } })
+    if (existingMembership) return { error: "Ya pertenecés a un grupo. Salí primero para aceptar otra invitación.", status: 400 }
 
     const claimedInvite = await tx.groupInvite.updateMany({
       where: { id, heroId: hero.id, status: "pending" },
