@@ -52,6 +52,18 @@ describe('POST /api/dungeon/register', () => {
     expect(res.status).toBe(401)
   })
 
+  it('returns 400 for malformed JSON without resolving the hero', async () => {
+    mockSession()
+    const { POST } = await import('@/app/api/dungeon/register/route')
+    const req = new Request('http://localhost/api/dungeon/register', {
+      method: 'POST', body: '{invalid json',
+    })
+    const res = await POST(req as any)
+    expect(res.status).toBe(400)
+    expect(await jsonResponse(res)).toEqual({ error: 'JSON inválido' })
+    expect(mockDb.hero.findFirst).not.toHaveBeenCalled()
+  })
+
   it('returns 400 for invalid dungeonId', async () => {
     mockSession()
     const { POST } = await import('@/app/api/dungeon/register/route')
