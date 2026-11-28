@@ -13,6 +13,7 @@ const mockDb = {
     update: vi.fn(),
   },
   quest: { findUnique: vi.fn() },
+  dungeonRunRewardGrant: { create: vi.fn() },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
 }
