@@ -21,10 +21,19 @@ interface GroupItem {
   _count?: { groupMembers: number }
 }
 
+interface GroupInviteItem {
+  id: string
+  group: {
+    name: string
+    clan: { name: string } | null
+    groupMembers?: { id: string }[]
+  }
+}
+
 export default function MyGroupsPage() {
   const router = useRouter()
   const [groups, setGroups] = useState<GroupItem[]>([])
-  const [pendingInvites, setPendingInvites] = useState<any[]>([])
+  const [pendingInvites, setPendingInvites] = useState<GroupInviteItem[]>([])
   const [hero, setHero] = useState<{ id: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [newGroupName, setNewGroupName] = useState("")
