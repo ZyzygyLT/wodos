@@ -94,9 +94,10 @@ describe("clan group request validation and access", () => {
 
   describe("create clan group membership guard", () => {
     it("prevents a hero who already belongs to a group from creating another", async () => {
-      ;(getActiveHeroByUserId as Mock).mockResolvedValue({
-        id: "hero-1",
-        clanMember: { clanId: "clan-1", groupId: "existing-group" },
+      ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+        heroId: "hero-1",
+        clanId: "clan-1",
+        groupId: "existing-group",
       })
       const { POST } = await import("@/app/api/clan/groups/route")
       const response = await POST(request(JSON.stringify({ name: "Nuevo grupo" })))
@@ -105,8 +106,8 @@ describe("clan group request validation and access", () => {
       expect(await response.json()).toEqual({ error: "Ya estás en un grupo. Salí primero para crear otro." })
       expect(mockDb.clanGroup.count).not.toHaveBeenCalled()
       expect(mockDb.clanGroup.create).not.toHaveBeenCalled()
-      expect(mockDb.clanMember.update).not.toHaveBeenCalled()
-      expect(mockDb.$transaction).not.toHaveBeenCalled()
+      expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
+      expect(mockDb.$transaction).toHaveBeenCalledOnce()
     })
   })
 
@@ -136,10 +137,8 @@ describe("clan group request validation and access", () => {
   })
   describe("accept clan group invitation", () => {
     beforeEach(() => {
-      ;(getActiveHeroByUserId as Mock).mockResolvedValue({
-        id: "hero-1",
-        clanMember: { clanId: "clan-1", groupId: null },
-      })
+      ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-1" })
+      ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({ heroId: "hero-1", clanId: "clan-1", groupId: null })
       ;(mockDb.groupInvite.findUnique as Mock).mockResolvedValue({
         id: "invite-1",
         heroId: "hero-1",
@@ -148,6 +147,8 @@ describe("clan group request validation and access", () => {
         group: { clanId: "clan-1" },
       })
       ;(mockDb.clanMember.count as Mock).mockResolvedValue(2)
+      ;(mockDb.clanMember.updateMany as Mock).mockResolvedValue({ count: 1 })
+      ;(mockDb.groupInvite.updateMany as Mock).mockResolvedValue({ count: 1 })
     })
 
     it("rejects an invitation from another clan without changing membership", async () => {
@@ -163,36 +164,30 @@ describe("clan group request validation and access", () => {
 
       expect(response.status).toBe(403)
       expect(await response.json()).toEqual({ error: "La invitación no pertenece a tu clan" })
-      expect(mockDb.clanMember.update).not.toHaveBeenCalled()
-      expect(mockDb.groupInvite.update).not.toHaveBeenCalled()
-      expect(mockDb.$transaction).not.toHaveBeenCalled()
+      expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
     })
 
     it("rejects acceptance when the hero already belongs to a group", async () => {
-      ;(getActiveHeroByUserId as Mock).mockResolvedValue({
-        id: "hero-1",
-        clanMember: { clanId: "clan-1", groupId: "existing-group" },
+      ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({
+        heroId: "hero-1", clanId: "clan-1", groupId: "existing-group",
       })
       const { POST } = await import("@/app/api/clan/groups/invites/[id]/accept/route")
       const response = await POST(new Request("http://localhost") as never, { params: Promise.resolve({ id: "invite-1" }) })
 
-      expect(response.status).toBe(400)
+      expect(response.status).toBe(409)
       expect(await response.json()).toEqual({ error: "Ya estás en otro grupo. Salí primero." })
-      expect(mockDb.groupInvite.findUnique).not.toHaveBeenCalled()
-      expect(mockDb.clanMember.update).not.toHaveBeenCalled()
-      expect(mockDb.$transaction).not.toHaveBeenCalled()
+      expect(mockDb.groupInvite.updateMany).not.toHaveBeenCalled()
+      expect(mockDb.clanMember.updateMany).not.toHaveBeenCalled()
     })
 
     it("rejects acceptance for a hero without clan membership", async () => {
-      ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-1", clanMember: null })
+      ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue(null)
       const { POST } = await import("@/app/api/clan/groups/invites/[id]/accept/route")
       const response = await POST(new Request("http://localhost") as never, { params: Promise.resolve({ id: "invite-1" }) })
 
       expect(response.status).toBe(400)
       expect(await response.json()).toEqual({ error: "No pertenecés a un clan" })
-      expect(mockDb.groupInvite.findUnique).not.toHaveBeenCalled()
-      expect(mockDb.clanMember.update).not.toHaveBeenCalled()
-      expect(mockDb.$transaction).not.toHaveBeenCalled()
+      expect(mockDb.groupInvite.updateMany).not.toHaveBeenCalled()
     })
 
     it("accepts a pending invitation from the hero's own clan", async () => {
@@ -201,20 +196,16 @@ describe("clan group request validation and access", () => {
 
       expect(response.status).toBe(200)
       expect(await response.json()).toEqual({ ok: true })
-      expect(mockDb.groupInvite.findUnique).toHaveBeenCalledWith({
-        where: { id: "invite-1" },
-        include: { group: true },
-      })
-      expect(mockDb.clanMember.update).toHaveBeenCalledWith({
-        where: { heroId: "hero-1" },
-        data: { groupId: "group-1", groupRole: "member" },
-      })
-      expect(mockDb.groupInvite.update).toHaveBeenCalledWith({
-        where: { id: "invite-1" },
+      expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
+      expect(mockDb.groupInvite.updateMany).toHaveBeenCalledWith({
+        where: { id: "invite-1", heroId: "hero-1", status: "pending" },
         data: { status: "accepted" },
+      })
+      expect(mockDb.clanMember.updateMany).toHaveBeenCalledWith({
+        where: { heroId: "hero-1", clanId: "clan-1", groupId: null },
+        data: { groupId: "group-1", groupRole: "member" },
       })
       expect(mockDb.$transaction).toHaveBeenCalledOnce()
     })
   })
-
 })
