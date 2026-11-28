@@ -33,6 +33,8 @@ vi.mock("@/lib/arena/tournament-cron", () => ({
   tickTournament: vi.fn(async () => undefined),
 }))
 
+vi.unmock("@/lib/dungeon-cron")
+
 import { tick } from "@/lib/dungeon-cron"
 
 const hero = {
