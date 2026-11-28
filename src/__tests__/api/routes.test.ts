@@ -306,7 +306,8 @@ describe('POST /api/clan/join', () => {
 
   it('rejects if already in a clan', async () => {
     mockSession()
-    ;(mockDb.hero.findFirst as Mock).mockResolvedValue({ id: FAKE_HERO_ID, clanMember: { clanId: 'clan-1' } })
+    ;(mockDb.hero.findFirst as Mock).mockResolvedValue({ id: FAKE_HERO_ID })
+    ;(mockDb.clanMember.findUnique as Mock).mockResolvedValue({ heroId: FAKE_HERO_ID, clanId: 'clan-1' })
     const { POST } = await import('@/app/api/clan/join/route')
     const req = new Request('http://localhost/api/clan/join', {
       method: 'POST', body: JSON.stringify({ clanId: 'clan-2' }),
