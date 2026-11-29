@@ -236,16 +236,13 @@ export async function processPostRun(params: PostRunParams) {
   // Death log entries identify the defeated unit via targetId (not actorId).
   // Exclude participant heroes so their deaths never count as enemy kills.
   const participantIds = new Set(heroesData.map(hero => hero.id))
-  const kills = (result.log as any[])?.filter(
-    (entry: any) => entry.type === 'death' &&
+  const enemyDeaths = result.log.filter(
+    entry => entry.type === 'death' &&
       typeof entry.targetId === 'string' &&
       !participantIds.has(entry.targetId)
-  ).length ?? 0
-  const bossKills = (result.log as any[])?.filter(
-    (entry: any) => entry.type === 'death' && entry.isBoss === true &&
-      typeof entry.targetId === 'string' &&
-      !participantIds.has(entry.targetId)
-  ).length ?? 0
+  )
+  const kills = enemyDeaths.length
+  const bossKills = enemyDeaths.filter(entry => entry.isBoss === true).length
 
   const epShares = splitIntegerReward(result.epGained, result.heroesFinalState.length)
   const goldShares = splitIntegerReward(result.goldGained, result.heroesFinalState.length)

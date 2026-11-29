@@ -70,12 +70,14 @@ describe("dungeon completion progress", () => {
   })
   it("tracks only bosses actually defeated, including boss kills on a failed run", async () => {
     const params = makeParams(false)
-    ;(params.result as any).log = [
-      { type: "death", targetId: "enemy-1", isBoss: false },
-      { type: "death", targetId: "enemy-2", isBoss: true },
-      { type: "death", targetId: "enemy-3", isBoss: true },
-      { type: "death", targetId: "hero-1", isBoss: true },
-    ]
+    Object.assign(params.result, {
+      log: [
+        { type: "death", targetId: "enemy-1", isBoss: false },
+        { type: "death", targetId: "enemy-2", isBoss: true },
+        { type: "death", targetId: "enemy-3", isBoss: true },
+        { type: "death", targetId: "hero-1", isBoss: true },
+      ],
+    })
 
     await processPostRun(params)
 
