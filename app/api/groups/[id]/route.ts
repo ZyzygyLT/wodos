@@ -31,10 +31,38 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const hero = await getActiveHeroByUserId(session.user.id, { select: { id: true } })
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
 
-  const group = await db.clanGroup.findUnique({ where: { id } })
-  if (!group || group.clanId !== null) return NextResponse.json({ error: "Grupo independiente no encontrado" }, { status: 404 })
-  if (group.leaderId !== hero.id) return NextResponse.json({ error: "Solo el líder puede eliminar el grupo" }, { status: 403 })
+  let outcome: { status: number; error?: string }
+  try {
+    outcome = await db.$transaction(async tx => {
+      // Serialize deletion with leadership transfers and all group membership mutations.
+      const lockedGroups = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM clan_groups WHERE id = ${id} FOR UPDATE`
+      if (lockedGroups.length === 0) return { status: 404, error: "Grupo independiente no encontrado" }
 
-  await db.clanGroup.delete({ where: { id } })
+      // Match the group-then-hero lock order used by leadership transfers.
+      await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${hero.id} FOR UPDATE`
+
+      const group = await tx.clanGroup.findUnique({ where: { id } })
+      if (!group || group.clanId !== null) return { status: 404, error: "Grupo independiente no encontrado" }
+      if (group.leaderId !== hero.id) return { status: 403, error: "Solo el líder puede eliminar el grupo" }
+
+      const membership = await tx.groupMember.findUnique({
+        where: { groupId_heroId: { groupId: id, heroId: hero.id } },
+      })
+      if (membership?.role !== "leader") {
+        return { status: 403, error: "Ya no sos el líder de este grupo" }
+      }
+
+      const deleted = await tx.clanGroup.deleteMany({
+        where: { id, clanId: null, leaderId: hero.id },
+      })
+      if (deleted.count !== 1) throw new Error("GROUP_DELETE_CONFLICT")
+
+      return { status: 200 }
+    })
+  } catch {
+    return NextResponse.json({ error: "El grupo cambió durante la operación. Actualizá e intentá de nuevo." }, { status: 409 })
+  }
+
+  if (outcome.status !== 200) return NextResponse.json({ error: outcome.error }, { status: outcome.status })
   return NextResponse.json({ success: true })
 }
