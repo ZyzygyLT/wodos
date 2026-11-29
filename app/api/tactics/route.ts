@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
+import { getDefaultCombatSkillId } from "@/engine/core/skills/skill-availability"
 import { z } from "zod"
 import { formatZodError } from "@/lib/zod-error"
 
@@ -165,6 +166,12 @@ export async function PUT(req: NextRequest) {
   }
 
   const dl = parsed.data.dungeonLevel ?? null
+  const defaultSkillId = getDefaultCombatSkillId(hero.skills.map(({ skill }) => ({
+    skillId: skill.id,
+    type: skill.type,
+    effect: skill.effect,
+    manaCost: skill.manaCost,
+  })))
 
   const existing = await db.combatProfile.findFirst({
     where: { heroId: hero.id, dungeonLevel: dl }
@@ -185,8 +192,8 @@ export async function PUT(req: NextRequest) {
           defenseSkills: parsed.data.defenseSkills ?? {},
           prelimRules: parsed.data.prelimRules ?? [],
           roundRules: parsed.data.roundRules ?? [
-            { priority: 1, condition: { type: 'hp_self_lt', value: 30 }, action: { skillId: hero.skills[0]?.skill.id ?? 1, targetPos: 'auto', targetType: 'weakest' } },
-            { priority: 2, condition: { type: 'always' }, action: { skillId: hero.skills[0]?.skill.id ?? 1, targetPos: 'front', targetType: 'weakest' } },
+            { priority: 1, condition: { type: 'hp_self_lt', value: 30 }, action: { skillId: defaultSkillId, targetPos: 'auto', targetType: 'weakest' } },
+            { priority: 2, condition: { type: 'always' }, action: { skillId: defaultSkillId, targetPos: 'front', targetType: 'weakest' } },
           ],
         }
       })
