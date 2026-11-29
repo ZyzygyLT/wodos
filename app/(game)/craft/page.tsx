@@ -31,7 +31,6 @@ export default function CraftPage() {
   const [rerolling, setRerolling] = useState(false)
 
   async function loadData() {
-    setLoading(true)
     try {
       const [craftRes, invRes] = await Promise.all([
         fetch("/api/craft").then(r => r.json()),
