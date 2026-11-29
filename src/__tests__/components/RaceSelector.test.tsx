@@ -60,7 +60,7 @@ describe('RaceSelector', () => {
     fireEvent.click(screen.getByText('Humano'))
     expect(screen.getByText('Stats finales (clase + raza)')).toBeTruthy()
     expect(screen.getByText('Habilidades raciales')).toBeTruthy()
-    expect(screen.getByText('Versatilidad')).toBeTruthy()
+    expect(screen.getByText(/Versatilidad:/)).toBeTruthy()
   })
 
   it('calculates final stats correctly', () => {
@@ -89,7 +89,7 @@ describe('RaceSelector', () => {
     )
     expect(screen.getByRole('button', { name: /Elfo/ }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText('Stats finales (clase + raza)')).toBeTruthy()
-    expect(screen.getByText('Agilidad felina')).toBeTruthy()
+    expect(screen.getByText(/Agilidad felina:/)).toBeTruthy()
   })
 
   it('handles empty races list', () => {

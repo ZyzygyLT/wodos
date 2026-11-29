@@ -31,7 +31,7 @@ describe("CombatPlayback", () => {
     )
 
     expect(screen.getByText("¡Victoria!")).toBeTruthy()
-    expect(screen.getByText(/No hay rondas detalladas disponibles/)).toBeTruthy()
+    expect(screen.getByText(/No hay fases ni rondas detalladas disponibles para reproducir/)).toBeTruthy()
     expect(screen.getByText("⭐ +12 EP")).toBeTruthy()
     expect(screen.getByText("🏅 +3 fama")).toBeTruthy()
     fireEvent.click(screen.getByText(/Ver reporte completo/))
