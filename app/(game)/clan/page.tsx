@@ -744,10 +744,12 @@ export default function ClanPage() {
                     const current = clan.upgrades?.find((u: any) => u.upgradeId === id)
                     const currentTier = current?.tier ?? 0
                     const isMax = currentTier >= def.tiers.length
+                    const isAvailable = id !== "storage"
                     const nextTier = currentTier
-                      const next = isMax ? null : def.tiers[nextTier]
-                      let upgradeLabel
-                      if (upgrading === id) upgradeLabel = "..."
+                    const next = isAvailable && !isMax ? def.tiers[nextTier] : null
+                    let upgradeLabel
+                    if (!isAvailable) upgradeLabel = "En desarrollo"
+                    else if (upgrading === id) upgradeLabel = "..."
                       else if (isMax) upgradeLabel = "Max"
                       else upgradeLabel = "Mejorar"
                     return (
