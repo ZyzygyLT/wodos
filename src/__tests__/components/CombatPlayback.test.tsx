@@ -18,6 +18,7 @@ describe("CombatPlayback", () => {
       totalRounds: 0,
       epGained: 12,
       goldGained: 7,
+      fameGained: 3,
       levelReports: [],
     } as unknown as RunResult
 
@@ -32,6 +33,7 @@ describe("CombatPlayback", () => {
     expect(screen.getByText("¡Victoria!")).toBeTruthy()
     expect(screen.getByText(/No hay rondas detalladas disponibles/)).toBeTruthy()
     expect(screen.getByText("⭐ +12 EP")).toBeTruthy()
+    expect(screen.getByText("🏅 +3 fama")).toBeTruthy()
     fireEvent.click(screen.getByText(/Ver reporte completo/))
     expect(onFinish).toHaveBeenCalledOnce()
   })

@@ -23,6 +23,7 @@ interface RunReport {
   levelsCleared: number | null
   epGained: number | null
   goldGained: number | null
+  fameGained: number | null
   loot: any
   levelReports: LevelReport[] | null
   groupRun?: boolean
@@ -112,7 +113,7 @@ export default function DungeonPlayPage() {
         totalRounds: (report.levelReports ?? []).reduce((s, l) => s + (l.rounds?.length ?? 0), 0),
         epGained: report.epGained ?? 0,
         goldGained: report.goldGained ?? 0,
-        fameGained: 0,
+        fameGained: report.fameGained ?? 0,
         loot: report.loot ?? [],
         heroesFinalState: [],
         log: [],

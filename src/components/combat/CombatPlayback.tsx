@@ -5,7 +5,7 @@ import type { LevelReport, RunResult } from "@/lib/combat-engine/dungeon-runner"
 import { RoundView } from "./RoundView"
 
 interface CombatPlaybackProps {
-  result: Pick<RunResult, 'victory' | 'totalRounds' | 'epGained' | 'goldGained' | 'levelReports'>
+  result: Pick<RunResult, 'victory' | 'totalRounds' | 'epGained' | 'goldGained' | 'fameGained' | 'levelReports'>
   dungeonName: string
   onFinish: () => void
   showRewards?: boolean
@@ -89,6 +89,7 @@ export function CombatPlayback({ result, dungeonName, onFinish, showRewards = tr
             <div className="flex items-center justify-center gap-6 text-sm text-gray-400">
               <span>⭐ +{result.epGained} EP</span>
               <span>💰 +{result.goldGained} oro</span>
+              <span>🏅 +{result.fameGained} fama</span>
             </div>
           )}
           <button
@@ -223,6 +224,7 @@ export function CombatPlayback({ result, dungeonName, onFinish, showRewards = tr
               <>
                 <span>⭐ +{result.epGained} EP</span>
                 <span>💰 +{result.goldGained} oro</span>
+                <span>🏅 +{result.fameGained} fama</span>
               </>
             )}
           </div>
