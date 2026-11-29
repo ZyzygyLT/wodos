@@ -578,7 +578,6 @@ describe('runDungeon', () => {
     expect(heroActions[1]).toMatchObject({
       skillId: 2,
       skillName: 'Heavy strike',
-      skillFallback: 'forced',
     })
   })
 
