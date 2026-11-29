@@ -1173,7 +1173,9 @@ function handleHeroSkillMana(
   const previousMp = heroUnit.mp
   const resolution = resolveSkillMana({
     selectedSkill: skill,
-    availableSkills: hero.skills,
+    availableSkills: hero.skills.filter(skill =>
+      !isSkillOnCooldown(ctx.state?.skillCooldowns, heroUnit.id, skill.skillId)
+    ),
     currentMp: heroUnit.mp,
     rank,
   })
@@ -2478,7 +2480,9 @@ function resolveBuffOverride(hero: HeroData, action: TacticAction, state: Combat
   )
   if (selectedBuffValue > currentBuffValue || !existingCoversDuration) return action
 
-  const ataque = hero.skills.find(s => isBasicSkill(s))
+  const ataque = hero.skills.find(s =>
+    isBasicSkill(s) && !isSkillOnCooldown(state.skillCooldowns, actorUnit.id, s.skillId)
+  )
   if (!ataque) return action
   const override: TacticAction = { ...action, skillId: ataque.skillId, fallbackReason: 'buff_active', selectedSkillId: action.skillId }
   addLog(log, 'tactic_eval', round, levelNum, 'combat',
@@ -2646,8 +2650,8 @@ function runHeroTurn(
       }
       return result
     },
-    afterSuccessfulExecution: finalAction => applySkillCooldown(
-      state, actorUnit, hero, finalAction.skillId, undefined, combatCtx
+    afterSuccessfulExecution: (finalAction, result) => applySkillCooldown(
+      state, actorUnit, hero, result.skillId || finalAction.skillId, undefined, combatCtx
     ),
   })
 }
@@ -2665,6 +2669,7 @@ function buildPerHeroState(actorUnit: CombatUnit, heroUnits: CombatUnit[], enemy
     baseGroupDefBonus: state.baseGroupDefBonus,
     manaShield: state.manaShield ?? false,
     factionBonuses: state.factionBonuses,
+    skillCooldowns: state.skillCooldowns,
     buffs: state.buffs,
   }
 }
