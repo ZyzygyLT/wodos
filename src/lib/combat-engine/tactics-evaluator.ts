@@ -67,6 +67,7 @@ export interface CombatUnit {
   maxMp: number
   isHero: boolean
   isAlly: boolean
+  isBoss?: boolean
   trap?: boolean
   position: string
   condition: string

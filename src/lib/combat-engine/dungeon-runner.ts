@@ -309,6 +309,8 @@ export interface LogEntry {
   skill?: string
   target?: string
   targetId?: string
+  /** Marks a defeated enemy as a boss for event progression. */
+  isBoss?: boolean
   value?: number
   message: string
   timestamp: number
@@ -757,6 +759,7 @@ function enemyToUnit(e: EnemyData, idx: number, random: RandomSource): CombatUni
     hp: e.hp ?? 10, maxHp: e.hp ?? 10,
     mp: Math.max(0, e.mp ?? 0), maxMp: Math.max(1, e.mp ?? 0),
     isHero: false, isAlly: false,
+    isBoss: e.isBoss ?? false,
     trap: e.isTrap ?? false,
     passiveEffects: e.passiveEffects,
     position: e.position ?? 'front',
@@ -2354,7 +2357,11 @@ function processUnitDefeat(
   if (!markUnitDefeated(processed, unit.id, unit.hp <= 0)) return false
   unit.condition = getCondition(unit.hp, unit.maxHp)
   emitUnitStateChanged(ctx, unit, { condition: unit.condition, defeated: true })
-  addLog(ctx.log, 'death', ctx.round, ctx.level, 'combat', message, { target: unit.name, targetId: unit.id })
+  addLog(ctx.log, 'death', ctx.round, ctx.level, 'combat', message, {
+    target: unit.name,
+    targetId: unit.id,
+    ...(unit.isBoss ? { isBoss: true } : {}),
+  })
   processPassiveEffects('on_death', unit, heroUnits, enemyUnits, attacker, ctx)
   return true
 }
