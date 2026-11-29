@@ -40,7 +40,7 @@ export default function CraftPage() {
       setRecipes(craftRes.recipes ?? [])
       setHeroMats(craftRes.recipes?.[0]?.heroMaterials ?? [])
       setHeroGold(craftRes.recipes?.[0]?.heroGold ?? 0)
-      setHeroItems(invRes.items ?? [])
+      setHeroItems(Array.isArray(invRes) ? invRes : invRes.items ?? [])
     } catch (e) { logger.error('craft', 'Error fetching data', e) }
     setLoading(false)
   }
