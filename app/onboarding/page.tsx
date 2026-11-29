@@ -100,7 +100,7 @@ export default function Onboarding() {
         return
       }
 
-      router.push("/adventures")
+      router.push("/dungeon")
     } catch {
       setError("Error de conexión. Revisá tu conexión e intentá nuevamente.")
     } finally {
