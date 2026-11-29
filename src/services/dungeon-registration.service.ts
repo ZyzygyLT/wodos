@@ -42,6 +42,64 @@ export interface InstantRunResult {
   firstOfDay?: boolean
 }
 
+async function lockHeroes(tx: Prisma.TransactionClient, heroIds: string[]): Promise<void> {
+  for (const heroId of [...heroIds].sort()) {
+    await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${heroId} FOR UPDATE`
+  }
+}
+
+/**
+ * Freezes the current group roster before reserving a run.
+ * Membership mutations lock the group first; clan departures lock their
+ * clan_members row, which this transaction also locks before re-reading.
+ */
+export async function lockAndValidateGroupComposition(
+  tx: Prisma.TransactionClient,
+  groupId: string,
+  expectedHeroIds: string[],
+): Promise<boolean> {
+  const lockedGroups = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "clan_groups" WHERE "id" = ${groupId} FOR UPDATE`
+  if (lockedGroups.length === 0) return false
+
+  const group = await tx.clanGroup.findUnique({
+    where: { id: groupId },
+    select: { id: true, clanId: true },
+  })
+  if (!group) return false
+
+  let currentHeroIds: string[]
+  if (group.clanId === null) {
+    const members = await tx.groupMember.findMany({
+      where: { groupId },
+      select: { heroId: true },
+      orderBy: { heroId: "asc" },
+    })
+    currentHeroIds = members.map(member => member.heroId)
+  } else {
+    // Clan leave does not lock clan_groups, so lock the membership rows themselves.
+    await tx.$queryRaw`SELECT "heroId" FROM "clan_members" WHERE "groupId" = ${groupId} ORDER BY "heroId" FOR UPDATE`
+    const members = await tx.clanMember.findMany({
+      where: { groupId },
+      select: { heroId: true },
+      orderBy: { heroId: "asc" },
+    })
+    currentHeroIds = members.map(member => member.heroId)
+  }
+
+  const expected = [...expectedHeroIds].sort()
+  const current = [...currentHeroIds].sort()
+  if (
+    expected.length !== current.length ||
+    expected.some((heroId, index) => heroId !== current[index])
+  ) {
+    return false
+  }
+
+  // Keep the same group/membership-before-hero lock order as membership routes.
+  await lockHeroes(tx, expected)
+  return true
+}
+
 export async function processInstantDungeon(params: InstantRunParams): Promise<{ ok: boolean; error?: string; status?: number; data?: InstantRunResult }> {
   const hero = await db.hero.findFirst({
     where: { id: params.heroId },
@@ -84,10 +142,14 @@ export async function processInstantDungeon(params: InstantRunParams): Promise<{
   const clanMemberRec = clanInfo ? { clanId: clanInfo.clanId, clan: clanInfo.clan } : null
   const dungeonData = await enrichDungeonLevels(dungeon)
 
-  const runId = await createInstantRunReservation(hero.id, dungeon, profile, effectiveGroupId, heroesData)
-  if (!runId) {
+  const reservation = await createInstantRunReservation(hero.id, dungeon, profile, effectiveGroupId, heroesData)
+  if (!reservation) {
     return { ok: false, error: 'Uno de los héroes ya está comprometido en otra expedición', status: 409 }
   }
+  if ('compositionConflict' in reservation) {
+    return { ok: false, error: 'La composición del grupo cambió mientras preparabas la expedición. Actualizá y volvé a registrarte.', status: 409 }
+  }
+  const runId = reservation.runId
 
   // Evaluate the daily bonus after reservation so concurrent runs cannot both claim first-of-day.
   let firstOfDay = false
@@ -176,9 +238,13 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
 
   const participantIds = groupResult.heroesData.map(participant => participant.id)
   const run = await db.$transaction(async tx => {
-    // Lock participants in a stable order so overlapping group registrations serialize safely.
-    for (const participantId of [...participantIds].sort()) {
-      await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${participantId} FOR UPDATE`
+    // Freeze and compare the exact roster before locking heroes or reserving the run.
+    if (effectiveGroupId) {
+      if (!(await lockAndValidateGroupComposition(tx, effectiveGroupId, participantIds))) {
+        return { compositionConflict: true as const }
+      }
+    } else {
+      await lockHeroes(tx, participantIds)
     }
 
     // Reconcile the preloaded snapshot after acquiring participant locks. A potion
@@ -272,6 +338,9 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
   if (!run) {
     return { ok: false, error: 'Uno de los héroes ya está comprometido en otra expedición', status: 409 }
   }
+  if ('compositionConflict' in run) {
+    return { ok: false, error: 'La composición del grupo cambió mientras preparabas la expedición. Actualizá y volvé a registrarte.', status: 409 }
+  }
   if ('snapshotConflict' in run) {
     return { ok: false, error: 'El inventario cambió mientras preparabas la expedición. Actualizá y volvé a registrarte.', status: 409 }
   }
@@ -346,11 +415,15 @@ async function createInstantRunReservation(
   profile: CombatProfile | null,
   groupId: string | null | undefined,
   heroesData: HeroData[],
-): Promise<string | null> {
+): Promise<{ runId: string } | { compositionConflict: true } | null> {
   return db.$transaction(async tx => {
     const participantIds = heroesData.map(participant => participant.id)
-    for (const participantId of [...participantIds].sort()) {
-      await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${participantId} FOR UPDATE`
+    if (groupId) {
+      if (!(await lockAndValidateGroupComposition(tx, groupId, participantIds))) {
+        return { compositionConflict: true as const }
+      }
+    } else {
+      await lockHeroes(tx, participantIds)
     }
 
     // Do not persist a stale consumable snapshot if inventory changed before locks.
@@ -391,6 +464,6 @@ async function createInstantRunReservation(
       },
       select: { id: true },
     })
-    return run.id
+    return { runId: run.id }
   })
 }
