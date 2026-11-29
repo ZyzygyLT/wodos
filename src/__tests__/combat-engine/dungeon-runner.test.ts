@@ -914,6 +914,35 @@ describe('runDungeon', () => {
     ])
   })
 
+  it('keeps a preliminary potion when the hero has no missing HP or MP', async () => {
+    const hero = makeHero({
+      hpMax: 100,
+      mpMax: 100,
+      hpCurrent: 99999,
+      mpCurrent: 99999,
+      skills: [
+        { skillId: 1, multiplier: 1, manaCost: 0, effect: 'attack', rank: 1 },
+        { skillId: 99, name: 'Tomar poción', type: 'active', multiplier: 1, manaCost: 0, effect: 'use_potion', rank: 1 },
+      ],
+      consumables: [{ heroItemId: 'hero-item-full-potion', itemId: 42, healHp: 25, healMp: 30 }],
+      combatProfile: {
+        position: 'front',
+        prelimRules: [{ itemId: 42 }],
+        roundRules: [{ priority: 1, condition: { type: 'always' }, action: { skillId: 1, targetPos: 'front', targetType: 'weakest' } }],
+        defenseSkills: {},
+      },
+    })
+    const result = await runDungeon([hero], makeDungeon({
+      levels: [{ number: 1, enemies: [], epReward: 0, goldReward: 0 }],
+      lootTable: [],
+    }))
+
+    expect(result.consumedConsumables).toEqual([])
+    expect(result.heroesFinalState[0]?.hp).toBeGreaterThan(0)
+    expect(result.heroesFinalState[0]?.mp).toBeGreaterThan(0)
+    expect(result.log.some(entry => entry.type === 'heal' && entry.phase === 'prelim')).toBe(false)
+    expect(result.log.some(entry => entry.type === 'tactic_eval' && entry.message.includes('conserva item_42'))).toBe(true)
+  })
   it('does not consume or apply a potion when the hero has not learned the skill', async () => {
     setupRand(...Array(100).fill(0.5))
     const hero = makeHero({

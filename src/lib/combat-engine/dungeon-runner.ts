@@ -946,16 +946,27 @@ function applyPrelimItem(
     addLog(log, 'tactic_eval', 0, level, 'prelim', `${heroUnit.name} no puede usar item_${item.itemId}: necesita aprender Tomar poción`, { actor: heroUnit.name })
     return
   }
+  let totalRecovered = 0
   if (item.healHp) {
     const scaling = calculatePotionHpHealing(item.healHp, heroUnit, potionSkill)
-    const actual = Math.min(scaling.amount, heroUnit.maxHp - heroUnit.hp)
-    heroUnit.hp = applyHpHealing(heroUnit.hp, heroUnit.maxHp, actual).currentHp
-    addLog(log, 'heal', 0, level, 'prelim', `${heroUnit.name} usa item_${item.itemId} con Tomar poción R${scaling.rank} (Sabiduría ${scaling.wisdom}): ${item.healHp} + ${scaling.bonus} = ${actual} HP`, { actor: heroUnit.name, skill: `item_${item.itemId}`, value: actual })
+    const actual = Math.max(0, Math.min(scaling.amount, heroUnit.maxHp - heroUnit.hp))
+    if (actual > 0) {
+      heroUnit.hp = applyHpHealing(heroUnit.hp, heroUnit.maxHp, actual).currentHp
+      totalRecovered += actual
+      addLog(log, 'heal', 0, level, 'prelim', heroUnit.name + ' usa item_' + item.itemId + ' con Tomar poción R' + scaling.rank + ' (Sabiduría ' + scaling.wisdom + '): ' + item.healHp + ' + ' + scaling.bonus + ' = ' + actual + ' HP', { actor: heroUnit.name, skill: 'item_' + item.itemId, value: actual })
+    }
   }
   if (item.healMp) {
-    const actual = Math.min(item.healMp, heroUnit.maxMp - heroUnit.mp)
-    heroUnit.mp = Math.min(heroUnit.maxMp, heroUnit.mp + actual)
-    addLog(log, 'heal', 0, level, 'prelim', `${heroUnit.name} usa item_${item.itemId} → recupera ${actual} MP`, { actor: heroUnit.name, skill: `item_${item.itemId}`, value: actual })
+    const actual = Math.max(0, Math.min(item.healMp, heroUnit.maxMp - heroUnit.mp))
+    if (actual > 0) {
+      heroUnit.mp = Math.min(heroUnit.maxMp, heroUnit.mp + actual)
+      totalRecovered += actual
+      addLog(log, 'heal', 0, level, 'prelim', heroUnit.name + ' usa item_' + item.itemId + ' → recupera ' + actual + ' MP', { actor: heroUnit.name, skill: 'item_' + item.itemId, value: actual })
+    }
+  }
+  if (totalRecovered <= 0) {
+    addLog(log, 'tactic_eval', 0, level, 'prelim', heroUnit.name + ' conserva item_' + item.itemId + ': no necesita recuperar HP ni MP', { actor: heroUnit.name, skill: 'item_' + item.itemId })
+    return
   }
   consumeItem(hero, rule.itemId)
 }
