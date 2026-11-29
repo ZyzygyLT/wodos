@@ -562,6 +562,7 @@ describe('POST /api/craft', () => {
     })
     // The route re-reads the balance under the hero row lock inside its transaction.
     ;(mockDb.hero.findUnique as Mock).mockResolvedValue({ id: FAKE_HERO_ID, gold: 500 })
+    ;(mockDb.heroMaterial.updateMany as Mock).mockResolvedValue({ count: 1 })
 
     const { POST } = await import('@/app/api/craft/route')
     const req = new Request('http://localhost/api/craft', {
