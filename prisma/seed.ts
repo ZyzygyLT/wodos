@@ -634,15 +634,15 @@ async function seedTestDungeon(itemSlugMap: Record<string, number>) {
   const _i = (slug: string) => itemSlugMap[slug] ?? 999
   const testDungeon = {
     slug: 'mazmorra-test',
-    name: 'Mazmorra de Prueba',
-    icon: '🧪',
-    region: 'Test',
-    description: 'Mazmorra de prueba instantánea. Sin tiempo de espera.',
-    lore: 'Una zona de entrenamiento para nuevos aventureros.',
+    name: 'Campo de Entrenamiento',
+    icon: '🛡️',
+    region: 'Valdheim',
+    description: 'Un recinto seguro para que los nuevos aventureros prueben sus primeras tácticas.',
+    lore: 'Los instructores de Valdheim preparan aquí a quienes se aventuran por primera vez.',
     levelReq: 1,
     recommendedLevel: 1,
     difficulty: 1,
-    difficultyLabel: 'Prueba',
+    difficultyLabel: 'Entrenamiento',
     epReward: 20,
     goldReward: 20,
     fameReward: 1,
@@ -669,7 +669,16 @@ async function seedTestDungeon(itemSlugMap: Record<string, number>) {
 
   await db.dungeon.upsert({
     where: { slug: testDungeon.slug },
-    update: { isInstant: true, scheduledTimes: [] },
+    update: {
+      name: testDungeon.name,
+      icon: testDungeon.icon,
+      region: testDungeon.region,
+      description: testDungeon.description,
+      lore: testDungeon.lore,
+      difficultyLabel: testDungeon.difficultyLabel,
+      isInstant: true,
+      scheduledTimes: [],
+    },
     create: { ...testDungeon, isInstant: true, isEventOnly: false, scheduledTimes: [] },
   })
 }
