@@ -120,6 +120,8 @@ export interface BuffEntry {
 export interface CombatState {
   hero: CombatUnit
   allies: CombatUnit[]
+  /** Defeated party members retained for ally_down conditions, excluded from target selection. */
+  defeatedAllies?: CombatUnit[]
   enemies: CombatUnit[]
   round: number
   damagedThisRound: boolean
@@ -261,7 +263,7 @@ function evaluateConditionWithReason(
     }
 
     case 'ally_down':
-      return allies.some(a => Number.isFinite(a.hp) && a.hp <= 0)
+      return [...allies, ...(state.defeatedAllies ?? [])].some(a => Number.isFinite(a.hp) && a.hp <= 0)
         ? { matched: true }
         : { matched: false, reason: 'Ningún aliado está derrotado' }
 

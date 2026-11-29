@@ -93,6 +93,19 @@ describe('evalCondition', () => {
     expect(evalCondition({ type: 'ally_down' }, makeState({ allies: [makeHero({ id: 'a1', hp: 1 })] }))).toBe(false)
   })
 
+  it('ally_down detects defeated party members kept separate from living targetable allies', () => {
+    const state = makeState({
+      allies: [makeHero({ id: 'living-ally', hp: 40 })],
+      defeatedAllies: [makeHero({ id: 'fallen-ally', hp: 0 })],
+    })
+
+    expect(evalCondition({ type: 'ally_down' }, state)).toBe(true)
+    expect(evalCondition({ type: 'ally_down' }, makeState({
+      allies: [makeHero({ id: 'living-ally', hp: 40 })],
+      defeatedAllies: [],
+    }))).toBe(false)
+  })
+
   it('keeps damaged_this_round true after later zero-damage hits', () => {
     const state = makeState({ damagedThisRound: true })
     recordDamageThisRound(state, 0)

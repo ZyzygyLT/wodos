@@ -2729,6 +2729,7 @@ function buildPerHeroState(actorUnit: CombatUnit, heroUnits: CombatUnit[], enemy
   return {
     hero: actorUnit,
     allies: heroUnits.filter(h => h !== actorUnit && h.hp > 0),
+    defeatedAllies: heroUnits.filter(h => h !== actorUnit && h.hp <= 0),
     enemies: enemyUnits.filter(e => e.hp > 0),
     round: state.round,
     damagedThisRound: state.damagedThisRound,
