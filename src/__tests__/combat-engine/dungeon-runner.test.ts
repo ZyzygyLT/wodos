@@ -541,7 +541,7 @@ describe('runDungeon', () => {
       },
       skills: [
         ...makeHero().skills,
-        { skillId: 999, name: 'Mend', type: 'active', effect: 'heal', healPct: 50, manaCost: 0, rank: 1, formula: null as unknown as HeroData['skills'][number]['formula'] },
+        { skillId: 999, name: 'Mend', type: 'active', effect: 'heal', healPct: 50, multiplier: 1, manaCost: 0, rank: 1, formula: null as unknown as HeroData['skills'][number]['formula'] },
       ],
     })
     const result = await runDungeon([hero], makeDungeon({
