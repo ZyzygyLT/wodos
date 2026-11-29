@@ -119,4 +119,19 @@ describe("scheduled dungeon cron integration", () => {
     expect(persistRunResultMock).not.toHaveBeenCalled()
     expect(processPostProcessingMock).not.toHaveBeenCalled()
   })
+  it("does not execute or settle a run when another worker already claimed it", async () => {
+    ;(db.dungeonRun.updateMany as Mock).mockResolvedValue({ count: 0 })
+
+    const outcome = await tick()
+
+    expect(outcome).toEqual({ processed: 1, failed: 0 })
+    expect(db.dungeonRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "run-scheduled-1", status: "registered" },
+      data: expect.objectContaining({ status: "running", executionStartedAt: expect.any(Date) }),
+    }))
+    expect(runDungeonMock).not.toHaveBeenCalled()
+    expect(persistRunResultMock).not.toHaveBeenCalled()
+    expect(processPostProcessingMock).not.toHaveBeenCalled()
+  })
+
 })
