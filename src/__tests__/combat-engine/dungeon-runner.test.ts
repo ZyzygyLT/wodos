@@ -131,6 +131,72 @@ describe('runDungeon', () => {
     const result = await runDungeon([hero], dungeon, { random: { next: () => 0 } })
     expect(result.levelReports[0]?.rounds[0]?.actions[0]?.actorId).not.toBe('hero-1')
   })
+  it('shares hero-caused round damage with later heroes tactical evaluation', async () => {
+    const firstHero = makeHero({
+      id: 'hero-1',
+      name: 'Fast Hero',
+      attrs: { ...baseAttrs, ag: 100, pe: 100 },
+      hpMax: 500,
+      mpMax: 100,
+      skills: [{
+        skillId: 1, name: 'Opening Strike', type: 'active', effect: 'attack',
+        multiplier: 1, manaCost: 0, rank: 1,
+        formula: { attrCoeffs: {}, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 10 },
+      }],
+      combatProfile: {
+        position: 'front', prelimRules: [],
+        roundRules: [{ priority: 1, condition: { type: 'always' }, action: { skillId: 1, targetPos: 'front', targetType: 'weakest' } }],
+        defenseSkills: {},
+      },
+    })
+    const secondHero = makeHero2({
+      name: 'Reactive Hero',
+      attrs: { ...baseAttrs, ag: 1, pe: 1 },
+      hpMax: 500,
+      mpMax: 100,
+      skills: [
+        {
+          skillId: 1, name: 'Basic Strike', type: 'active', effect: 'attack',
+          multiplier: 1, manaCost: 0, rank: 1,
+          formula: { attrCoeffs: {}, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 5 },
+        },
+        {
+          skillId: 2, name: 'Reactive Strike', type: 'active', effect: 'attack',
+          multiplier: 1, manaCost: 0, rank: 1,
+          formula: { attrCoeffs: {}, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 15 },
+        },
+      ],
+      combatProfile: {
+        position: 'rear', prelimRules: [],
+        roundRules: [
+          { priority: 1, condition: { type: 'damaged_this_round' }, action: { skillId: 2, targetPos: 'front', targetType: 'weakest' } },
+          { priority: 2, condition: { type: 'always' }, action: { skillId: 1, targetPos: 'front', targetType: 'weakest' } },
+        ],
+        defenseSkills: {},
+      },
+    })
+    const result = await runDungeon([firstHero, secondHero], makeDungeon({
+      lootTable: [],
+      levels: [{
+        number: 1,
+        enemies: [{ id: 1, name: 'Training Golem', icon: '🗿', hp: 10000, mp: 0, atk: 0, def: 0, dx: 0, ag: 0, level: 1, position: 'front' }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+    }), { random: { next: () => 0.5 } })
+
+    const actions = result.levelReports[0]?.rounds[0]?.actions ?? []
+    const firstActionIndex = actions.findIndex(action => action.actorId === 'hero-1')
+    const secondHeroAction = actions.find(action => action.actorId === 'hero-2')
+    expect(firstActionIndex).toBeGreaterThanOrEqual(0)
+    expect(actions.findIndex(action => action.actorId === 'hero-2')).toBeGreaterThan(firstActionIndex)
+    expect(secondHeroAction?.skillName).toBe('Reactive Strike')
+    expect(secondHeroAction?.tacticRuleEvaluationTrace?.[0]).toMatchObject({
+      condition: { type: 'damaged_this_round' },
+      matched: true,
+    })
+  })
+
   it('uses each hero\'s own free attack when a group has no configured round rules', async () => {
     setupRand(...Array(100).fill(0.5))
     const firstHero = makeHero({

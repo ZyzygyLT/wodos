@@ -2673,7 +2673,7 @@ function runHeroTurn(
   if (!hero) return null
 
   const perHeroState = buildPerHeroState(actorUnit, heroUnits, enemyUnits, state)
-  return executeHeroTurnPipeline({
+  const result = executeHeroTurnPipeline({
     selectAction: () => evalTactics(hero.combatProfile.roundRules, perHeroState, getDefaultCombatSkillId(hero.skills)),
     recordSelection: action => addLog(
       log, 'tactic_eval', round, levelNum, 'combat',
@@ -2711,6 +2711,11 @@ function runHeroTurn(
       state, actorUnit, hero, result.skillId || finalAction.skillId, undefined, combatCtx
     ),
   })
+
+  // Hero actions run against a per-actor view; publish its round damage flag
+  // so later heroes evaluate damaged_this_round against the shared round state.
+  if (perHeroState.damagedThisRound) state.damagedThisRound = true
+  return result
 }
 
 function buildPerHeroState(actorUnit: CombatUnit, heroUnits: CombatUnit[], enemyUnits: CombatUnit[], state: CombatState): CombatState {
