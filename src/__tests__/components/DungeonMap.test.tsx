@@ -239,7 +239,7 @@ describe('DungeonMap', () => {
         onRegister={vi.fn()}
       />
     )
-    expect(screen.getByText('Valle de Hierro')).toBeTruthy()
+    expect(screen.getByText('Valdheim')).toBeTruthy()
   })
 
   it('renders path lines between dungeons', () => {
