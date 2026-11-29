@@ -93,6 +93,23 @@ describe('GET /api/dungeons', () => {
     expect(data[0].registeredRunId).toBeNull()
   })
 
+  it('excludes event-only dungeons from the regular map', async () => {
+    ;(mockDb.dungeon.findMany as Mock).mockResolvedValue([
+      { id: 7, name: 'Crypt', slug: 'crypt', icon: '🏰', levelReq: 1, recommendedLevel: 5, difficultyLabel: 'Normal', difficulty: 2, isInstant: false, isEventOnly: false },
+      { id: 8, name: 'Event Vault', slug: 'event-vault', icon: '🎪', levelReq: 1, recommendedLevel: 5, difficultyLabel: 'Special', difficulty: 2, isInstant: true, isEventOnly: true },
+    ])
+
+    const { GET } = await import('@/app/api/dungeons/route')
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(mockDb.dungeon.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { isEventOnly: false, OR: [{ clanId: null }] },
+    }))
+    expect(data.map((dungeon: { id: number }) => dungeon.id)).toEqual([7])
+  })
+
   it('includes higher-level public dungeons so the map can show locked progression', async () => {
     ;(mockDb.dungeon.findMany as Mock).mockResolvedValue([{
       id: 12,
@@ -112,7 +129,7 @@ describe('GET /api/dungeons', () => {
 
     expect(response.status).toBe(200)
     expect(mockDb.dungeon.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { OR: [{ clanId: null }] },
+      where: { isEventOnly: false, OR: [{ clanId: null }] },
     }))
     expect(data).toHaveLength(1)
     expect(data[0]).toEqual(expect.objectContaining({

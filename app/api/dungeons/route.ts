@@ -28,6 +28,7 @@ export async function GET() {
 
   const dungeons = await db.dungeon.findMany({
     where: {
+      isEventOnly: false,
       OR: [
         { clanId: null },
         ...(clanMember ? [{ clanId: clanMember.clanId }] : []),

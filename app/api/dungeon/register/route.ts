@@ -40,6 +40,9 @@ export async function POST(req: NextRequest) {
 
   const dungeon = await db.dungeon.findUnique({ where: { id: parsed.data.dungeonId } })
   if (!dungeon) return NextResponse.json({ error: "Mazmorra no encontrada" }, { status: 404 })
+  if (dungeon.isEventOnly) {
+    return NextResponse.json({ error: "Esta mazmorra solo está disponible durante eventos" }, { status: 403 })
+  }
 
   const params = {
     heroId: hero.id,
