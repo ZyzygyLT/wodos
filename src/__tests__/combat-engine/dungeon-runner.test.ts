@@ -1007,6 +1007,9 @@ describe('runDungeon', () => {
     const result = await runDungeon([makeHero()], dungeon)
     expect(result.victory).toBe(true)
     expect(result.levelsCleared).toBe(2)
+    expect(result.levelResults.map(level => level.rounds)).toEqual(
+      result.levelReports.map(level => level.rounds.length)
+    )
   })
 
   it('awards EP and gold on victory', async () => {

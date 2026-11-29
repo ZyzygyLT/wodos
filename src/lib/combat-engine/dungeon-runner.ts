@@ -2992,7 +2992,7 @@ export async function runDungeon(
       if (completedRoundStatus === 'heroes_defeated') break
     }
 
-    levelResults.push({ level: lvl.number, victory: levelVictory, rounds: totalRounds })
+    levelResults.push({ level: lvl.number, victory: levelVictory, rounds: roundReports.length })
 
     const rewardResult = computeLevelRewards(lvl, dungeon, levelVictory, options, clan, heroUnits)
     const lvlEp = rewardResult.lvlEp
