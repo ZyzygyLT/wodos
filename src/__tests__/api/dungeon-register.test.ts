@@ -109,7 +109,7 @@ describe('POST /api/dungeon/register', () => {
     const req = new Request('http://localhost/api/dungeon/register', {
       method: 'POST', body: JSON.stringify({ dungeonId: 3 }),
     })
-    const res = await POST(req as any)
+    const res = await POST(req as Parameters<typeof POST>[0])
 
     expect(res.status).toBe(403)
     expect(await jsonResponse(res)).toEqual({
