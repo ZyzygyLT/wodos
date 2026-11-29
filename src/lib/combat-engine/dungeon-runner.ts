@@ -1674,7 +1674,7 @@ function isEnemySkillOnCooldown(state: CombatState, actorId: string, skillId: nu
 }
 
 function pickEnemySkill(enemy: EnemyData, enemyUnit: CombatUnit, state: CombatState, round: number): EnemySkillRef | null {
-  const enemySkills = (enemy.skills ?? []).filter(s => !isEnemySkillOnCooldown(state, enemyUnit.id, s.skillId))
+  const enemySkills = (enemy.skills ?? []).filter(s => s.type !== 'passive' && !isEnemySkillOnCooldown(state, enemyUnit.id, s.skillId))
   if (enemyUnit.hp < enemyUnit.maxHp * 0.4) {
     const heal = enemySkills.find(s => s.effect === 'heal')
     if (heal) return heal

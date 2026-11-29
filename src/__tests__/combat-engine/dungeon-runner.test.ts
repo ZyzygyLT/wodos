@@ -622,6 +622,36 @@ describe('runDungeon', () => {
     ])
   })
 
+  it('does not execute passive enemy skills as active combat actions', async () => {
+    setupRand(...Array(300).fill(0.5))
+    const hero = makeHero({ hpMax: 9999 })
+    const result = await runDungeon([hero], makeDungeon({
+      lootTable: [],
+      levels: [{
+        number: 1,
+        enemies: [{
+          id: 1, name: 'Passive Sentinel', icon: '🛡️', hp: 5000, mp: 0,
+          atk: 0, def: 0, dx: 1, ag: 1, level: 1, position: 'front',
+          skillName: 'Basic attack',
+          skills: [{
+            skillId: 78, name: 'Passive Aura', icon: '✨', type: 'passive',
+            effect: 'party_attack_up', multiplier: 1.5, manaCost: 0, cooldownRounds: 0,
+          }],
+        }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+    }))
+
+    const enemyActions = result.levelReports[0]?.rounds.flatMap(round =>
+      round.actions.filter(action => action.actorId.startsWith('enemy_'))
+    ) ?? []
+
+    expect(enemyActions.length).toBeGreaterThan(0)
+    expect(enemyActions[0]?.skillName).toBe('Basic attack')
+    expect(enemyActions.some(action => action.buffName === 'ATK grupal')).toBe(false)
+  })
+
   it('respects enemy skill cooldowns between combat rounds', async () => {
     setupRand(...Array(300).fill(0.5))
     const hero = makeHero({
