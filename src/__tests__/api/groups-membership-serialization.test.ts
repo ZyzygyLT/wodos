@@ -86,4 +86,51 @@ describe("independent group membership serialization", () => {
     expect(response.status).toBe(403)
     expect(mockDb.groupMember.delete).not.toHaveBeenCalled()
   })
+  it("serializes independent-group leadership transfer and rechecks both memberships", async () => {
+    ;(mockDb.groupMember.findUnique as Mock)
+      .mockResolvedValueOnce({ id: "leader-membership", groupId: "group-1", heroId: "hero-1", role: "leader" })
+      .mockResolvedValueOnce({ id: "target-membership", groupId: "group-1", heroId: "hero-2", role: "member" })
+    ;(mockDb.groupMember.updateMany as Mock).mockResolvedValue({ count: 1 })
+    ;(mockDb.clanGroup.updateMany as Mock).mockResolvedValue({ count: 1 })
+
+    const { POST } = await import("@/app/api/groups/[id]/transfer/route")
+    const response = await POST(new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ heroId: "hero-2" }),
+    }) as never, params)
+
+    expect(response.status).toBe(200)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(3)
+    expect(mockDb.groupMember.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { groupId: "group-1", heroId: "hero-2", role: "member" },
+      data: { role: "leader" },
+    })
+    expect(mockDb.groupMember.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { groupId: "group-1", heroId: "hero-1", role: "leader" },
+      data: { role: "member" },
+    })
+    expect(mockDb.clanGroup.updateMany).toHaveBeenCalledWith({
+      where: { id: "group-1", clanId: null, leaderId: "hero-1" },
+      data: { leaderId: "hero-2" },
+    })
+  })
+
+  it("rejects a former independent-group leader after acquiring the group lock", async () => {
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1", clanId: null, leaderId: "new-leader",
+    })
+    const { POST } = await import("@/app/api/groups/[id]/transfer/route")
+    const response = await POST(new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ heroId: "hero-2" }),
+    }) as never, params)
+
+    expect(response.status).toBe(403)
+    expect(mockDb.$queryRaw).toHaveBeenCalledOnce()
+    expect(mockDb.groupMember.updateMany).not.toHaveBeenCalled()
+    expect(mockDb.clanGroup.updateMany).not.toHaveBeenCalled()
+  })
+
 })
