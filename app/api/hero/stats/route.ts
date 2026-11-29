@@ -42,7 +42,7 @@ export async function GET() {
   const totalLevelsCleared = heroRuns.reduce((sum, run) => sum + (run.levelsCleared ?? 0), 0)
 
   const dungeonStats = buildDungeonStats(heroRuns)
-  const combatCounters = computeCombatCounters(heroRuns)
+  const combatCounters = computeCombatCounters(heroRuns, hero.id)
   const firstRun = heroRuns.length > 0 ? heroRuns[0].createdAt : null
   const lastRun = heroRuns.length > 0 ? heroRuns.at(-1)!.createdAt : null
 
@@ -108,15 +108,24 @@ function buildStatsResponse(totalRuns: number, victories: number, defeats: numbe
   })
 }
 
-function computeCombatCounters(runs: any[]): CombatCounters {
+function computeCombatCounters(runs: any[], heroId: string): CombatCounters {
   const killByEnemy: Record<string, { name: string; icon: string; count: number }> = {}
   const counters = { totalDamageDealt: 0, totalDamageTaken: 0, totalHealingDone: 0, totalActions: 0, criticalHits: 0, dodges: 0, blocks: 0 }
 
   for (const run of runs) {
     const reports = (run.levelReports ?? []) as any[]
+    const participantIds = new Set<string>([
+      ...(run.heroId ? [run.heroId] : []),
+      ...(run.participants ?? []).map((participant: { heroId: string }) => participant.heroId),
+    ])
     for (const level of reports) {
       for (const round of (level.rounds ?? [])) {
-        for (const action of (round.actions ?? [])) processCombatAction(action, killByEnemy, counters)
+        for (const participant of round.stateBefore?.heroes ?? []) {
+          if (typeof participant.id === "string") participantIds.add(participant.id)
+        }
+        for (const action of (round.actions ?? [])) {
+          processCombatAction(action, heroId, participantIds, killByEnemy, counters)
+        }
       }
     }
   }
@@ -125,38 +134,66 @@ function computeCombatCounters(runs: any[]): CombatCounters {
   return { killByEnemy, damageByType: {}, totalDamageDealt, totalDamageTaken, totalHealingDone, totalActions, criticalHits, dodges, blocks }
 }
 
-function processCombatAction(action: any, killByEnemy: Record<string, any>, counters: Record<string, number>) {
-  counters.totalActions++
-  if (action.criticalHits) counters.criticalHits += action.criticalHits
-  counters.totalDamageDealt += processEnemyDamage(action, killByEnemy)
-  counters.totalDamageTaken += processHeroDamageTaken(action)
-  if (action.healAmount) counters.totalHealingDone += action.healAmount
-  if (action.defenseEffect === "dodge") counters.dodges++
-  if (action.defenseEffect === "block") counters.blocks++
-}
-
-function processEnemyDamage(action: any, killByEnemy: Record<string, any>): number {
-  if (!action.targetResults) return 0
-  let totalDamage = 0
-  for (const target of action.targetResults) {
-    if (!target.targetId || target.targetId.startsWith("hero")) continue
-    const damage = action.damageBreakdown?.reduce((sum: number, entry: any) => sum + entry.value, 0) ?? 0
-    totalDamage += damage
-    if (damage > 0 && target.hpAfter !== undefined && target.hpAfter <= 0) {
-      const enemyId = target.targetId
-      if (!killByEnemy[enemyId]) killByEnemy[enemyId] = { name: target.targetName ?? enemyId, icon: target.targetIcon ?? "❓", count: 0 }
-      killByEnemy[enemyId].count++
+function processCombatAction(
+  action: any,
+  heroId: string,
+  participantIds: Set<string>,
+  killByEnemy: Record<string, any>,
+  counters: Record<string, number>,
+) {
+  const isHeroAction = action.actorId === heroId
+  if (isHeroAction) {
+    counters.totalActions++
+    counters.criticalHits += action.criticalHits ?? 0
+    if (action.healAmount && action.healAmount > 0 && action.healType !== "mp") {
+      counters.totalHealingDone += action.healAmount
     }
   }
-  return totalDamage
-}
 
-function processHeroDamageTaken(action: any): number {
-  if (!action.targetResults) return 0
-  let totalDamage = 0
-  for (const target of action.targetResults) {
-    if (!target.targetId?.startsWith("hero")) continue
-    totalDamage += action.damageBreakdown?.reduce((sum: number, entry: any) => sum + entry.value, 0) ?? 0
+  const hasTargetResults = Array.isArray(action.targetResults) && action.targetResults.length > 0
+  const targets = hasTargetResults
+    ? action.targetResults
+    : action.targetId
+      ? [{
+          targetId: action.targetId,
+          targetName: action.targetName,
+          targetIcon: action.targetIcon,
+          hpAfter: action.hpAfter,
+          damageBreakdown: action.damageBreakdown,
+          resultType: action.resultType,
+          defenseEffect: action.defenseEffect,
+        }]
+      : []
+
+  for (const target of targets) {
+    const targetId = target.targetId
+    if (typeof targetId !== "string") continue
+    const breakdown = target.damageBreakdown
+      ?? (!hasTargetResults || targets.length === 1 ? action.damageBreakdown : [])
+    const damage = Array.isArray(breakdown)
+      ? breakdown.reduce((sum: number, entry: any) => sum + (typeof entry.value === "number" ? entry.value : 0), 0)
+      : 0
+
+    if (isHeroAction && !participantIds.has(targetId)) {
+      counters.totalDamageDealt += damage
+      if (damage > 0 && target.hpAfter !== undefined && target.hpAfter <= 0) {
+        if (!killByEnemy[targetId]) {
+          killByEnemy[targetId] = {
+            name: target.targetName ?? targetId,
+            icon: target.targetIcon ?? "❓",
+            count: 0,
+          }
+        }
+        killByEnemy[targetId].count++
+      }
+    }
+
+    if (targetId === heroId) {
+      counters.totalDamageTaken += damage
+      if (target.resultType === "failed") {
+        if (target.defenseEffect === "dodge") counters.dodges++
+        else if (target.defenseEffect === "block") counters.blocks++
+      }
+    }
   }
-  return totalDamage
 }

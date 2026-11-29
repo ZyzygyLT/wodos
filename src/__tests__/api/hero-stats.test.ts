@@ -72,6 +72,92 @@ describe("GET /api/hero/stats", () => {
     })])
   })
 
+  it("attributes group combat statistics only to the active hero", async () => {
+    ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([{
+      id: "run-with-two-heroes",
+      heroId: "hero-leader",
+      groupId: "group-1",
+      dungeonId: 7,
+      result: "victory",
+      levelsCleared: 1,
+      epGained: 20,
+      goldGained: 10,
+      fameGained: 2,
+      createdAt: new Date("2026-11-25T12:00:00.000Z"),
+      dungeon: { id: 7, name: "Crypt", icon: "🏰", difficulty: 2, difficultyLabel: "Normal" },
+      participants: [{ heroId: "hero-leader" }, { heroId: "hero-member" }],
+      postProcessing: { payload: { result: {
+        epGained: 20, goldGained: 10, fameGained: 2,
+        heroesFinalState: [{ id: "hero-leader" }, { id: "hero-member" }],
+      } } },
+      levelReports: [{
+        rounds: [{
+          actions: [
+            {
+              actorId: "hero-member",
+              criticalHits: 1,
+              healAmount: 4,
+              healType: "hp",
+              targetResults: [{
+                targetId: "enemy-member-kill",
+                targetName: "Goblin",
+                targetIcon: "👺",
+                hpAfter: 0,
+                damageBreakdown: [{ type: "physical", value: 5 }],
+              }],
+            },
+            {
+              actorId: "hero-leader",
+              criticalHits: 3,
+              healAmount: 12,
+              healType: "hp",
+              targetResults: [{
+                targetId: "enemy-leader-kill",
+                targetName: "Orc",
+                targetIcon: "👹",
+                hpAfter: 0,
+                damageBreakdown: [{ type: "physical", value: 40 }],
+              }],
+            },
+            {
+              actorId: "enemy-1",
+              targetResults: [{
+                targetId: "hero-member",
+                resultType: "success",
+                damageBreakdown: [{ type: "physical", value: 3 }],
+              }],
+            },
+            {
+              actorId: "enemy-2",
+              targetResults: [{
+                targetId: "hero-leader",
+                resultType: "failed",
+                defenseEffect: "dodge",
+                damageBreakdown: [],
+              }],
+            },
+          ],
+        }],
+      }],
+    }])
+
+    const { GET } = await import("@/app/api/hero/stats/route")
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data.topEnemies).toEqual([{ name: "Goblin", icon: "👺", count: 1 }])
+    expect(data.combatStats).toMatchObject({
+      totalDamageDealt: 5,
+      totalDamageTaken: 3,
+      totalHealingDone: 4,
+      totalActions: 1,
+      criticalHits: 1,
+      dodges: 0,
+      blocks: 0,
+    })
+  })
+
   it("returns 401 when unauthenticated", async () => {
     ;(auth as Mock).mockResolvedValue(null)
     const { GET } = await import("@/app/api/hero/stats/route")
