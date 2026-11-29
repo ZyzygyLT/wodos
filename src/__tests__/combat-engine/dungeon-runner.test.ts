@@ -893,6 +893,7 @@ describe('runDungeon', () => {
 
   it('tracks the exact inventory row when a preliminary consumable is used', async () => {
     const hero = makeHero({
+      hpCurrent: 50,
       skills: [
         { skillId: 1, multiplier: 1, manaCost: 5, effect: 'attack', rank: 1, formula: { attrCoeffs: { st: 2, dx: 1 }, skillRankCoeff: 1.5, diceSides: 6, diceCount: 1, flatBonus: 5 } },
         { skillId: 99, name: 'Tomar poción', type: 'active', multiplier: 1, manaCost: 0, effect: 'use_potion', rank: 1, formula: { attrCoeffs: { wi: 1 }, skillRankCoeff: 2, diceSides: 0, diceCount: 0, flatBonus: 0 } },
