@@ -430,11 +430,14 @@ export async function enrichDungeonLevels(dungeon: any): Promise<DungeonData> {
         passiveEffects: entry.passiveEffects ?? undefined,
         ai: (dbE.ai as { type: string }) ?? undefined,
         faction: dbE.faction ?? undefined,
-        skillName: skills.length > 0 ? skills[0].name : dbE.name,
-        skillIcon: skills.length > 0 ? skills[0].icon : dbE.icon,
+        // Keep the enemy's default attack identity separate from its learned skills.
+        // A skill may be unavailable (for example, while on cooldown), in which case
+        // the combat engine executes the enemy's ordinary attack instead.
+        skillName: dbE.name,
+        skillIcon: dbE.icon,
         skillIds,
         skills,
-        damageType: skills.length > 0 ? (skills[0].damageType as any) : (dbE.damageType as any) ?? 'physical',
+        damageType: (dbE.damageType as any) ?? 'physical',
         armorName: '',
       }))
     }),
