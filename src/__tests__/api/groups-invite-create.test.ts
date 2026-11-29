@@ -14,6 +14,7 @@ describe("POST /api/groups/[id]/invite", () => {
     vi.clearAllMocks()
     ;(auth as Mock).mockResolvedValue({ user: { id: "user-1" } })
     ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-1" })
+    ;(mockDb.$queryRaw as Mock).mockResolvedValue([{ id: "group-1" }])
     ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
       id: "group-1",
       name: "Exploradores",
@@ -21,6 +22,9 @@ describe("POST /api/groups/[id]/invite", () => {
       clanId: null,
       groupMembers: [],
       _count: { groupMembers: 1 },
+    })
+    ;(mockDb.groupMember.findUnique as Mock).mockResolvedValue({
+      id: "leader-membership", groupId: "group-1", heroId: "hero-1", role: "leader",
     })
     ;(mockDb.hero.findFirst as Mock).mockResolvedValue({ id: "hero-2" })
     ;(mockDb.groupInvite.findUnique as Mock).mockResolvedValue(null)
@@ -49,11 +53,15 @@ describe("POST /api/groups/[id]/invite", () => {
     expect(mockDb.hero.findFirst).not.toHaveBeenCalled()
   })
 
-  it("trims the target name before looking up and creating an invitation", async () => {
+  it("locks and rechecks the group leader before creating an invitation", async () => {
     const { POST } = await import("@/app/api/groups/[id]/invite/route")
     const response = await POST(request({ targetName: "  Hero Two  " }), params)
 
     expect(response.status).toBe(201)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(mockDb.groupMember.findUnique).toHaveBeenCalledWith({
+      where: { groupId_heroId: { groupId: "group-1", heroId: "hero-1" } },
+    })
     expect(mockDb.hero.findFirst).toHaveBeenCalledWith({
       where: { name: { equals: "Hero Two", mode: "insensitive" } },
     })
@@ -62,5 +70,19 @@ describe("POST /api/groups/[id]/invite", () => {
       update: { status: "pending" },
       create: { groupId: "group-1", heroId: "hero-2", status: "pending" },
     })
+  })
+
+  it("rejects a former leader after acquiring the group lock", async () => {
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1", name: "Exploradores", leaderId: "new-leader", clanId: null,
+      groupMembers: [], _count: { groupMembers: 1 },
+    })
+    const { POST } = await import("@/app/api/groups/[id]/invite/route")
+    const response = await POST(request({ targetName: "Hero Two" }), params)
+
+    expect(response.status).toBe(403)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(mockDb.groupInvite.upsert).not.toHaveBeenCalled()
+    expect(mockDb.notification.create).not.toHaveBeenCalled()
   })
 })
