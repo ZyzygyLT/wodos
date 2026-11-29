@@ -128,7 +128,7 @@ describe("independent group membership serialization", () => {
     }) as never, params)
 
     expect(response.status).toBe(403)
-    expect(mockDb.$queryRaw).toHaveBeenCalledOnce()
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(3)
     expect(mockDb.groupMember.updateMany).not.toHaveBeenCalled()
     expect(mockDb.clanGroup.updateMany).not.toHaveBeenCalled()
   })
