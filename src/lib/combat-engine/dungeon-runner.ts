@@ -13,7 +13,7 @@ import {
 import {
   evalTactics, buildTurnQueue,
   CombatState, CombatUnit, RoundRule, TacticAction, TacticCondition, TacticRuleEvaluation, StatusEffect,
-  BuffEntry, PassiveEffect,
+  BuffEntry, PassiveEffect, recordDamageThisRound,
 } from './tactics-evaluator'
 
 import {
@@ -1013,7 +1013,7 @@ function applyDamageToTarget(target: CombatUnit, dmg: number, ctx: CombatCtx, ac
   const appliedDamage = applyDamageWithEvent(target, dmg, attacker?.id ?? `actor:${actor}`, ctx, actionId)
   target.condition = getCondition(target.hp, target.maxHp)
   emitUnitStateChanged(ctx, target, { condition: target.condition })
-  ctx.state!.damagedThisRound = appliedDamage > 0
+  recordDamageThisRound(ctx.state!, appliedDamage)
   // Every attack route using this helper must notify the damaged unit's passives,
   // including area attacks from either side. Keep this before defeat handling.
   if (appliedDamage > 0) {
@@ -1475,7 +1475,7 @@ function executeHeroSingleTargetAttack(
 
   const appliedDamage = applyDamageWithEvent(target, finalDmg, heroUnit.id, ctx, actionId)
   target.condition = getCondition(target.hp, target.maxHp)
-  state.damagedThisRound = appliedDamage > 0
+  recordDamageThisRound(state, appliedDamage)
   // Resolve damage passives at the HP-loss boundary, matching AoE, enemy, and DoT paths.
   if (appliedDamage > 0) {
     processPassiveEffects('on_damage', target, allHeroUnits, allEnemyUnits, heroUnit, ctx)
@@ -1808,7 +1808,7 @@ function executeEnemySingleTargetAttack(
 
   const appliedDamage = applyDamageWithEvent(target, finalDmg, enemyUnit.id, ctx, actionId)
   target.condition = getCondition(target.hp, target.maxHp)
-  state.damagedThisRound = appliedDamage > 0
+  recordDamageThisRound(state, appliedDamage)
   if (appliedDamage > 0) {
     processPassiveEffects('on_damage', target, heroUnits, allEnemyUnits, enemyUnit, ctx)
   }

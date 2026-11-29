@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-const { evalTactics, evalCondition, resolveTarget, buildTurnQueue } = await import('@/lib/combat-engine/tactics-evaluator')
+const { evalTactics, evalCondition, resolveTarget, buildTurnQueue, recordDamageThisRound } = await import('@/lib/combat-engine/tactics-evaluator')
 import type { RoundRule, CombatState, CombatUnit } from '@/lib/combat-engine/tactics-evaluator'
 
 const makeHero = (overrides: Partial<CombatUnit> = {}): CombatUnit => ({
@@ -91,6 +91,15 @@ describe('evalCondition', () => {
   it('ally_down when any ally has hp <= 0', () => {
     expect(evalCondition({ type: 'ally_down' }, makeState({ allies: [makeHero({ id: 'a1', hp: 0 })] }))).toBe(true)
     expect(evalCondition({ type: 'ally_down' }, makeState({ allies: [makeHero({ id: 'a1', hp: 1 })] }))).toBe(false)
+  })
+
+  it('keeps damaged_this_round true after later zero-damage hits', () => {
+    const state = makeState({ damagedThisRound: true })
+    recordDamageThisRound(state, 0)
+    expect(state.damagedThisRound).toBe(true)
+
+    recordDamageThisRound(state, 12)
+    expect(state.damagedThisRound).toBe(true)
   })
 
   it('damaged_this_round', () => {

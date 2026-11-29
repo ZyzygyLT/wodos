@@ -133,6 +133,11 @@ export interface CombatState {
   buffs: BuffEntry[]
 }
 
+/** Records whether any unit has taken HP damage during the current round. */
+export function recordDamageThisRound(state: CombatState, appliedDamage: number): void {
+  if (appliedDamage > 0) state.damagedThisRound = true
+}
+
 // ─── POSITION PRIORITY TABLE ──────────────────────────────────────────────
 
 export function getPositionPriority(attackerPosition: string, isRanged: boolean): string[] {
