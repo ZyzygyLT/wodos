@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
+import { getParticipantDungeonRewards } from "@/lib/dungeon-run-rewards"
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -23,6 +24,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     include: {
       dungeon: true,
       participants: { select: { heroId: true, snapshot: true } },
+      postProcessing: { select: { payload: true } },
     },
   })
 
@@ -30,11 +32,9 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Run no encontrado" }, { status: 404 })
   }
 
-  // Prefer immutable participants captured at registration. Current group membership
-  // must never grant access to a historical report.
   const historicalParticipants = run.participants.map(participant => {
     const snapshot = participant.snapshot as { name?: string }
-    return { heroId: participant.heroId, name: snapshot?.name ?? 'Héroe' }
+    return { heroId: participant.heroId, name: snapshot?.name ?? "Héroe" }
   })
 
   let respParticipants = historicalParticipants
@@ -42,7 +42,6 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     (run.heroId != null && ownedHeroIds.has(run.heroId)) ||
     historicalParticipants.some(participant => ownedHeroIds.has(participant.heroId))
 
-  // Legacy runs predate participant snapshots; retain their old group-based access path.
   if (run.participants.length === 0 && !authorized && run.groupId) {
     const group = await db.clanGroup.findUnique({
       where: { id: run.groupId },
@@ -94,11 +93,16 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   const rawLoot = (run.loot ?? []) as Array<{ itemId: number; qty: number; heroId?: string; heroName?: string }>
   let lootItems: Array<{ itemId: number; qty: number; name: string; heroId?: string; heroName?: string }> = []
   if (rawLoot.length > 0) {
-    const ids = [...new Set(rawLoot.map(l => l.itemId))]
+    const ids = [...new Set(rawLoot.map(loot => loot.itemId))]
     const items = await db.item.findMany({ where: { id: { in: ids } } })
-    const nameMap = new Map(items.map(i => [i.id, i.name]))
-    lootItems = rawLoot.map(l => ({ ...l, name: nameMap.get(l.itemId) ?? `Item #${l.itemId}` }))
+    const nameMap = new Map(items.map(item => [item.id, item.name]))
+    lootItems = rawLoot.map(loot => ({ ...loot, name: nameMap.get(loot.itemId) ?? `Item #${loot.itemId}` }))
   }
+
+  const participantRewards = respParticipants.map(participant => ({
+    ...participant,
+    rewards: getParticipantDungeonRewards(run).find(entry => entry.heroId === participant.heroId)?.rewards ?? null,
+  }))
 
   return NextResponse.json({
     id: run.id,
@@ -117,6 +121,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     groupRun: isGroup,
     totalHeroes: respParticipants.length > 0 ? respParticipants.length : 1,
     participants: respParticipants,
+    participantRewards,
     finalResources,
   })
 }

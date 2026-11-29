@@ -48,41 +48,41 @@ export default function DungeonHistory() {
         </div>
       ) : (
         <div className="space-y-2">
-          {runs.map(r => {
-            const isVictory = r.result === "victory"
-            const isDefeat = r.result === "defeat"
+          {runs.map(run => {
+            const isVictory = run.result === "victory"
+            const isDefeat = run.result === "defeat"
             const resultLabel = isVictory ? "Victoria"
               : isDefeat ? "Derrota"
-              : r.status === "failed" ? "Ejecución fallida"
+              : run.status === "failed" ? "Ejecución fallida"
               : "Resultado pendiente"
             const resultColor = isVictory ? "text-green-400"
-              : isDefeat || r.status === "failed" ? "text-red-400"
+              : isDefeat || run.status === "failed" ? "text-red-400"
               : "text-gray-400"
             const borderColor = isVictory ? "border-green-800"
-              : isDefeat || r.status === "failed" ? "border-red-800"
+              : isDefeat || run.status === "failed" ? "border-red-800"
               : "border-gray-700"
             return (
-              <a key={r.id} href={`/dungeon/report/${r.id}`}
+              <a key={run.id} href={`/dungeon/report/${run.id}`}
                 className={`block bg-gray-900 rounded-xl border p-4 transition hover:bg-gray-800 ${borderColor}`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <span className="text-xl">{r.dungeonIcon}</span>
+                    <span className="text-xl">{run.dungeonIcon}</span>
                     <div>
-                      <span className="font-semibold">{r.dungeonName}</span>
+                      <span className="font-semibold">{run.dungeonName}</span>
                       <span className={`ml-2 text-xs ${resultColor}`}>
                         {resultLabel}
                       </span>
                     </div>
                   </div>
                   <span className="text-xs text-gray-500">
-                    {new Date(r.createdAt).toLocaleDateString()} {new Date(r.createdAt).toLocaleTimeString()}
+                    {new Date(run.createdAt).toLocaleDateString()} {new Date(run.createdAt).toLocaleTimeString()}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-4 mt-2 text-sm text-gray-400">
-                  <span>⭐ +{r.epGained ?? 0} PE</span>
-                  <span>💰 +{r.goldGained ?? 0} oro</span>
-                  <span>🏅 +{r.fameGained ?? 0} fama</span>
-                  <span>🗡️ {r.levelsCleared ?? 0} niveles</span>
+                  <span>⭐ {run.epGained == null ? "—" : `+${run.epGained}`} PE</span>
+                  <span>💰 {run.goldGained == null ? "—" : `+${run.goldGained}`} oro</span>
+                  <span>🏅 {run.fameGained == null ? "—" : `+${run.fameGained}`} fama</span>
+                  <span>🗡️ {run.levelsCleared ?? 0} niveles</span>
                 </div>
               </a>
             )

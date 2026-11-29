@@ -16,10 +16,11 @@ describe("GET /api/hero/stats", () => {
     ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-member" })
   })
 
-  it("includes completed group expeditions for every participant", async () => {
+  it("aggregates the participant's individual rewards for group expeditions", async () => {
     ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([{
       id: "run-led-by-someone-else",
       heroId: "hero-leader",
+      groupId: "group-1",
       dungeonId: 7,
       result: "victory",
       levelsCleared: 2,
@@ -29,6 +30,11 @@ describe("GET /api/hero/stats", () => {
       createdAt: new Date("2026-11-24T12:00:00.000Z"),
       levelReports: [],
       dungeon: { id: 7, name: "Crypt", icon: "🏰", difficulty: 2, difficultyLabel: "Normal" },
+      participants: [{ heroId: "hero-leader" }, { heroId: "hero-member" }],
+      postProcessing: { payload: { result: {
+        epGained: 120, goldGained: 45, fameGained: 8,
+        heroesFinalState: [{ id: "hero-leader" }, { id: "hero-member" }],
+      } } },
     }])
 
     const { GET } = await import("@/app/api/hero/stats/route")
@@ -44,22 +50,25 @@ describe("GET /api/hero/stats", () => {
         ],
         status: { in: ["done", "failed"] },
       },
+      include: expect.objectContaining({
+        postProcessing: { select: { payload: true } },
+      }),
     }))
     expect(data.summary).toMatchObject({
       totalRuns: 1,
       victories: 1,
       defeats: 0,
-      totalEp: 120,
-      totalGold: 45,
-      totalFame: 8,
+      totalEp: 60,
+      totalGold: 22,
+      totalFame: 4,
       totalLevelsCleared: 2,
     })
     expect(data.dungeonStats).toEqual([expect.objectContaining({
       name: "Crypt",
       runs: 1,
       wins: 1,
-      totalEp: 120,
-      totalGold: 45,
+      totalEp: 60,
+      totalGold: 22,
     })])
   })
 

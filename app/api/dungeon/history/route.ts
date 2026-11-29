@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
+import { getIndividualDungeonRewards } from "@/lib/dungeon-run-rewards"
 
 export async function GET() {
   const session = await auth()
@@ -20,27 +21,27 @@ export async function GET() {
         { heroId: hero.id },
         { participants: { some: { heroId: hero.id } } },
       ],
-      // Only terminal runs belong in history. A running expedition has no
-      // settled result yet and must not be presented as a defeat.
-      status: { in: ['done', 'failed'] },
+      status: { in: ["done", "failed"] },
     },
     orderBy: { createdAt: "desc" },
     take: 20,
-    include: { dungeon: { select: { name: true, icon: true } } },
+    include: {
+      dungeon: { select: { name: true, icon: true } },
+      participants: { select: { heroId: true } },
+      postProcessing: { select: { payload: true } },
+    },
   })
 
   return NextResponse.json(
-    runs.map(r => ({
-      id: r.id,
-      dungeonName: r.dungeon.name,
-      dungeonIcon: r.dungeon.icon,
-      status: r.status,
-      result: r.result,
-      levelsCleared: r.levelsCleared,
-      epGained: r.epGained,
-      goldGained: r.goldGained,
-      fameGained: r.fameGained,
-      createdAt: r.createdAt,
+    runs.map(run => ({
+      id: run.id,
+      dungeonName: run.dungeon.name,
+      dungeonIcon: run.dungeon.icon,
+      status: run.status,
+      result: run.result,
+      levelsCleared: run.levelsCleared,
+      ...getIndividualDungeonRewards(run, hero.id),
+      createdAt: run.createdAt,
     }))
   )
 }

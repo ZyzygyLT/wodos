@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Mock } from 'vitest'
-import { NextRequest } from 'next/server'
-import { auth } from '@/auth'
-import { mockDb } from '../setup'
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Mock } from "vitest"
+import { NextRequest } from "next/server"
+import { auth } from "@/auth"
+import { mockDb } from "../setup"
 
-const USER_ID = 'user-report'
-const RUN_ID = 'run-history'
+const USER_ID = "user-report"
+const RUN_ID = "run-history"
 
 function mockSession() {
   ;(auth as Mock).mockResolvedValue({ user: { id: USER_ID } })
@@ -14,10 +14,10 @@ function mockSession() {
 function mockRun() {
   ;(mockDb.dungeonRun.findUnique as Mock).mockResolvedValue({
     id: RUN_ID,
-    heroId: 'hero-leader',
-    groupId: 'group-1',
-    status: 'done',
-    result: 'victory',
+    heroId: "hero-leader",
+    groupId: "group-1",
+    status: "done",
+    result: "victory",
     completesAt: new Date(),
     levelsCleared: 2,
     epGained: 100,
@@ -33,72 +33,80 @@ function mockRun() {
         roundNumber: 1,
         stateAfter: {
           heroes: [
-            { id: 'hero-leader', name: 'Leader', hp: 12, maxHp: 100, mp: 8, maxMp: 40, isHero: true },
-            { id: 'hero-member', name: 'Former member', hp: 25, maxHp: 90, mp: 4, maxMp: 30, isHero: true },
+            { id: "hero-leader", name: "Leader", hp: 12, maxHp: 100, mp: 8, maxMp: 40, isHero: true },
+            { id: "hero-member", name: "Former member", hp: 25, maxHp: 90, mp: 4, maxMp: 30, isHero: true },
           ],
           enemies: [],
         },
         actions: [{
-          actorId: 'hero-leader',
+          actorId: "hero-leader",
           tacticRuleEvaluationTrace: [
-            { priority: 1, condition: { type: 'hp_self_lt', value: 1 }, matched: false },
-            { priority: 2, condition: { type: 'always' }, matched: true },
+            { priority: 1, condition: { type: "hp_self_lt", value: 1 }, matched: false },
+            { priority: 2, condition: { type: "always" }, matched: true },
           ],
         }],
       }],
     }],
     loot: [],
-    dungeon: { id: 1, name: 'Crypt' },
+    dungeon: { id: 1, name: "Crypt" },
     participants: [
-      { heroId: 'hero-leader', snapshot: { name: 'Leader' } },
-      { heroId: 'hero-member', snapshot: { name: 'Former member' } },
+      { heroId: "hero-leader", snapshot: { name: "Leader" } },
+      { heroId: "hero-member", snapshot: { name: "Former member" } },
     ],
+    postProcessing: { payload: { result: {
+      epGained: 100, goldGained: 50, fameGained: 12,
+      heroesFinalState: [{ id: "hero-leader" }, { id: "hero-member" }],
+    } } },
   })
 }
 
-describe('GET /api/dungeon/report/[id]', () => {
+describe("GET /api/dungeon/report/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockSession()
     ;(mockDb.item.findMany as Mock).mockResolvedValue([])
   })
 
-  it('authorizes a hero who participated even after leaving the group', async () => {
-    ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: 'hero-member', name: 'Former member' }])
+  it("authorizes a participant and exposes the settled individual reward breakdown", async () => {
+    ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "hero-member", name: "Former member" }])
     mockRun()
 
-    const { GET } = await import('@/app/api/dungeon/report/[id]/route')
-    const response = await GET(new NextRequest('http://localhost/api/dungeon/report/run-history'), {
+    const { GET } = await import("@/app/api/dungeon/report/[id]/route")
+    const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
       params: Promise.resolve({ id: RUN_ID }),
     })
     const data = await response.json()
 
     expect(response.status).toBe(200)
     expect(data.fameGained).toBe(12)
+    expect(data.participantRewards).toEqual([
+      { heroId: "hero-leader", name: "Leader", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
+      { heroId: "hero-member", name: "Former member", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
+    ])
     expect(data.finalResources).toEqual([
-      { heroId: 'hero-leader', name: 'Leader', hpCurrent: 12, hpMax: 100, mpCurrent: 8, mpMax: 40 },
-      { heroId: 'hero-member', name: 'Former member', hpCurrent: 25, hpMax: 90, mpCurrent: 4, mpMax: 30 },
+      { heroId: "hero-leader", name: "Leader", hpCurrent: 12, hpMax: 100, mpCurrent: 8, mpMax: 40 },
+      { heroId: "hero-member", name: "Former member", hpCurrent: 25, hpMax: 90, mpCurrent: 4, mpMax: 30 },
     ])
     expect(data.levelReports[0].rounds[0].actions[0]).toEqual({
-      actorId: 'hero-leader',
+      actorId: "hero-leader",
       tacticRuleEvaluationTrace: [
-        { priority: 1, condition: { type: 'hp_self_lt', value: 1 }, matched: false },
-        { priority: 2, condition: { type: 'always' }, matched: true },
+        { priority: 1, condition: { type: "hp_self_lt", value: 1 }, matched: false },
+        { priority: 2, condition: { type: "always" }, matched: true },
       ],
     })
     expect(data.participants).toEqual([
-      { heroId: 'hero-leader', name: 'Leader' },
-      { heroId: 'hero-member', name: 'Former member' },
+      { heroId: "hero-leader", name: "Leader" },
+      { heroId: "hero-member", name: "Former member" },
     ])
     expect(mockDb.clanGroup.findUnique).not.toHaveBeenCalled()
   })
 
-  it('does not grant report access to a player who joined the group later', async () => {
-    ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: 'new-member', name: 'New member' }])
+  it("does not grant report access to a player who joined the group later", async () => {
+    ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "new-member", name: "New member" }])
     mockRun()
 
-    const { GET } = await import('@/app/api/dungeon/report/[id]/route')
-    const response = await GET(new NextRequest('http://localhost/api/dungeon/report/run-history'), {
+    const { GET } = await import("@/app/api/dungeon/report/[id]/route")
+    const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
       params: Promise.resolve({ id: RUN_ID }),
     })
 

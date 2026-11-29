@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
+import { getIndividualDungeonRewards } from "@/lib/dungeon-run-rewards"
 
 export async function GET() {
   const session = await auth()
@@ -20,22 +21,30 @@ export async function GET() {
       ],
       status: { in: ["done", "failed"] },
     },
-    include: { dungeon: { select: { id: true, name: true, icon: true, difficulty: true, difficultyLabel: true } } },
+    include: {
+      dungeon: { select: { id: true, name: true, icon: true, difficulty: true, difficultyLabel: true } },
+      participants: { select: { heroId: true } },
+      postProcessing: { select: { payload: true } },
+    },
     orderBy: { createdAt: "asc" },
   })
 
-  const totalRuns = runs.length
-  const victories = runs.filter(r => r.result === "victory").length
-  const defeats = runs.filter(r => r.result === "defeat").length
-  const totalEp = runs.reduce((s, r) => s + (r.epGained ?? 0), 0)
-  const totalGold = runs.reduce((s, r) => s + (r.goldGained ?? 0), 0)
-  const totalFame = runs.reduce((s, r) => s + (r.fameGained ?? 0), 0)
-  const totalLevelsCleared = runs.reduce((s, r) => s + (r.levelsCleared ?? 0), 0)
+  const heroRuns = runs.map(run => ({
+    ...run,
+    ...getIndividualDungeonRewards(run, hero.id),
+  }))
+  const totalRuns = heroRuns.length
+  const victories = heroRuns.filter(r => r.result === "victory").length
+  const defeats = heroRuns.filter(r => r.result === "defeat").length
+  const totalEp = heroRuns.reduce((sum, run) => sum + (run.epGained ?? 0), 0)
+  const totalGold = heroRuns.reduce((sum, run) => sum + (run.goldGained ?? 0), 0)
+  const totalFame = heroRuns.reduce((sum, run) => sum + (run.fameGained ?? 0), 0)
+  const totalLevelsCleared = heroRuns.reduce((sum, run) => sum + (run.levelsCleared ?? 0), 0)
 
-  const dungeonStats = buildDungeonStats(runs)
-  const combatCounters = computeCombatCounters(runs)
-  const firstRun = runs.length > 0 ? runs[0].createdAt : null
-  const lastRun = runs.length > 0 ? runs.at(-1)!.createdAt : null
+  const dungeonStats = buildDungeonStats(heroRuns)
+  const combatCounters = computeCombatCounters(heroRuns)
+  const firstRun = heroRuns.length > 0 ? heroRuns[0].createdAt : null
+  const lastRun = heroRuns.length > 0 ? heroRuns.at(-1)!.createdAt : null
 
   return buildStatsResponse(totalRuns, victories, defeats, totalEp, totalGold, totalFame, totalLevelsCleared, firstRun, lastRun, dungeonStats, combatCounters)
 }
@@ -54,25 +63,23 @@ interface CombatCounters {
 
 function buildDungeonStats(runs: any[]) {
   const stats: Record<number, { name: string; icon: string; runs: number; wins: number; totalEp: number; totalGold: number; difficulty: number; difficultyLabel: string }> = {}
-  for (const r of runs) {
-    mergeDungeonRunIntoStats(r, stats)
-  }
+  for (const run of runs) mergeDungeonRunIntoStats(run, stats)
   return Object.values(stats).sort((a, b) => b.runs - a.runs)
 }
 
-function mergeDungeonRunIntoStats(r: any, stats: Record<number, any>) {
-  const d = stats[r.dungeonId]
-  if (d) {
-    d.runs++
-    if (r.result === "victory") d.wins++
-    d.totalEp += r.epGained ?? 0
-    d.totalGold += r.goldGained ?? 0
+function mergeDungeonRunIntoStats(run: any, stats: Record<number, any>) {
+  const dungeon = stats[run.dungeonId]
+  if (dungeon) {
+    dungeon.runs++
+    if (run.result === "victory") dungeon.wins++
+    dungeon.totalEp += run.epGained ?? 0
+    dungeon.totalGold += run.goldGained ?? 0
   } else {
-    stats[r.dungeonId] = {
-      name: r.dungeon.name, icon: r.dungeon.icon,
-      runs: 1, wins: r.result === "victory" ? 1 : 0,
-      totalEp: r.epGained ?? 0, totalGold: r.goldGained ?? 0,
-      difficulty: r.dungeon.difficulty, difficultyLabel: r.dungeon.difficultyLabel,
+    stats[run.dungeonId] = {
+      name: run.dungeon.name, icon: run.dungeon.icon,
+      runs: 1, wins: run.result === "victory" ? 1 : 0,
+      totalEp: run.epGained ?? 0, totalGold: run.goldGained ?? 0,
+      difficulty: run.dungeon.difficulty, difficultyLabel: run.dungeon.difficultyLabel,
     }
   }
 }
@@ -105,13 +112,11 @@ function computeCombatCounters(runs: any[]): CombatCounters {
   const killByEnemy: Record<string, { name: string; icon: string; count: number }> = {}
   const counters = { totalDamageDealt: 0, totalDamageTaken: 0, totalHealingDone: 0, totalActions: 0, criticalHits: 0, dodges: 0, blocks: 0 }
 
-  for (const r of runs) {
-    const reports = (r.levelReports ?? []) as any[]
-    for (const lv of reports) {
-      for (const round of (lv.rounds ?? [])) {
-        for (const action of (round.actions ?? [])) {
-          processCombatAction(action, killByEnemy, counters)
-        }
+  for (const run of runs) {
+    const reports = (run.levelReports ?? []) as any[]
+    for (const level of reports) {
+      for (const round of (level.rounds ?? [])) {
+        for (const action of (round.actions ?? [])) processCombatAction(action, killByEnemy, counters)
       }
     }
   }
@@ -132,26 +137,26 @@ function processCombatAction(action: any, killByEnemy: Record<string, any>, coun
 
 function processEnemyDamage(action: any, killByEnemy: Record<string, any>): number {
   if (!action.targetResults) return 0
-  let totalDmg = 0
-  for (const tr of action.targetResults) {
-    if (!tr.targetId || tr.targetId.startsWith("hero")) continue
-    const dmg = action.damageBreakdown?.reduce((s: number, d: any) => s + d.value, 0) ?? 0
-    totalDmg += dmg
-    if (dmg > 0 && tr.hpAfter !== undefined && tr.hpAfter <= 0) {
-      const eid = tr.targetId
-      if (!killByEnemy[eid]) killByEnemy[eid] = { name: tr.targetName ?? eid, icon: tr.targetIcon ?? "❓", count: 0 }
-      killByEnemy[eid].count++
+  let totalDamage = 0
+  for (const target of action.targetResults) {
+    if (!target.targetId || target.targetId.startsWith("hero")) continue
+    const damage = action.damageBreakdown?.reduce((sum: number, entry: any) => sum + entry.value, 0) ?? 0
+    totalDamage += damage
+    if (damage > 0 && target.hpAfter !== undefined && target.hpAfter <= 0) {
+      const enemyId = target.targetId
+      if (!killByEnemy[enemyId]) killByEnemy[enemyId] = { name: target.targetName ?? enemyId, icon: target.targetIcon ?? "❓", count: 0 }
+      killByEnemy[enemyId].count++
     }
   }
-  return totalDmg
+  return totalDamage
 }
 
 function processHeroDamageTaken(action: any): number {
   if (!action.targetResults) return 0
-  let totalDmg = 0
-  for (const tr of action.targetResults) {
-    if (!tr.targetId?.startsWith("hero")) continue
-    totalDmg += action.damageBreakdown?.reduce((s: number, d: any) => s + d.value, 0) ?? 0
+  let totalDamage = 0
+  for (const target of action.targetResults) {
+    if (!target.targetId?.startsWith("hero")) continue
+    totalDamage += action.damageBreakdown?.reduce((sum: number, entry: any) => sum + entry.value, 0) ?? 0
   }
-  return totalDmg
+  return totalDamage
 }
