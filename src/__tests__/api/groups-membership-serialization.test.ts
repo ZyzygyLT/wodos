@@ -1,0 +1,89 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Mock } from "vitest"
+import { auth } from "@/auth"
+import { getActiveHeroByUserId } from "@/lib/hero-utils"
+import { mockDb } from "../setup"
+
+vi.mock("@/lib/hero-utils", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/hero-utils")>("@/lib/hero-utils")
+  return { ...actual, getActiveHeroByUserId: vi.fn() }
+})
+
+const params = { params: Promise.resolve({ id: "group-1" }) }
+
+describe("independent group membership serialization", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(auth as Mock).mockResolvedValue({ user: { id: "user-1" } })
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "hero-1" })
+    ;(mockDb.$queryRaw as Mock).mockResolvedValue([{ id: "group-1" }])
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1", clanId: null, leaderId: "hero-1",
+    })
+    ;(mockDb.groupMember.findUnique as Mock).mockResolvedValue({
+      id: "membership-1", groupId: "group-1", heroId: "hero-1", role: "member",
+    })
+  })
+
+  it("locks the group and leaving hero before rechecking and deleting membership", async () => {
+    const { POST } = await import("@/app/api/groups/[id]/leave/route")
+    const response = await POST(new Request("http://localhost") as never, params)
+
+    expect(response.status).toBe(200)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(mockDb.groupMember.findUnique).toHaveBeenCalledWith({
+      where: { groupId_heroId: { groupId: "group-1", heroId: "hero-1" } },
+    })
+    expect(mockDb.groupMember.delete).toHaveBeenCalledWith({ where: { id: "membership-1" } })
+  })
+
+  it("rechecks the leaving hero's current role after acquiring the lock", async () => {
+    ;(mockDb.groupMember.findUnique as Mock).mockResolvedValue({
+      id: "membership-1", groupId: "group-1", heroId: "hero-1", role: "leader",
+    })
+    const { POST } = await import("@/app/api/groups/[id]/leave/route")
+    const response = await POST(new Request("http://localhost") as never, params)
+
+    expect(response.status).toBe(400)
+    expect(mockDb.groupMember.delete).not.toHaveBeenCalled()
+  })
+
+  it("locks the group and target hero before rechecking and deleting a kicked member", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "leader-1" })
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1", clanId: null, leaderId: "leader-1",
+    })
+    ;(mockDb.groupMember.findUnique as Mock).mockResolvedValue({
+      id: "membership-2", groupId: "group-1", heroId: "hero-2", role: "member",
+    })
+    const { POST } = await import("@/app/api/groups/[id]/kick/route")
+    const response = await POST(new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ heroId: "hero-2" }),
+    }) as never, params)
+
+    expect(response.status).toBe(200)
+    expect(mockDb.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(mockDb.groupMember.findUnique).toHaveBeenCalledWith({
+      where: { groupId_heroId: { groupId: "group-1", heroId: "hero-2" } },
+    })
+    expect(mockDb.groupMember.delete).toHaveBeenCalledWith({ where: { id: "membership-2" } })
+  })
+
+  it("rechecks leadership under the group lock before kicking", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({ id: "former-leader" })
+    ;(mockDb.clanGroup.findUnique as Mock).mockResolvedValue({
+      id: "group-1", clanId: null, leaderId: "new-leader",
+    })
+    const { POST } = await import("@/app/api/groups/[id]/kick/route")
+    const response = await POST(new Request("http://localhost", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ heroId: "hero-2" }),
+    }) as never, params)
+
+    expect(response.status).toBe(403)
+    expect(mockDb.groupMember.delete).not.toHaveBeenCalled()
+  })
+})
