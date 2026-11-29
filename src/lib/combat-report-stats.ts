@@ -36,11 +36,13 @@ export function computeCombatStats(levelReports: LevelReport[]): HeroStats[] {
         const actor = statsMap.get(action.actorId)
         if (actor) {
           actor.totalActions++
-          trackHealing(action, actor, hpMap)
           actor.totalManaSpent += action.mpCost ?? 0
           if (action.buffName) actor.buffsUsed++
           if (action.itemName) actor.itemsUsed++
         }
+        // Enemy healing must update the HP ledger too, otherwise later hero
+        // attacks can be counted as kills against an enemy that survived.
+        trackHealing(action, actor, hpMap)
         trackActionTargets(action, actor, statsMap, hpMap)
       }
     }
@@ -146,11 +148,17 @@ function trackActionTargets(
   }
 }
 
-function trackHealing(action: DetailedAction, actor: HeroStats, hpMap: Map<string, number>): void {
+function trackHealing(action: DetailedAction, actor: HeroStats | undefined, hpMap: Map<string, number>): void {
   if (!action.healAmount || action.healAmount <= 0 || action.healType === "mp") return
-  actor.totalHealingDone += action.healAmount
-  if (action.targetId) {
-    const previousHp = hpMap.get(action.targetId)
-    if (previousHp !== undefined) hpMap.set(action.targetId, previousHp + action.healAmount)
+  if (actor) actor.totalHealingDone += action.healAmount
+
+  const healingResults = action.healingResults?.length
+    ? action.healingResults
+    : action.targetId
+      ? [{ targetId: action.targetId, amount: action.healAmount }]
+      : []
+  for (const healing of healingResults) {
+    const previousHp = hpMap.get(healing.targetId)
+    if (previousHp !== undefined) hpMap.set(healing.targetId, previousHp + healing.amount)
   }
 }

@@ -89,6 +89,58 @@ describe("computeCombatStats", () => {
     })
   })
 
+  it("accounts for enemy healing before attributing later hero kills", () => {
+    const round = makeRound([
+      {
+        actorId: "hero-1",
+        actorName: "Aventurera",
+        actionNumber: 1,
+        totalActions: 2,
+        initiative: 20,
+        skillId: 7,
+        skillName: "Golpe",
+        message: "Daña al limo",
+        targetId: "enemy-1",
+        targetName: "Limo",
+        resultType: "success",
+        damageBreakdown: [{ type: "physical", value: 5 }],
+      },
+      {
+        actorId: "enemy-1",
+        actorName: "Limo",
+        actionNumber: 1,
+        totalActions: 1,
+        initiative: 10,
+        skillId: 8,
+        skillName: "Vendaje Rápido",
+        message: "El limo recupera vida",
+        targetId: "enemy-1",
+        targetName: "Limo",
+        healAmount: 5,
+        healType: "hp",
+      },
+      {
+        actorId: "hero-1",
+        actorName: "Aventurera",
+        actionNumber: 2,
+        totalActions: 2,
+        initiative: 20,
+        skillId: 7,
+        skillName: "Golpe",
+        message: "Vuelve a dañar al limo",
+        targetId: "enemy-1",
+        targetName: "Limo",
+        resultType: "success",
+        damageBreakdown: [{ type: "physical", value: 3 }],
+      },
+    ])
+
+    expect(computeCombatStats(reports(round))[0]).toMatchObject({
+      totalDamageDealt: 8,
+      kills: 0,
+    })
+  })
+
   it("attributes single-target damage received to the defender", () => {
     const round = makeRound([{
       actorId: "enemy-1",
