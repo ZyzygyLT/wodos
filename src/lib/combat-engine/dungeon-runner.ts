@@ -1408,6 +1408,8 @@ function executeHeroAoeAttack(
   const actionId = targets.length > 0 ? startAttack(ctx, heroUnit.id, targets.map(target => target.id)) : undefined
   const targetResults: TargetResult[] = []
   for (const enemy of targets) {
+    // Earlier targets can trigger on-death passives that defeat later AoE targets.
+    if (enemy.hp <= 0) continue
     const aoeCfg: HeroAoeProcessConfig = { actionId, skill, skillName, aCat, atkTotal, adjAttack, isArmorPen, isCritAuto, formula, statusBase }
     const tr = processAoeTarget(enemy, heroUnit, aoeCfg, ctx)
     targetResults.push(tr)
@@ -1763,6 +1765,8 @@ function executeEnemyAoeAttack(
   const actionId = targets.length > 0 ? startAttack(ctx, enemyUnit.id, targets.map(target => target.id)) : undefined
   const targetResults: TargetResult[] = []
   for (const hero of targets) {
+    // Earlier targets can trigger on-death passives that defeat later AoE targets.
+    if (hero.hp <= 0) continue
     const aoeCfg: EnemyAoeProcessConfig = { actionId, chosenSkill, skillName, aCat, atkTotal, adjAttack, isArmorPen }
     const tr = processEnemyAoeTarget(hero, enemy, enemyUnit, aoeCfg, ctx)
     targetResults.push(tr)

@@ -1075,6 +1075,43 @@ describe('runDungeon', () => {
     expect(result.levelsCleared).toBe(1)
   })
 
+  it('skips AoE targets defeated by an earlier target death passive', async () => {
+    setupRand(...Array(100).fill(0.5))
+    const hero = makeHero({
+      attrs: { ...baseAttrs, dx: 100, ag: 100 },
+      skills: [{
+        skillId: 1, name: 'Arcane Wave', multiplier: 1, manaCost: 0, effect: 'aoe_attack', rank: 1,
+        formula: { attrCoeffs: { st: 1 }, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 1000 },
+      }],
+    })
+    const result = await runDungeon([hero], makeDungeon({
+      levels: [{
+        number: 1,
+        enemies: [
+          {
+            id: 1, name: 'Deathbound A', icon: '💀', hp: 10, mp: 0, atk: 0, def: 0, dx: 1, ag: 1, level: 1, position: 'front',
+            passiveEffects: [{
+              trigger: 'on_death', effectType: 'damage', targetType: 'all_enemies', value: 100, sourceName: 'Death Burst',
+            }],
+          },
+          { id: 2, name: 'Deathbound B', icon: '💀', hp: 10, mp: 0, atk: 0, def: 0, dx: 1, ag: 1, level: 1, position: 'front' },
+        ],
+        epReward: 0,
+        goldReward: 0,
+      }],
+      lootTable: [],
+    }))
+
+    const areaAction = result.levelReports[0]?.rounds
+      .flatMap(round => round.actions)
+      .find(action => action.actorId === hero.id && action.skillName === 'Arcane Wave')
+
+    expect(areaAction?.targetResults?.map(target => target.targetName)).toEqual(['Deathbound A'])
+    expect(result.log.filter(entry => entry.type === 'death').map(entry => entry.target).sort())
+      .toEqual(['Deathbound A', 'Deathbound B'])
+    expect(result.victory).toBe(true)
+  })
+
   it('produces log entries for all major events', async () => {
     setupRand(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
     const result = await runDungeon([makeHero()], makeDungeon())
