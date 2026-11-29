@@ -101,21 +101,51 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  await db.$transaction(async (tx) => {
-    for (const req of recipe.materials) {
-      await tx.heroMaterial.update({
-        where: { heroId_materialId: { heroId: hero.id, materialId: req.materialId } },
-        data: { quantity: { decrement: req.quantity } },
+  try {
+    await db.$transaction(async (tx) => {
+      // Serialize crafting for this hero, then re-check resources inside the transaction.
+      await tx.$queryRaw`SELECT id FROM heroes WHERE id = ${hero.id} FOR UPDATE`
+      const freshHero = await tx.hero.findUnique({
+        where: { id: hero.id },
+        select: { id: true, gold: true },
       })
+      if (!freshHero) throw new Error("CRAFT_HERO_NOT_FOUND")
+      if (freshHero.gold < recipe.goldCost) throw new Error("CRAFT_INSUFFICIENT_GOLD")
+
+      for (const req of recipe.materials) {
+        const consumed = await tx.heroMaterial.updateMany({
+          where: {
+            heroId: hero.id,
+            materialId: req.materialId,
+            quantity: { gte: req.quantity },
+          },
+          data: { quantity: { decrement: req.quantity } },
+        })
+        if (consumed.count !== 1) throw new Error("CRAFT_INSUFFICIENT_MATERIALS")
+      }
+
+      const debit = await tx.hero.updateMany({
+        where: { id: hero.id, gold: { gte: recipe.goldCost } },
+        data: { gold: { decrement: recipe.goldCost } },
+      })
+      if (debit.count !== 1) throw new Error("CRAFT_INSUFFICIENT_GOLD")
+
+      await tx.heroItem.create({
+        data: { heroId: hero.id, itemId: item.id, equipped: false },
+      })
+    })
+  } catch (error) {
+    if (error instanceof Error && error.message === "CRAFT_INSUFFICIENT_GOLD") {
+      return NextResponse.json({ error: `Oro insuficiente. Necesitás ${recipe.goldCost}💰` }, { status: 400 })
     }
-    await tx.hero.update({
-      where: { id: hero.id },
-      data: { gold: { decrement: recipe.goldCost } },
-    })
-    await tx.heroItem.create({
-      data: { heroId: hero.id, itemId: item.id, equipped: false },
-    })
-  })
+    if (error instanceof Error && error.message === "CRAFT_INSUFFICIENT_MATERIALS") {
+      return NextResponse.json({ error: "Materiales insuficientes" }, { status: 400 })
+    }
+    if (error instanceof Error && error.message === "CRAFT_HERO_NOT_FOUND") {
+      return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
+    }
+    throw error
+  }
 
   updateQuestProgress(hero.id, { type: "craft_items" }).catch(e => logger.error("api", "Background operation failed", e))
   checkAchievements(hero.id, { type: "craft_items" }).catch(e => logger.error("api", "Background operation failed", e))
