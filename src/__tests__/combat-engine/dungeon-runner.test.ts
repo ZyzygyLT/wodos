@@ -527,6 +527,47 @@ describe('runDungeon', () => {
     ])
   })
 
+  it('never executes a skill while it is on cooldown when no basic fallback exists', async () => {
+    setupRand(...Array(300).fill(0.5))
+    const hero = makeHero({
+      hpMax: 9999,
+      mpMax: 100,
+      mpCurrent: 100,
+      skills: [{
+        skillId: 1, name: 'Arcane strike', type: 'active', effect: 'attack',
+        multiplier: 1, manaCost: 1, rank: 1, cooldownRounds: 2,
+        formula: { attrCoeffs: {}, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 1 },
+      }],
+      combatProfile: {
+        position: 'front',
+        prelimRules: [],
+        roundRules: [{
+          priority: 1,
+          condition: { type: 'always' },
+          action: { skillId: 1, targetPos: 'front', targetType: 'weakest' },
+        }],
+        defenseSkills: {},
+      },
+    })
+    const result = await runDungeon([hero], makeDungeon({
+      lootTable: [],
+      levels: [{
+        number: 1,
+        enemies: [{ id: 1, name: 'Training Golem', icon: '🗿', hp: 5000, mp: 0, atk: 0, def: 0, dx: 1, ag: 1, level: 1, position: 'front' }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+    }))
+
+    const heroActionRounds = result.levelReports[0]?.rounds
+      .filter(round => round.actions.some(action => action.actorId === hero.id))
+      .map(round => round.roundNumber) ?? []
+    expect(heroActionRounds).toContain(1)
+    expect(heroActionRounds).not.toContain(2)
+    expect(heroActionRounds).toContain(3)
+    expect(result.log.some(entry => entry.message.includes('Arcane strike: está en enfriamiento.'))).toBe(true)
+  })
+
   it('uses only off-cooldown skills for low-mana fallback and cools down the skill actually executed', async () => {
     setupRand(...Array(300).fill(0.5))
     const hero = makeHero({

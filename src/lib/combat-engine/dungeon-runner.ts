@@ -1531,6 +1531,13 @@ function executeHeroAction(
   }
 
   let skill = getSkill(hero, action.skillId)
+  if (isSkillOnCooldown(ctx.state?.skillCooldowns, heroUnit.id, skill.skillId)) {
+    const skillName = skill.name ?? `skill_${skill.skillId}`
+    addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+      `${heroUnit.name} no puede usar ${skillName}: está en enfriamiento.`,
+      { actor: heroUnit.name, skill: skillName })
+    return null
+  }
   if (!isSupportedSkillEffect(skill.effect, skill.slug)) {
     const skillName = skill.name ?? `skill_${skill.skillId}`
     addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
