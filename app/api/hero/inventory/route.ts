@@ -109,6 +109,9 @@ export async function PUT(req: NextRequest) {
 async function handleEquip(tx: any, hero: any, heroItem: any) {
   const item = heroItem.item
 
+  // Repeated equip requests must not grant the backpack capacity bonus again.
+  if (heroItem.equipped) return NextResponse.json({ success: true })
+
   if (item.category === 'consumable') {
     return NextResponse.json({ error: "No podés equipar consumibles" }, { status: 400 })
   }
@@ -118,6 +121,15 @@ async function handleEquip(tx: any, hero: any, heroItem: any) {
     return NextResponse.json({ error: errors.join('. ') }, { status: 400 })
   }
 
+  // Replacing an equipped backpack transfers its slot; it does not add
+  // another +15 capacity bonus.
+  const replacingBackpack = item.slot === 'backpack'
+    ? await tx.heroItem.findFirst({
+      where: { heroId: hero.id, equipped: true, slot: 'backpack', id: { not: heroItem.id } },
+      select: { id: true },
+    })
+    : null
+
   if (item.slot) {
     await resolveSlotConflict(tx, hero, item, heroItem)
   } else if (item.category === 'accessory') {
@@ -125,7 +137,7 @@ async function handleEquip(tx: any, hero: any, heroItem: any) {
     if (limitError) return limitError
   }
 
-  if (item.slot === 'backpack') {
+  if (item.slot === 'backpack' && !replacingBackpack) {
     await tx.hero.update({
       where: { id: hero.id },
       data: { inventoryMaxSize: Math.max(20, (hero.inventoryMaxSize ?? 20) + 15) },

@@ -45,4 +45,60 @@ describe("PUT /api/hero/inventory", () => {
     expect(mockDb.heroItem.findFirst).not.toHaveBeenCalled()
     expect(mockDb.heroItem.update).not.toHaveBeenCalled()
   })
+
+  it("does not grant backpack capacity again when the same backpack is equipped twice", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-1", level: 1, inventoryMaxSize: 35, classId: 1, raceId: 1,
+      attrs: {}, skills: [], class: { name: "Warrior" }, race: { name: "Human" },
+    })
+    ;(mockDb.heroItem.findFirst as Mock)
+      .mockResolvedValueOnce({ id: "item-1" })
+      .mockResolvedValueOnce({
+        id: "item-1", heroId: "hero-1", equipped: true, slot: "backpack",
+        item: { category: "armor", slot: "backpack", levelReq: 1, classReq: [], raceReq: [], attrReq: null, skillReq: [] },
+      })
+
+    const { PUT } = await import("@/app/api/hero/inventory/route")
+    const response = await PUT(new NextRequest("http://localhost/api/hero/inventory", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ heroItemId: "item-1", equipped: true }),
+    }))
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ success: true })
+    expect(mockDb.hero.update).not.toHaveBeenCalled()
+    expect(mockDb.heroItem.update).not.toHaveBeenCalled()
+  })
+
+  it("preserves the existing capacity bonus when replacing an equipped backpack", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-1", level: 1, inventoryMaxSize: 35, classId: 1, raceId: 1,
+      attrs: {}, skills: [], class: { name: "Warrior" }, race: { name: "Human" },
+    })
+    ;(mockDb.heroItem.findFirst as Mock)
+      .mockResolvedValueOnce({ id: "item-2" })
+      .mockResolvedValueOnce({
+        id: "item-2", heroId: "hero-1", equipped: false, slot: null,
+        item: { category: "armor", slot: "backpack", levelReq: 1, classReq: [], raceReq: [], attrReq: null, skillReq: [] },
+      })
+      .mockResolvedValueOnce({ id: "item-1" })
+    ;(mockDb.heroItem.findMany as Mock).mockResolvedValue([])
+
+    const { PUT } = await import("@/app/api/hero/inventory/route")
+    const response = await PUT(new NextRequest("http://localhost/api/hero/inventory", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ heroItemId: "item-2", equipped: true }),
+    }))
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ success: true })
+    expect(mockDb.hero.update).not.toHaveBeenCalled()
+    expect(mockDb.heroItem.update).toHaveBeenCalledWith({
+      where: { id: "item-2" },
+      data: { equipped: true, slot: "backpack" },
+    })
+  })
+
 })
