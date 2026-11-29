@@ -102,11 +102,9 @@ function SlotCell({ slot, ei, isTwoHanded, onUnequip, onEnchant, onSocket, toggl
   )
 }
 
-const STORAGE_BONUS: Record<number, number> = { 1: 500, 2: 1500, 3: 5000 }
-
 export default function InventoryPage() {
   const inv = useInventory()
-  const { hero, items, clan, message, dismiss, toggling, sellingItem, socketItem, setSocketItem, enchantItem, setEnchantItem, enchanting, runes, socketing, usingItem, toggleEquip, socketRune, unsocketRune, doEnchant, consumeItem, startSell, confirmSell, cancelSell } = inv
+  const { hero, items, message, dismiss, toggling, sellingItem, socketItem, setSocketItem, enchantItem, setEnchantItem, enchanting, runes, socketing, usingItem, toggleEquip, socketRune, unsocketRune, doEnchant, consumeItem, startSell, confirmSell, cancelSell } = inv
   const [hoveredItem, setHoveredItem] = useState<{ item: TooltipItem; equipped?: any } | null>(null)
   const [sellPrice, setSellPrice] = useState("")
   const anchorRefs = useRef<Map<string, HTMLElement>>(new Map())
@@ -192,9 +190,7 @@ export default function InventoryPage() {
   const accessoryCount = equipped.filter(ei => ei.item.category === 'accessory').length
   const isTwoHanded = equippedBySlot['mainHand']?.item?.twoHanded
   const hasBackpack = equippedBySlot['backpack'] != null
-  const clanStorageUpgrade = clan?.upgrades?.find((u: any) => u.upgradeId === "storage")
-  const storageBonus = clanStorageUpgrade ? (STORAGE_BONUS[clanStorageUpgrade.tier] ?? 0) : 0
-  const invMax = (hero?.inventoryMaxSize ?? 20) + storageBonus
+  const invMax = hero?.inventoryMaxSize ?? 20
   const unequipped = items.filter(i => !i.equipped)
   const rarityOrder: Record<string, number> = { common: 0, uncommon: 1, rare: 2, epic: 3, unique: 4 }
   const hpCurrent = Number(hero?.hpCurrent ?? 0)

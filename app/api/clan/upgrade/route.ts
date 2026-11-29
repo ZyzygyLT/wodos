@@ -23,6 +23,9 @@ export async function POST(req: NextRequest) {
   const clan = hero.clanMember.clan
   const upgradeDef = CLAN_UPGRADES[upgradeId as keyof typeof CLAN_UPGRADES]
   if (!upgradeDef) return NextResponse.json({ error: "Mejora inválida" }, { status: 400 })
+  if (upgradeId === "storage") {
+    return NextResponse.json({ error: "El almacén compartido todavía no está disponible." }, { status: 409 })
+  }
 
   const existing = clan.upgrades.find(u => u.upgradeId === upgradeId)
   const currentTier = existing?.tier || 0

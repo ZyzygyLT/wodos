@@ -757,6 +757,7 @@ export default function ClanPage() {
                           <div className="font-medium text-sm">{def.name}</div>
                           <div className="text-xs text-gray-400">
                             {currentTier > 0 ? `Tier ${currentTier}` : "Bloqueado"}
+                            {!isAvailable && " · Almacén compartido aún no disponible"}
                             {next && ` · Siguiente: ${next.effect} (${next.goldCost}💰)`}
                             {isMax && " · ¡MAX!"}
                           </div>
@@ -779,7 +780,7 @@ export default function ClanPage() {
                             }
                           } catch { setUpgrading(null); setMessage("❌ Error al mejorar") }
                         }}
-                          disabled={isMax || upgrading === id}
+                          disabled={!isAvailable || isMax || upgrading === id}
                           className="shrink-0 px-3 py-1 rounded bg-yellow-700 hover:bg-yellow-600 disabled:opacity-40 disabled:cursor-not-allowed text-xs transition">
                           {upgradeLabel}
                         </button>
