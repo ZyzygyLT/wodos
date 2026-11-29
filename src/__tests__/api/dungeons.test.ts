@@ -92,4 +92,33 @@ describe('GET /api/dungeons', () => {
     expect(data[0].isRegistered).toBe(false)
     expect(data[0].registeredRunId).toBeNull()
   })
+
+  it('includes higher-level public dungeons so the map can show locked progression', async () => {
+    ;(mockDb.dungeon.findMany as Mock).mockResolvedValue([{
+      id: 12,
+      name: 'Dragon Citadel',
+      slug: 'dragon-citadel',
+      icon: '🐉',
+      levelReq: 20,
+      recommendedLevel: 24,
+      difficultyLabel: 'Expert',
+      difficulty: 5,
+      isInstant: false,
+    }])
+
+    const { GET } = await import('@/app/api/dungeons/route')
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(mockDb.dungeon.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { OR: [{ clanId: null }] },
+    }))
+    expect(data).toHaveLength(1)
+    expect(data[0]).toEqual(expect.objectContaining({
+      id: 12,
+      levelReq: 20,
+      recommendedLevel: 24,
+    }))
+  })
 })

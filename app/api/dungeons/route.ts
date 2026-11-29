@@ -29,7 +29,7 @@ export async function GET() {
   const dungeons = await db.dungeon.findMany({
     where: {
       OR: [
-        { levelReq: { lte: hero.level }, clanId: null },
+        { clanId: null },
         ...(clanMember ? [{ clanId: clanMember.clanId }] : []),
       ],
     },
