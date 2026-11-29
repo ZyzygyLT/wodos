@@ -1919,6 +1919,8 @@ function applyManaShieldAbsorption(target: CombatUnit, state: CombatState, dmg: 
 }
 
 function applyThornsReflect(target: CombatUnit, enemyUnit: CombatUnit, finalDmg: number, ctx: CombatCtx, heroUnits: CombatUnit[], enemyUnits: CombatUnit[]): void {
+  // A defeated defender cannot trigger a reactive thorns strike after taking fatal damage.
+  if (target.hp <= 0) return
   const reflected = calculateThornsDamage({
     enabled: !!target.thornsPct,
     incomingDamage: finalDmg,
