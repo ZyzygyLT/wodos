@@ -64,6 +64,22 @@ export async function PUT(req: NextRequest) {
 
   try {
     return await db.$transaction(async tx => {
+      // Serialize equipment changes with dungeon registration and other hero mutations.
+      await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${hero.id} FOR UPDATE`
+
+      // Registered expeditions use an immutable equipment snapshot.
+      const activeRun = await tx.dungeonRun.findFirst({
+        where: {
+          status: { in: ["registered", "running"] },
+          OR: [
+            { heroId: hero.id },
+            { participants: { some: { heroId: hero.id } } },
+          ],
+        },
+        select: { id: true },
+      })
+      if (activeRun) throw new Error("EQUIPMENT_EXPEDITION_ACTIVE")
+
       await assertHeroItemNotListed(tx, heroItemId, hero.id)
       const heroItem = await tx.heroItem.findFirst({
         where: { id: heroItemId, heroId: hero.id },
@@ -81,6 +97,9 @@ export async function PUT(req: NextRequest) {
     }
     if (code === "ITEM_NOT_FOUND") {
       return NextResponse.json({ error: "Item no encontrado" }, { status: 404 })
+    }
+    if (code === "EQUIPMENT_EXPEDITION_ACTIVE") {
+      return NextResponse.json({ error: "No podés cambiar el equipo mientras participás en una expedición activa." }, { status: 409 })
     }
     logger.error('inventory', 'Error equip/unequip:', error)
     return NextResponse.json({ error: 'Error al equipar/desequipar' }, { status: 500 })
