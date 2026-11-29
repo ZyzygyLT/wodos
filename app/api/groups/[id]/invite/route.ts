@@ -23,6 +23,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     : ""
   if (!targetName) return NextResponse.json({ error: "Nombre del héroe a invitar requerido" }, { status: 400 })
 
+  // Reject clan groups before resolving the target; the transaction below revalidates under lock.
+  const candidateGroup = await db.clanGroup.findUnique({ where: { id }, select: { id: true, clanId: true } })
+  if (!candidateGroup || candidateGroup.clanId !== null) {
+    return NextResponse.json({ error: "Grupo independiente no encontrado" }, { status: 404 })
+  }
+
   const target = await db.hero.findFirst({ where: { name: { equals: targetName, mode: "insensitive" } } })
   if (!target) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
   if (target.id === hero.id) return NextResponse.json({ error: "No podés invitarte a vos mismo" }, { status: 400 })
