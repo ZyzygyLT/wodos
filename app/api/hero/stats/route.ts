@@ -13,7 +13,13 @@ export async function GET() {
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
 
   const runs = await db.dungeonRun.findMany({
-    where: { heroId: hero.id, status: { in: ["done", "failed"] } },
+    where: {
+      OR: [
+        { heroId: hero.id },
+        { participants: { some: { heroId: hero.id } } },
+      ],
+      status: { in: ["done", "failed"] },
+    },
     include: { dungeon: { select: { id: true, name: true, icon: true, difficulty: true, difficultyLabel: true } } },
     orderBy: { createdAt: "asc" },
   })
