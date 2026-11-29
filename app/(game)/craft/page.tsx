@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useToast } from "@/hooks/useToast"
 import logger from "@/lib/logger"
 
@@ -30,7 +30,7 @@ export default function CraftPage() {
   const [rerollTarget, setRerollTarget] = useState<any>(null)
   const [rerolling, setRerolling] = useState(false)
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     const [craftRes, invRes] = await Promise.all([
       fetch("/api/craft").then(r => r.json()),
       fetch("/api/hero/inventory").then(r => r.json()),
@@ -41,14 +41,14 @@ export default function CraftPage() {
       heroGold: craftRes.recipes?.[0]?.heroGold ?? 0,
       heroItems: Array.isArray(invRes) ? invRes : invRes.items ?? [],
     }
-  }
+  }, [])
 
-  function applyLoadedData(data: Awaited<ReturnType<typeof loadData>>) {
+  const applyLoadedData = useCallback((data: Awaited<ReturnType<typeof loadData>>) => {
     setRecipes(data.recipes)
     setHeroMats(data.heroMats)
     setHeroGold(data.heroGold)
     setHeroItems(data.heroItems)
-  }
+  }, [])
 
   async function refreshData() {
     try {
@@ -73,7 +73,7 @@ export default function CraftPage() {
         if (!cancelled) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [])
+  }, [applyLoadedData, loadData])
 
   async function craftItem(itemId: number) {
     setCrafting(itemId)
