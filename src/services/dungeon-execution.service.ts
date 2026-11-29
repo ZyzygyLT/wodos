@@ -274,8 +274,8 @@ async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext) {
   const { result, dungeon, runId, kills, epShare, goldShare, levelUp } = ctx
   if (levelUp) publishLevelUpEffects(heroId, levelUp, runId)
   await grantMaterialDrops(heroId, dungeon.id, runId)
-  await updateQuestProgressForHero(heroId, dungeon, kills, epShare, runId)
-  await checkAchievements(heroId, { type: 'dungeon_complete' })
+  await updateQuestProgressForHero(heroId, dungeon, kills, epShare, runId, result.victory)
+  if (result.victory) await checkAchievements(heroId, { type: 'dungeon_complete' })
   await trackEventProgressForHero(heroId, result, runId)
   await adjustFactionRepForHero(heroId, result, runId)
   await sendNotificationForHero(heroId, result, dungeon, runId, epShare, goldShare)
@@ -314,8 +314,8 @@ async function contributeToEvent(
   }
 }
 
-async function updateQuestProgressForHero(heroId: string, dungeon: { id: number; name: string; slug: string }, kills: number, epShare: number, runId: string) {
-  await updateQuestProgress(heroId, { type: 'dungeon_complete', dungeonSlug: dungeon.slug, kills, sourceRunId: runId })
+async function updateQuestProgressForHero(heroId: string, dungeon: { id: number; name: string; slug: string }, kills: number, epShare: number, runId: string, victory: boolean) {
+  if (victory) await updateQuestProgress(heroId, { type: 'dungeon_complete', dungeonSlug: dungeon.slug, kills, sourceRunId: runId })
   if (kills > 0) {
     await updateQuestProgress(heroId, { type: 'total_kills', kills, sourceRunId: runId })
   }
@@ -324,8 +324,10 @@ async function updateQuestProgressForHero(heroId: string, dungeon: { id: number;
 
 async function trackEventProgressForHero(heroId: string, result: RunResult, runId: string) {
   await trackHeroEventProgress(heroId, 'invasion', 1, runId)
-  await trackHeroEventProgress(heroId, 'dungeon', 1, runId)
-  if (result.victory) await trackHeroEventProgress(heroId, 'boss', 1, runId)
+  if (result.victory) {
+    await trackHeroEventProgress(heroId, 'dungeon', 1, runId)
+    await trackHeroEventProgress(heroId, 'boss', 1, runId)
+  }
 }
 
 async function adjustFactionRepForHero(heroId: string, result: RunResult, runId: string) {
