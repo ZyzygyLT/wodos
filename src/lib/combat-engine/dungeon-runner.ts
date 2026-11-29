@@ -992,7 +992,8 @@ function applyPrelimSkill(
   }
   if (skill.effect === 'heal' && skill.healPct) {
     const healed = calcHeal(heroUnit.maxHp, skill.healPct)
-    const actual = Math.min(healed, heroUnit.maxHp - heroUnit.hp)
+    const actual = Math.max(0, Math.min(healed, heroUnit.maxHp - heroUnit.hp))
+    if (actual <= 0) return
     heroUnit.hp = applyHpHealing(heroUnit.hp, heroUnit.maxHp, actual).currentHp
     addLog(log, 'heal', 0, level, 'prelim', `${heroUnit.name} usa skill_${skill.skillId} → recupera ${actual} HP`, { actor: heroUnit.name, skill: `skill_${skill.skillId}`, value: actual })
   }

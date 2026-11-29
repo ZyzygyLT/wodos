@@ -529,6 +529,35 @@ describe('runDungeon', () => {
     expect(result.levelReports[1]?.rounds[0]?.stateBefore.heroes[0]?.activeBuffs?.some(buff => buff.sourceName === 'War Chant')).toBe(true)
   })
 
+  it('does not report preliminary healing when the hero is already at full HP', async () => {
+    const hero = makeHero({
+      hpMax: 100,
+      hpCurrent: 100,
+      combatProfile: {
+        position: 'front',
+        prelimRules: [{ skillId: 999 }],
+        roundRules: [{ priority: 1, condition: { type: 'always' }, action: { skillId: 1, targetPos: 'front', targetType: 'weakest' } }],
+        defenseSkills: {},
+      },
+      skills: [
+        ...makeHero().skills,
+        { skillId: 999, name: 'Mend', type: 'active', effect: 'heal', healPct: 50, manaCost: 0, rank: 1, formula: null as unknown as HeroData['skills'][number]['formula'] },
+      ],
+    })
+    const result = await runDungeon([hero], makeDungeon({
+      lootTable: [],
+      levels: [{
+        number: 1,
+        enemies: [{ id: 1, name: 'Training Golem', icon: '🗿', hp: 9999, mp: 0, atk: 0, def: 0, dx: 1, ag: 1, level: 1, position: 'front' }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+    }))
+
+    expect(result.log.some(entry => entry.type === 'heal' && entry.phase === 'prelim')).toBe(false)
+    expect(result.levelReports[0]?.preliminaryLog ?? []).toHaveLength(0)
+    expect(result.levelReports[0]?.rounds[0]?.stateBefore.heroes[0]?.hp).toBe(100)
+  })
   it('returns victory after clearing all levels', async () => {
     // High random = all hits connect, no misses
     setupRand(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
