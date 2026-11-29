@@ -229,8 +229,8 @@ export interface DetailedAction {
   skillName: string
   skillIcon?: string
   mpCost?: number
-  /** Why the selected skill was replaced or forced by low-mana resolution. */
-  skillFallback?: 'free_basic' | 'basic' | 'forced' | 'cooldown' | 'buff_active'
+  /** Why the selected skill was replaced or forced during action resolution. */
+  skillFallback?: 'free_basic' | 'basic' | 'forced' | 'cooldown' | 'buff_active' | 'no_target'
   selectedSkillName?: string
   /** The configured rule that selected this action, before any execution fallback. */
   tacticRulePriority?: number
@@ -1545,6 +1545,46 @@ function executeHeroAction(
       { actor: heroUnit.name, skill: skillName })
     return null
   }
+  if (skill.effect === 'heal' && Number.isFinite(skill.healPct) && (skill.healPct ?? 0) > 0) {
+    const healingCandidates = action.targetType === 'self' ? [heroUnit] : [heroUnit, ...state.allies]
+    const hasHealingTarget = healingCandidates.some(unit =>
+      Number.isFinite(unit.hp) && Number.isFinite(unit.maxHp) &&
+      unit.hp > 0 && unit.maxHp > 0 && unit.hp < unit.maxHp
+    )
+    if (!hasHealingTarget) {
+      const fallbackSkill = hero.skills.find(candidate =>
+        candidate.skillId !== skill.skillId &&
+        isBasicSkill(candidate) &&
+        ['attack', 'armor_penetration', 'critical_attack', 'aoe_attack'].includes(candidate.effect ?? 'attack') &&
+        !isSkillOnCooldown(state.skillCooldowns, heroUnit.id, candidate.skillId)
+      )
+      if (!fallbackSkill) {
+        addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+          `${heroUnit.name} no puede usar ${skill.name ?? `skill_${skill.skillId}`}: no hay objetivo herido ni ataque básico disponible. No consume recursos.`,
+          { actor: heroUnit.name, skill: skill.name ?? `skill_${skill.skillId}` })
+        return null
+      }
+
+      addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+        `${heroUnit.name} no puede usar ${skill.name ?? `skill_${skill.skillId}`}: no hay objetivo herido. Ejecuta ${fallbackSkill.name ?? 'Ataque básico'}.`,
+        { actor: heroUnit.name, skill: fallbackSkill.name ?? 'Ataque básico' })
+      const fallbackAction: TacticAction = {
+        ...action,
+        skillId: fallbackSkill.skillId,
+        targetPos: 'auto',
+        targetType: 'weakest',
+      }
+      const fallbackResult = executeHeroAction(
+        heroUnit, hero, { ...meta, action: fallbackAction }, ctx, extraUnits,
+      )
+      if (fallbackResult) {
+        fallbackResult.skillFallback = 'no_target'
+        fallbackResult.selectedSkillName = skill.name ?? `skill_${skill.skillId}`
+      }
+      return fallbackResult
+    }
+  }
+
   const { skill: resolvedSkill, mpCost, fallback, selectedSkillName } = handleHeroSkillMana(heroUnit, hero, skill, ctx)
   skill = resolvedSkill
 

@@ -1281,6 +1281,58 @@ describe('runDungeon', () => {
     expect(regenerationAction?.mpCost).toBe(12)
   })
 
+  it('falls back without spending mana or cooldown when a heal has no valid target', async () => {
+    setupRand(...Array(500).fill(0.5))
+    const hero = makeHero({
+      hpMax: 100,
+      hpCurrent: 100,
+      mpMax: 100,
+      mpCurrent: 100,
+      combatProfile: {
+        position: 'front',
+        prelimRules: [],
+        roundRules: [
+          { priority: 1, condition: { type: 'always' }, action: { skillId: 2, targetPos: 'auto', targetType: 'most_injured_ally' } },
+        ],
+        defenseSkills: {},
+      },
+      skills: [
+        {
+          skillId: 1, name: 'Basic', multiplier: 1, manaCost: 0, effect: 'attack', rank: 1,
+          formula: { attrCoeffs: {}, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 100 },
+        },
+        {
+          skillId: 2, name: 'Heal', multiplier: 1, manaCost: 25, effect: 'heal', rank: 1,
+          healPct: 50, cooldownRounds: 5,
+          formula: null as unknown as HeroData['skills'][number]['formula'],
+        },
+      ],
+    })
+    const result = await runDungeon([hero], makeDungeon({
+      levels: [{
+        number: 1,
+        enemies: [{ id: 1, name: 'Training Golem', icon: '🗿', hp: 500, mp: 0, atk: 0, def: 0, dx: 0, ag: 0, level: 1, position: 'front' }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+      lootTable: [],
+    }))
+
+    const heroActions = result.levelReports[0]?.rounds
+      .flatMap(round => round.actions)
+      .filter(action => action.actorId === hero.id) ?? []
+
+    expect(heroActions.length).toBeGreaterThan(1)
+    expect(heroActions.every(action =>
+      action.skillName === 'Basic' &&
+      action.skillFallback === 'no_target' &&
+      action.selectedSkillName === 'Heal' &&
+      action.mpCost === 0
+    )).toBe(true)
+    expect(result.heroesFinalState[0]?.mp).toBe(100)
+    expect(result.log.filter(entry => entry.message.includes('no hay objetivo herido'))).toHaveLength(heroActions.length)
+  })
+
   it('handles healing skills in combat', async () => {
     setupRand(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
     const hero = makeHero({
