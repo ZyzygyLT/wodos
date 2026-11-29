@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
-import { DUNGEON_SCHEDULE_TIMES } from "@/lib/dungeon-schedule"
+import { DUNGEON_SCHEDULE_TIMES, getNextScheduledTime } from "@/lib/dungeon-schedule"
 
 export async function GET() {
   const session = await auth()
@@ -62,21 +62,4 @@ export async function GET() {
     fameGained: lastRun.fameGained,
     loot: lastRun.loot,
   })
-}
-
-function getNextScheduledTime(times: string[]): Date | null {
-  if (!times || times.length === 0) return null
-  const now = new Date()
-  const todayStr = now.toISOString().slice(0, 10)
-
-  for (const t of times) {
-    const dt = new Date(`${todayStr}T${t}:00Z`)
-    if (dt > now) return dt
-  }
-
-  const first = [...times].sort((a, b) => a.localeCompare(b))[0]
-  const tomorrow = new Date(now)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  const tomorrowStr = tomorrow.toISOString().slice(0, 10)
-  return new Date(`${tomorrowStr}T${first}:00Z`)
 }

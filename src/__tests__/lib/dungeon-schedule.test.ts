@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { DUNGEON_SCHEDULE_TIMES, hasScheduledTimePassed } from '@/lib/dungeon-schedule'
+import { DUNGEON_SCHEDULE_TIMES, getNextScheduledTime, hasScheduledTimePassed } from '@/lib/dungeon-schedule'
+
+describe('getNextScheduledTime', () => {
+  it('returns the next slot later today', () => {
+    expect(getNextScheduledTime(
+      DUNGEON_SCHEDULE_TIMES,
+      new Date('2026-11-27T10:30:00.000Z'),
+    )?.toISOString()).toBe('2026-11-27T14:00:00.000Z')
+  })
+
+  it('advances to the next UTC day after the final slot', () => {
+    expect(getNextScheduledTime(
+      DUNGEON_SCHEDULE_TIMES,
+      new Date('2026-11-27T22:30:00.000Z'),
+    )?.toISOString()).toBe('2026-11-28T02:00:00.000Z')
+  })
+
+  it('returns null for instant dungeons without scheduled slots', () => {
+    expect(getNextScheduledTime([], new Date('2026-11-27T22:30:00.000Z'))).toBeNull()
+  })
+})
 
 describe('hasScheduledTimePassed', () => {
   it('recognizes a slot that passed today after registration', () => {
