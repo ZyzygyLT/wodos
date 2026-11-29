@@ -31,20 +31,49 @@ export default function CraftPage() {
   const [rerolling, setRerolling] = useState(false)
 
   async function loadData() {
-    try {
-      const [craftRes, invRes] = await Promise.all([
-        fetch("/api/craft").then(r => r.json()),
-        fetch("/api/hero/inventory").then(r => r.json()),
-      ])
-      setRecipes(craftRes.recipes ?? [])
-      setHeroMats(craftRes.recipes?.[0]?.heroMaterials ?? [])
-      setHeroGold(craftRes.recipes?.[0]?.heroGold ?? 0)
-      setHeroItems(Array.isArray(invRes) ? invRes : invRes.items ?? [])
-    } catch (e) { logger.error('craft', 'Error fetching data', e) }
-    setLoading(false)
+    const [craftRes, invRes] = await Promise.all([
+      fetch("/api/craft").then(r => r.json()),
+      fetch("/api/hero/inventory").then(r => r.json()),
+    ])
+    return {
+      recipes: craftRes.recipes ?? [],
+      heroMats: craftRes.recipes?.[0]?.heroMaterials ?? [],
+      heroGold: craftRes.recipes?.[0]?.heroGold ?? 0,
+      heroItems: Array.isArray(invRes) ? invRes : invRes.items ?? [],
+    }
   }
 
-  useEffect(() => { loadData() }, [])
+  function applyLoadedData(data: Awaited<ReturnType<typeof loadData>>) {
+    setRecipes(data.recipes)
+    setHeroMats(data.heroMats)
+    setHeroGold(data.heroGold)
+    setHeroItems(data.heroItems)
+  }
+
+  async function refreshData() {
+    try {
+      applyLoadedData(await loadData())
+    } catch (e) {
+      logger.error('craft', 'Error fetching data', e)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    loadData()
+      .then(data => {
+        if (!cancelled) applyLoadedData(data)
+      })
+      .catch(e => {
+        if (!cancelled) logger.error('craft', 'Error fetching data', e)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [])
 
   async function craftItem(itemId: number) {
     setCrafting(itemId)
@@ -58,7 +87,7 @@ export default function CraftPage() {
       const data = await res.json()
       if (res.ok) {
         setMessage(`🔨 ${data.name} crafteado!`)
-        loadData()
+        refreshData()
       } else {
         setMessage(`❌ ${data.error}`)
       }
@@ -78,7 +107,7 @@ export default function CraftPage() {
       if (res.ok) {
         const mats = data.materials.map((m: any) => `${m.icon}×${m.quantity}`).join(", ")
         setMessage(`♻️ Desmontado! +${data.gold}💰, ${mats}`)
-        loadData()
+        refreshData()
       } else {
         setMessage(`❌ ${data.error}`)
       }
@@ -99,7 +128,7 @@ export default function CraftPage() {
       if (res.ok) {
         setMessage(`🔄 ${rerollTarget.statKey.toUpperCase()}: ${data.oldValue} → ${data.newValue}`)
         setRerollTarget(null)
-        loadData()
+        refreshData()
       } else {
         setMessage(`❌ ${data.error}`)
       }
