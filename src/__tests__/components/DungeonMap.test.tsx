@@ -130,6 +130,27 @@ describe('DungeonMap', () => {
     expect(onRegister).not.toHaveBeenCalled()
   })
 
+  it('blocks entry into dungeons above the hero level', () => {
+    const onRegister = vi.fn()
+    const lockedDungeon = { ...mockDungeons[1], isRegistered: false }
+    render(
+      <DungeonMap
+        dungeons={[mockDungeons[0], lockedDungeon]}
+        heroLevel={1}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={onRegister}
+      />
+    )
+    fireEvent.click(screen.getByText('🏛️'))
+    expect(screen.getByText('Necesitás alcanzar el nivel 3 para entrar en esta mazmorra.')).toBeTruthy()
+    const button = screen.getByRole('button', { name: 'Nivel insuficiente' })
+    expect(button.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(button)
+    expect(onRegister).not.toHaveBeenCalled()
+  })
+
   it('shows registered status for registered dungeons', () => {
     render(
       <DungeonMap

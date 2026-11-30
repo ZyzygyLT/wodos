@@ -117,8 +117,9 @@ function strokeWidth(selected: boolean, clanOnly: boolean, registered: boolean):
   return 1
 }
 
-function buttonLabel(loading: boolean | string | null, isInstant: boolean, isRegistered: boolean, activeRunElsewhere: boolean): string {
+function buttonLabel(loading: boolean | string | null, isInstant: boolean, isRegistered: boolean, activeRunElsewhere: boolean, levelLocked: boolean): string {
   if (loading) return "..."
+  if (levelLocked) return "Nivel insuficiente"
   if (isRegistered) return "Ya registrado"
   if (activeRunElsewhere) return "Comprometido"
   if (isInstant) return "Entrar ahora"
@@ -469,10 +470,15 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
                 Tu héroe ya participa en <strong>{selected.activeRunDungeonName ?? "otra expedición"}</strong>. Debe terminar antes de entrar en otra mazmorra.
               </p>
             )}
+            {selected.levelReq > heroLevel && (
+              <p className="rounded-lg border border-red-800/50 bg-red-950/30 px-3 py-2 text-xs text-red-300">
+                Necesitás alcanzar el nivel {selected.levelReq} para entrar en esta mazmorra.
+              </p>
+            )}
             <button onClick={() => handleEnter(selected)}
-              disabled={heroHp <= 0 || selected.isRegistered || (selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id) || enterLoading === selected.id || !filteredSlugs.has(selected.slug)}
+              disabled={heroHp <= 0 || selected.levelReq > heroLevel || selected.isRegistered || (selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id) || enterLoading === selected.id || !filteredSlugs.has(selected.slug)}
               className="w-full py-2 rounded-lg text-sm font-medium transition bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-40 disabled:cursor-not-allowed">
-              {buttonLabel(enterLoading === selected.id, selected.isInstant, selected.isRegistered, selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id)}
+              {buttonLabel(enterLoading === selected.id, selected.isInstant, selected.isRegistered, selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id, selected.levelReq > heroLevel)}
             </button>
           </div>
         )}
