@@ -43,7 +43,7 @@ const ROUND_TIMINGS = new Set(['both', 'round'])
 
 function getPrelimCombinedId(rule: PrelimRule): string {
   if (rule.itemId) return `item:${rule.itemId}`
-  return `skill:${rule.skillId ?? 1}`
+  return rule.skillId ? `skill:${rule.skillId}` : ''
 }
 
 function getRoundCombinedId(rule: RoundRule): string {
@@ -195,8 +195,10 @@ export default function TacticsEditor() {
           <div className="bg-gray-900 rounded-xl border border-gray-800 p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-semibold text-gray-400">🌀 Preparación (efectos pre-ronda)</h2>
-              <button onClick={() => addPrelimRule(preRoundSkills[0]?.id ?? 1)}
-                className="text-xs px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 transition">
+              <button
+                onClick={() => addPrelimRule(preRoundSkills[0]?.id, consumableItems[0]?.itemId)}
+                disabled={preRoundSkills.length === 0 && consumableItems.length === 0}
+                className="text-xs px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 transition disabled:cursor-not-allowed disabled:opacity-40">
                 + Agregar efecto
               </button>
             </div>
@@ -213,7 +215,7 @@ export default function TacticsEditor() {
                   <select value={getPrelimCombinedId(rule)} onChange={e => updatePrelimRuleAction(i, e.target.value)} aria-label="Acción preparación"
                     className="bg-gray-700 rounded px-2 py-1.5 outline-none flex-1">
                     <optgroup label="⚔️ Habilidades">
-                      {preRoundSkills.length === 0 && <option value="skill:1">Sin skills</option>}
+                      {preRoundSkills.length === 0 && <option value="" disabled>Sin habilidades compatibles</option>}
                       {preRoundSkills.map(s => (
                         <option key={`skill:${s.id}`} value={`skill:${s.id}`}>
                           {s.icon} {s.name} R{s.rank ?? 1}{s.manaCost > 0 ? ` (${s.manaCost}💧)` : ''}

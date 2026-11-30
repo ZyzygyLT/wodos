@@ -126,9 +126,15 @@ export function useTactics() {
     updateProfile('roundRules', profile.roundRules.filter((_, i) => i !== index))
   }
 
-  function addPrelimRule(defaultSkillId: number) {
+  function addPrelimRule(defaultSkillId?: number, defaultItemId?: number) {
     if (!profile) return
-    updateProfile('prelimRules', [...profile.prelimRules, { skillId: defaultSkillId }])
+    const defaultRule = defaultSkillId
+      ? { skillId: defaultSkillId }
+      : defaultItemId
+        ? { itemId: defaultItemId }
+        : null
+    if (!defaultRule) return
+    updateProfile('prelimRules', [...profile.prelimRules, defaultRule])
   }
 
   function updatePrelimRuleAction(index: number, combinedId: string) {
