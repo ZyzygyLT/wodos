@@ -50,15 +50,16 @@ export default function StatsPage() {
   const [topEnemies, setTopEnemies] = useState<EnemyKill[]>([])
   const [combat, setCombat] = useState<CombatStats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadedAt, setLoadedAt] = useState<number | null>(null)
 
   const fetchData = useCallback(async () => {
-    setLoading(true)
     try {
       const res = await fetch("/api/hero/stats")
       if (res.status === 401) { router.push("/login"); return }
       if (res.ok) {
         const data = await res.json()
         setSummary(data.summary)
+        setLoadedAt(Date.now())
         setDungeonStats(data.dungeonStats)
         setTopEnemies(data.topEnemies)
         setCombat(data.combatStats)
@@ -71,8 +72,8 @@ export default function StatsPage() {
   if (loading) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
   if (!summary) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400">Error al cargar</div>
 
-  const daysActive = summary.firstRun
-    ? Math.max(1, Math.ceil((Date.now() - new Date(summary.firstRun).getTime()) / 86400000))
+  const daysActive = summary.firstRun && loadedAt !== null
+    ? Math.max(1, Math.ceil((loadedAt - new Date(summary.firstRun).getTime()) / 86400000))
     : 1
   const runsPerDay = (summary.totalRuns / daysActive).toFixed(1)
 
