@@ -192,7 +192,9 @@ function Narrative({ a, isEnemy }: Readonly<{ a: DetailedAction; isEnemy?: boole
                 ? `Sin maná ni ataque básico disponible: se fuerza "${a.selectedSkillName}"`
                 : a.skillFallback === 'cooldown'
                   ? `Enfriamiento: "${a.selectedSkillName}" no estaba disponible; se usó un ataque básico`
-                  : `Buff ya activo: se evitó repetir "${a.selectedSkillName}" y se usó un ataque básico`}
+                  : a.skillFallback === 'no_target'
+                    ? `Sin objetivo válido: "${a.selectedSkillName}" no tenía un aliado herido disponible; se usó un ataque básico`
+                    : `Buff ya activo: se evitó repetir "${a.selectedSkillName}" y se usó un ataque básico`}
         </p>
       )}
       <div className="text-xs text-gray-300 ml-1 space-y-0.5">
