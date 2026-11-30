@@ -17,6 +17,7 @@ interface GroupMember {
     hpCurrent: number
     hpMax: number
     class?: { name: string }
+    combatProfiles?: { dungeonLevel: number | null; position: string }[]
   }
 }
 
@@ -27,6 +28,22 @@ interface GroupDetail {
   leaderId: string
   clanId: string | null
   groupMembers: GroupMember[]
+}
+
+const POSITION_LABELS: Record<string, string> = {
+  front: "Frontal",
+  center: "Centro",
+  rear: "Trasera",
+  left_flank: "Flanco izquierdo",
+  right_flank: "Flanco derecho",
+  flexible: "Flexible",
+}
+
+function getDungeonPosition(member: GroupMember): string {
+  const profiles = member.hero.combatProfiles ?? []
+  const levelOne = profiles.find(profile => profile.dungeonLevel === 1)
+  const general = profiles.find(profile => profile.dungeonLevel === null)
+  return levelOne?.position ?? general?.position ?? profiles[0]?.position ?? "front"
 }
 
 export default function GroupDetailPage() {
@@ -73,6 +90,7 @@ export default function GroupDetailPage() {
   const isLeader = group?.leaderId === hero?.id
   const isMember = group && hero && group.groupMembers.some(m => m.heroId === hero.id)
   const memberCount = group?.groupMembers.length ?? 0
+  const frontMemberCount = group?.groupMembers.filter(member => getDungeonPosition(member) === "front").length ?? 0
 
   async function inviteHero() {
     if (!inviteName.trim() || !groupId) return
@@ -214,6 +232,24 @@ export default function GroupDetailPage() {
         </div>
       )}
 
+      {/* Dungeon formation readiness */}
+      <div className={`rounded-xl border p-4 ${frontMemberCount > 0 ? "border-emerald-900/50 bg-emerald-950/20" : "border-amber-900/50 bg-amber-950/20"}`}>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-gray-200">
+            Formación para mazmorras: {frontMemberCount}/{memberCount} en posición frontal
+          </p>
+          {frontMemberCount > 0
+            ? <span className="text-xs text-emerald-300">Lista</span>
+            : <span className="text-xs text-amber-300">Incompleta</span>}
+        </div>
+        {frontMemberCount === 0 && (
+          <p className="mt-2 text-xs text-amber-200/80">
+            La expedición necesita al menos un héroe en posición Frontal. Cada integrante puede revisar su configuración en{" "}
+            <Link href="/tactics" className="underline hover:text-amber-100">Tácticas</Link>.
+          </p>
+        )}
+      </div>
+
       {/* Members */}
       <div className="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
         <div className="p-4 border-b border-gray-800">
@@ -243,6 +279,7 @@ export default function GroupDetailPage() {
                     <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
                       {m.hero.class && <span>{m.hero.class.name}</span>}
                       <span>Nv. {m.hero.level}</span>
+                      <span>Posición: {POSITION_LABELS[getDungeonPosition(m)] ?? getDungeonPosition(m)}</span>
                       <span className={hpColor}>
                         HP {m.hero.hpCurrent}/{m.hero.hpMax}
                       </span>

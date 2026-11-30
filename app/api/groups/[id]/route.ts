@@ -13,7 +13,21 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const group = await db.clanGroup.findUnique({
     where: { id },
-    include: { groupMembers: { include: { hero: { include: { class: true } } } } },
+    include: {
+      groupMembers: {
+        include: {
+          hero: {
+            include: {
+              class: true,
+              combatProfiles: {
+                select: { dungeonLevel: true, position: true },
+                orderBy: { createdAt: "asc" },
+              },
+            },
+          },
+        },
+      },
+    },
   })
   if (!group || group.clanId !== null) return NextResponse.json({ error: "Grupo independiente no encontrado" }, { status: 404 })
 
