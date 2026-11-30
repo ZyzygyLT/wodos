@@ -11,31 +11,37 @@ vi.mock("@/lib/analytics/events", () => ({ trackItemListed: vi.fn() }))
 
 import { listItem } from "@/services/bazar.service"
 
+function createTransactionMock() {
+  return {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    heroItem: {
+      findFirst: vi.fn().mockResolvedValue({
+        id: "potion-1",
+        heroId: "hero-1",
+        equipped: false,
+        itemId: 12,
+        item: { id: 12, name: "Potion", category: "consumable" },
+      }),
+    },
+    dungeonRun: { findFirst: vi.fn().mockResolvedValue({ id: "run-1" }) },
+    bazarListing: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockResolvedValue({ id: "listing-1" }),
+      update: vi.fn(),
+    },
+  }
+}
+
+type TransactionMock = ReturnType<typeof createTransactionMock>
+
 describe("listItem expedition consumable boundary", () => {
-  let tx: any
+  let tx: TransactionMock
 
   beforeEach(() => {
     vi.clearAllMocks()
     getActiveHeroMock.mockResolvedValue({ id: "hero-1" })
-    tx = {
-      $queryRaw: vi.fn().mockResolvedValue([]),
-      heroItem: {
-        findFirst: vi.fn().mockResolvedValue({
-          id: "potion-1",
-          heroId: "hero-1",
-          equipped: false,
-          itemId: 12,
-          item: { id: 12, name: "Potion", category: "consumable" },
-        }),
-      },
-      dungeonRun: { findFirst: vi.fn().mockResolvedValue({ id: "run-1" }) },
-      bazarListing: {
-        findUnique: vi.fn().mockResolvedValue(null),
-        create: vi.fn().mockResolvedValue({ id: "listing-1" }),
-        update: vi.fn(),
-      },
-    }
-    transactionMock.mockImplementation(async (callback: (client: any) => Promise<unknown>) => callback(tx))
+    tx = createTransactionMock()
+    transactionMock.mockImplementation(async (callback: (client: TransactionMock) => Promise<unknown>) => callback(tx))
   })
 
   it("rejects publishing a consumable while the hero has an active expedition", async () => {

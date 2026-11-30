@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { lockAndValidateGroupComposition, snapshotConsumablesStillExist } from "@/services/dungeon-registration.service"
+import type { HeroData } from "@/lib/combat-engine/dungeon-runner"
 
 function makeTransaction(options: {
   clanId: string | null
@@ -62,5 +63,43 @@ describe("lockAndValidateGroupComposition", () => {
     await expect(lockAndValidateGroupComposition(tx as never, "group-1", ["hero-1", "hero-2"])).resolves.toBe(false)
 
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("snapshotConsumablesStillExist", () => {
+  const heroesData = [{
+    id: "hero-1",
+    consumables: [{ heroItemId: "potion-1" }],
+  }] as unknown as HeroData[]
+
+  it("rejects a consumable already published in the active bazar", async () => {
+    const tx = {
+      heroItem: {
+        findMany: vi.fn().mockResolvedValue([{ id: "potion-1", heroId: "hero-1" }]),
+      },
+      bazarListing: {
+        findMany: vi.fn().mockResolvedValue([{ heroItemId: "potion-1" }]),
+      },
+    }
+
+    await expect(snapshotConsumablesStillExist(tx as never, heroesData)).resolves.toBe(false)
+    expect(tx.bazarListing.findMany).toHaveBeenCalledWith({
+      where: { heroItemId: { in: ["potion-1"] }, status: "active" },
+      select: { heroItemId: true },
+    })
+  })
+
+  it("accepts an existing consumable that is not listed in the bazar", async () => {
+    const tx = {
+      heroItem: {
+        findMany: vi.fn().mockResolvedValue([{ id: "potion-1", heroId: "hero-1" }]),
+      },
+      bazarListing: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+    }
+
+    await expect(snapshotConsumablesStillExist(tx as never, heroesData)).resolves.toBe(true)
+    expect(tx.bazarListing.findMany).toHaveBeenCalledOnce()
   })
 })
