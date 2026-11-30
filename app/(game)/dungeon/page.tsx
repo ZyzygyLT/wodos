@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import DungeonMap from "@/components/game/DungeonMap"
 import { useToast } from "@/hooks/useToast"
 import logger from "@/lib/logger"
-import { fetchDungeonGroupData } from "@/lib/dungeon-group-loading"
+import { fetchDungeonGroupData, getHeroDungeonGroups } from "@/lib/dungeon-group-loading"
 
 export default function DungeonPage() {
   const router = useRouter()
@@ -108,14 +108,9 @@ export default function DungeonPage() {
     } catch (e) { logger.error('dungeon', 'Error fetching data', e) }
   }
 
-  const autoSelectGroup = useCallback((mergedGroups: any[], heroId: string) => {
-    if (mergedGroups.length === 0 || selectedGroupId) return
-    const myGroup = mergedGroups.find((g: any) => {
-      const inClanMembers = g.members?.some((m: any) => m.heroId === heroId)
-      const inGroupMembers = g.groupMembers?.some((m: any) => m.heroId === heroId)
-      return inClanMembers || inGroupMembers
-    })
-    if (myGroup) setSelectedGroupId(myGroup.id)
+  const autoSelectGroup = useCallback((availableGroups: any[]) => {
+    if (availableGroups.some((group: any) => group.id === selectedGroupId)) return
+    setSelectedGroupId(availableGroups[0]?.id)
   }, [selectedGroupId])
 
   const fetchRunStatus = useCallback(async () => {
@@ -144,8 +139,9 @@ export default function DungeonPage() {
         const { clanGroups, independentGroups, clanUpgrades: upgrades } = await fetchDungeonGroupData()
         setClanUpgrades(upgrades)
         const mergedGroups = mergeGroups(clanGroups, independentGroups)
-        setAllGroups(mergedGroups)
-        autoSelectGroup(mergedGroups, heroData.id)
+        const availableGroups = getHeroDungeonGroups(mergedGroups, heroData.id)
+        setAllGroups(availableGroups)
+        autoSelectGroup(availableGroups)
         setGroupsLoaded(true)
       } catch (error) {
         logger.error("dungeon", "Error loading expedition groups", error)

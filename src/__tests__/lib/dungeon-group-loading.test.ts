@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { fetchDungeonGroupData } from "@/lib/dungeon-group-loading"
+import { fetchDungeonGroupData, getHeroDungeonGroups } from "@/lib/dungeon-group-loading"
 
 function response(ok: boolean, data: unknown) {
   return { ok, json: vi.fn().mockResolvedValue(data) } as unknown as Response
@@ -40,5 +40,27 @@ describe("fetchDungeonGroupData", () => {
       .mockResolvedValueOnce(response(true, { groups: [] }))
 
     await expect(fetchDungeonGroupData(fetcher)).rejects.toThrow("La respuesta de grupos no es válida")
+  })
+})
+
+describe("getHeroDungeonGroups", () => {
+  it("keeps only clan and independent groups that contain the active hero", () => {
+    const groups = [
+      { id: "clan-own", name: "Clan own", members: [{ heroId: "hero-1" }] },
+      { id: "clan-other", name: "Clan other", members: [{ heroId: "hero-2" }] },
+      { id: "independent-own", name: "Independent own", groupMembers: [{ heroId: "hero-1" }] },
+      { id: "independent-other", name: "Independent other", groupMembers: [{ heroId: "hero-3" }] },
+    ]
+
+    expect(getHeroDungeonGroups(groups, "hero-1").map(group => group.id)).toEqual([
+      "clan-own",
+      "independent-own",
+    ])
+  })
+
+  it("returns no groups when the hero has no group membership", () => {
+    expect(getHeroDungeonGroups([
+      { id: "clan-other", name: "Clan other", members: [{ heroId: "hero-2" }] },
+    ], "hero-1")).toEqual([])
   })
 })

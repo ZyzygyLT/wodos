@@ -42,3 +42,10 @@ export async function fetchDungeonGroupData(fetcher: typeof fetch = fetch): Prom
     clanUpgrades: clanData?.upgrades,
   }
 }
+
+export function getHeroDungeonGroups(groups: DungeonGroupSummary[], heroId: string): DungeonGroupSummary[] {
+  return groups.filter(group =>
+    group.members?.some(member => member.heroId === heroId) ||
+    group.groupMembers?.some(member => member.heroId === heroId)
+  )
+}
