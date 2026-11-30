@@ -100,7 +100,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 })
   }
 
-  const hero = await getActiveHeroByUserId(session.user.id, { include: { skills: { include: { skill: true } }, items: { include: { item: true } } } })
+  const hero = await getActiveHeroByUserId(session.user.id, { include: { skills: { include: { skill: true } }, items: { include: { item: true, bazarListing: true } } } })
   if (!hero) {
     return NextResponse.json({ error: "No tenés un héroe" }, { status: 404 })
   }
@@ -111,8 +111,9 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 })
   }
 
-  const ownedItems = hero.items.map(hi => hi.item)
-  const consumableIds = new Set(ownedItems.filter(item => item.category === 'consumable').map(item => item.id))
+  const consumableIds = new Set(hero.items
+    .filter(hi => hi.item.category === 'consumable' && hi.bazarListing?.status !== 'active')
+    .map(hi => hi.item.id))
   const skillsById = new Map(hero.skills.map(entry => [entry.skillId, entry.skill]))
   if (parsed.data.initiativeSkill && !hero.skills.some(entry =>
     entry.skill.slug === parsed.data.initiativeSkill && entry.skill.type === 'passive' && entry.skill.effect === 'speed_up'

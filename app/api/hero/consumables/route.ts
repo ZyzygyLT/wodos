@@ -19,7 +19,7 @@ export async function GET() {
     include: {
       items: {
         where: { item: { category: 'consumable' } },
-        include: { item: true },
+        include: { item: true, bazarListing: true },
       },
     },
   })
@@ -27,7 +27,9 @@ export async function GET() {
     return NextResponse.json({ error: "No tenés un héroe" }, { status: 404 })
   }
 
-  return NextResponse.json(hero.items.map(hi => ({
+  return NextResponse.json(hero.items
+    .filter(hi => hi.bazarListing?.status !== 'active')
+    .map(hi => ({
     heroItemId: hi.id,
     itemId: hi.item.id,
     name: hi.item.name,

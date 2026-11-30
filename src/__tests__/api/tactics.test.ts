@@ -82,3 +82,38 @@ describe('PUT /api/tactics default combat skill', () => {
       .toEqual([12, 12])
   })
 })
+
+
+describe('PUT /api/tactics consumable availability', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    authMock.mockResolvedValue({ user: { id: 'user-1' } })
+    activeHeroMock.mockResolvedValue({
+      id: 'hero-1',
+      skills: [],
+      items: [{
+        item: { id: 12, category: 'consumable' },
+        bazarListing: { status: 'active' },
+      }],
+    })
+  })
+
+  it('rejects consumables that are currently listed on the bazar', async () => {
+    const response = await PUT(new Request('http://localhost/api/tactics', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        roundRules: [{
+          priority: 1,
+          condition: { type: 'always' },
+          action: { itemId: 12, targetPos: 'auto', targetType: 'self' },
+        }],
+      }),
+    }) as NextRequest)
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining('no es un consumible disponible') })
+    expect(updateMock).not.toHaveBeenCalled()
+    expect(createMock).not.toHaveBeenCalled()
+  })
+})

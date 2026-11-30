@@ -80,3 +80,29 @@ describe('POST /api/hero/consumables', () => {
     })
   })
 })
+
+
+describe('GET /api/hero/consumables', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(auth as Mock).mockResolvedValue({ user: { id: 'user-1' } })
+  })
+
+  it('does not offer consumables with an active bazar listing', async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: 'hero-1',
+      items: [
+        { id: 'potion-listed', item: { id: 12, name: 'Listed Potion', icon: '🧪', description: '', stats: { healHp: 20 } }, bazarListing: { status: 'active' } },
+        { id: 'potion-free', item: { id: 13, name: 'Available Potion', icon: '🧪', description: '', stats: { healHp: 20 } }, bazarListing: null },
+      ],
+    })
+
+    const { GET } = await import('@/app/api/hero/consumables/route')
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data).toHaveLength(1)
+    expect(data[0]).toMatchObject({ heroItemId: 'potion-free', itemId: 13, name: 'Available Potion' })
+  })
+})
