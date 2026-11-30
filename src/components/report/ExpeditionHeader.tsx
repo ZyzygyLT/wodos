@@ -19,10 +19,12 @@ export function ExpeditionHeader({
   groupRun, totalHeroes, participants,
 }: Readonly<Props>) {
   const isVictory = result === "victory"
-  const resultIcon = isVictory ? "🏆" : "💀"
-  const resultLabel = isVictory ? "Victoria" : "Derrota"
-  const resultCls = isVictory ? "text-emerald-400 border-emerald-800/50" : "text-red-400 border-red-800/50"
-  const glowCls = isVictory ? "shadow-[0_0_30px_rgba(16,185,129,0.15)]" : "shadow-[0_0_30px_rgba(239,68,68,0.15)]"
+  const isExecutionFailure = result === "execution_failed"
+  const isPending = result == null
+  const resultIcon = isVictory ? "🏆" : isExecutionFailure ? "⚠️" : isPending ? "⏳" : "💀"
+  const resultLabel = isVictory ? "Victoria" : isExecutionFailure ? "Ejecución fallida" : isPending ? "Resultado pendiente" : "Derrota"
+  const resultCls = isVictory ? "text-emerald-400 border-emerald-800/50" : isExecutionFailure || isPending ? "text-amber-400 border-amber-800/50" : "text-red-400 border-red-800/50"
+  const glowCls = isVictory ? "shadow-[0_0_30px_rgba(16,185,129,0.15)]" : isExecutionFailure || isPending ? "shadow-[0_0_30px_rgba(245,158,11,0.12)]" : "shadow-[0_0_30px_rgba(239,68,68,0.15)]"
 
   return (
     <div className={`relative overflow-hidden rounded-xl border ${resultCls} ${glowCls}`}>

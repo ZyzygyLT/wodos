@@ -11,7 +11,7 @@ function mockSession() {
   ;(auth as Mock).mockResolvedValue({ user: { id: USER_ID } })
 }
 
-function mockRun() {
+function mockRun(overrides: Record<string, unknown> = {}) {
   ;(mockDb.dungeonRun.findUnique as Mock).mockResolvedValue({
     id: RUN_ID,
     heroId: "hero-leader",
@@ -57,6 +57,7 @@ function mockRun() {
       epGained: 100, goldGained: 50, fameGained: 12,
       heroesFinalState: [{ id: "hero-leader" }, { id: "hero-member" }],
     } } },
+    ...overrides,
   })
 }
 
@@ -99,6 +100,21 @@ describe("GET /api/dungeon/report/[id]", () => {
       { heroId: "hero-member", name: "Former member" },
     ])
     expect(mockDb.clanGroup.findUnique).not.toHaveBeenCalled()
+  })
+
+  it("labels failed runs without a combat result as execution failures", async () => {
+    ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "hero-member", name: "Former member" }])
+    mockRun({ status: "failed", result: null })
+
+    const { GET } = await import("@/app/api/dungeon/report/[id]/route")
+    const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
+      params: Promise.resolve({ id: RUN_ID }),
+    })
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data.status).toBe("failed")
+    expect(data.result).toBe("execution_failed")
   })
 
   it("does not grant report access to a player who joined the group later", async () => {

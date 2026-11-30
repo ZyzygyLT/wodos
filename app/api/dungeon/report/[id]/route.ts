@@ -108,7 +108,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     id: run.id,
     dungeonName: run.dungeon.name,
     status: run.status,
-    result: run.result,
+    result: run.result ?? (run.status === "failed" ? "execution_failed" : null),
     completesAt: run.completesAt,
     levelsCleared: run.levelsCleared,
     epGained: run.epGained,
