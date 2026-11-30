@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
-import { lockAndValidateGroupComposition, snapshotConsumablesStillExist } from "@/services/dungeon-registration.service"
+import { lockAndValidateGroupComposition, markInstantDungeonExecutionFailed, snapshotConsumablesStillExist } from "@/services/dungeon-registration.service"
 import type { HeroData } from "@/lib/combat-engine/dungeon-runner"
+import { mockDb } from "../setup"
 
 function makeTransaction(options: {
   clanId: string | null
@@ -124,5 +125,21 @@ describe("snapshotConsumablesStillExist", () => {
     }
 
     await expect(snapshotConsumablesStillExist(tx as never, heroesData)).resolves.toBe(false)
+  })
+})
+
+describe("markInstantDungeonExecutionFailed", () => {
+  it("records a technical failure without classifying it as a combat defeat", async () => {
+    await markInstantDungeonExecutionFailed("run-failed")
+
+    expect(mockDb.dungeonRun.updateMany).toHaveBeenCalledWith({
+      where: { id: "run-failed", status: "running" },
+      data: expect.objectContaining({
+        status: "failed",
+        result: null,
+        executedAt: expect.any(Date),
+        completesAt: expect.any(Date),
+      }),
+    })
   })
 })

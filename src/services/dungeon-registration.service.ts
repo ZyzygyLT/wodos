@@ -18,6 +18,14 @@ type CombatProfile = CombatHero['combatProfiles'][number]
 type DungeonRecord = NonNullable<Awaited<ReturnType<typeof db.dungeon.findUnique>>>
 type LootItem = Awaited<ReturnType<typeof db.item.findMany>>[number]
 
+export async function markInstantDungeonExecutionFailed(runId: string): Promise<void> {
+  const failedAt = new Date()
+  await db.dungeonRun.updateMany({
+    where: { id: runId, status: 'running' },
+    data: { status: 'failed', result: null, executedAt: failedAt, completesAt: failedAt },
+  })
+}
+
 export interface InstantRunParams {
   heroId: string
   dungeonId: number
@@ -172,10 +180,9 @@ export async function processInstantDungeon(params: InstantRunParams): Promise<{
     levelUps = settlement.levelUps
   } catch (error) {
     logger.error('dungeon-registration', 'Instant dungeon execution failed', error)
-    await db.dungeonRun.updateMany({
-      where: { id: runId, status: 'running' },
-      data: { status: 'failed', result: 'defeat', executedAt: new Date(), completesAt: new Date() },
-    }).catch(updateError => logger.error('dungeon-registration', 'Could not finalize failed instant run', updateError))
+    await markInstantDungeonExecutionFailed(runId).catch(updateError =>
+      logger.error('dungeon-registration', 'Could not finalize failed instant run', updateError)
+    )
     return { ok: false, error: 'No se pudo completar la expedición. Intentá nuevamente.', status: 500 }
   }
 
