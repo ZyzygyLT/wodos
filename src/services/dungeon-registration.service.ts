@@ -357,18 +357,9 @@ export async function snapshotConsumablesStillExist(
   )
   if (consumables.length === 0) return true
 
-  const existingItems = await tx.heroItem.findMany({
-    where: {
-      id: { in: consumables.map(item => item.id) },
-      heroId: { in: [...new Set(consumables.map(item => item.heroId))] },
-    },
-    select: { id: true, heroId: true },
-  })
-  const existingKeys = new Set(existingItems.map(item => `${item.heroId}:${item.id}`))
-  if (!consumables.every(item => existingKeys.has(`${item.heroId}:${item.id}`))) return false
-
-  // A consumable already committed to an active bazar listing cannot also
-  // become part of an immutable expedition snapshot.
+  // Items committed to an active bazar listing remain in the seller's inventory,
+  // but are unavailable to combat. Exclude them from this snapshot rather than
+  // blocking an expedition that may still use other, unlisted consumables.
   const activeListings = await tx.bazarListing.findMany({
     where: {
       heroItemId: { in: consumables.map(item => item.id) },
@@ -376,7 +367,24 @@ export async function snapshotConsumablesStillExist(
     },
     select: { heroItemId: true },
   })
-  return activeListings.length === 0
+  const listedIds = new Set(activeListings.map(listing => listing.heroItemId))
+  for (const participant of heroesData) {
+    participant.consumables = (participant.consumables ?? [])
+      .filter(item => !listedIds.has(item.heroItemId))
+  }
+
+  const availableConsumables = consumables.filter(item => !listedIds.has(item.id))
+  if (availableConsumables.length === 0) return true
+
+  const existingItems = await tx.heroItem.findMany({
+    where: {
+      id: { in: availableConsumables.map(item => item.id) },
+      heroId: { in: [...new Set(availableConsumables.map(item => item.heroId))] },
+    },
+    select: { id: true, heroId: true },
+  })
+  const existingKeys = new Set(existingItems.map(item => `${item.heroId}:${item.id}`))
+  return availableConsumables.every(item => existingKeys.has(`${item.heroId}:${item.id}`))
 }
 
 interface CombatGroupResult {

@@ -67,39 +67,62 @@ describe("lockAndValidateGroupComposition", () => {
 })
 
 describe("snapshotConsumablesStillExist", () => {
-  const heroesData = [{
-    id: "hero-1",
-    consumables: [{ heroItemId: "potion-1" }],
-  }] as unknown as HeroData[]
+  function makeHeroesData(): HeroData[] {
+    return [{
+      id: "hero-1",
+      consumables: [
+        { heroItemId: "potion-listed" },
+        { heroItemId: "potion-free" },
+      ],
+    }] as unknown as HeroData[]
+  }
 
-  it("rejects a consumable already published in the active bazar", async () => {
+  it("excludes listed consumables but keeps other inventory available for the expedition", async () => {
+    const heroesData = makeHeroesData()
     const tx = {
       heroItem: {
-        findMany: vi.fn().mockResolvedValue([{ id: "potion-1", heroId: "hero-1" }]),
+        findMany: vi.fn().mockResolvedValue([{ id: "potion-free", heroId: "hero-1" }]),
       },
       bazarListing: {
-        findMany: vi.fn().mockResolvedValue([{ heroItemId: "potion-1" }]),
-      },
-    }
-
-    await expect(snapshotConsumablesStillExist(tx as never, heroesData)).resolves.toBe(false)
-    expect(tx.bazarListing.findMany).toHaveBeenCalledWith({
-      where: { heroItemId: { in: ["potion-1"] }, status: "active" },
-      select: { heroItemId: true },
-    })
-  })
-
-  it("accepts an existing consumable that is not listed in the bazar", async () => {
-    const tx = {
-      heroItem: {
-        findMany: vi.fn().mockResolvedValue([{ id: "potion-1", heroId: "hero-1" }]),
-      },
-      bazarListing: {
-        findMany: vi.fn().mockResolvedValue([]),
+        findMany: vi.fn().mockResolvedValue([{ heroItemId: "potion-listed" }]),
       },
     }
 
     await expect(snapshotConsumablesStillExist(tx as never, heroesData)).resolves.toBe(true)
-    expect(tx.bazarListing.findMany).toHaveBeenCalledOnce()
+    expect(heroesData[0].consumables).toEqual([{ heroItemId: "potion-free" }])
+    expect(tx.heroItem.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ["potion-free"] }, heroId: { in: ["hero-1"] } },
+      select: { id: true, heroId: true },
+    })
+  })
+
+  it("accepts an expedition when its only consumable is listed and removes it from the snapshot", async () => {
+    const heroesData = [{
+      id: "hero-1",
+      consumables: [{ heroItemId: "potion-listed" }],
+    }] as unknown as HeroData[]
+    const tx = {
+      heroItem: { findMany: vi.fn() },
+      bazarListing: {
+        findMany: vi.fn().mockResolvedValue([{ heroItemId: "potion-listed" }]),
+      },
+    }
+
+    await expect(snapshotConsumablesStillExist(tx as never, heroesData)).resolves.toBe(true)
+    expect(heroesData[0].consumables).toEqual([])
+    expect(tx.heroItem.findMany).not.toHaveBeenCalled()
+  })
+
+  it("rejects when an unlisted consumable disappeared before the snapshot was committed", async () => {
+    const heroesData = [{
+      id: "hero-1",
+      consumables: [{ heroItemId: "potion-free" }],
+    }] as unknown as HeroData[]
+    const tx = {
+      heroItem: { findMany: vi.fn().mockResolvedValue([]) },
+      bazarListing: { findMany: vi.fn().mockResolvedValue([]) },
+    }
+
+    await expect(snapshotConsumablesStillExist(tx as never, heroesData)).resolves.toBe(false)
   })
 })
