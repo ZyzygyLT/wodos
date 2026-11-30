@@ -72,6 +72,49 @@ describe("GET /api/hero/stats", () => {
     })])
   })
 
+  it("excludes failed executions without a combat result from win-rate denominators", async () => {
+    const baseRun = {
+      heroId: "hero-member",
+      groupId: null,
+      dungeonId: 9,
+      levelsCleared: 0,
+      epGained: 0,
+      goldGained: 0,
+      fameGained: 0,
+      createdAt: new Date("2026-11-26T12:00:00.000Z"),
+      dungeon: { id: 9, name: "Ruins", icon: "🏚️", difficulty: 1, difficultyLabel: "Fácil" },
+      participants: [],
+      postProcessing: null,
+      levelReports: [],
+    }
+    ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([
+      { ...baseRun, id: "victory", status: "done", result: "victory" },
+      { ...baseRun, id: "defeat", status: "failed", result: "defeat" },
+      { ...baseRun, id: "execution-failure", status: "failed", result: null },
+    ])
+
+    const { GET } = await import("@/app/api/hero/stats/route")
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data.summary).toMatchObject({
+      totalRuns: 3,
+      combatRuns: 2,
+      victories: 1,
+      defeats: 1,
+      executionFailures: 1,
+      winRate: 50,
+    })
+    expect(data.dungeonStats).toEqual([expect.objectContaining({
+      runs: 3,
+      combatRuns: 2,
+      wins: 1,
+      defeats: 1,
+      executionFailures: 1,
+    })])
+  })
+
   it("attributes group combat statistics only to the active hero", async () => {
     ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([{
       id: "run-with-two-heroes",

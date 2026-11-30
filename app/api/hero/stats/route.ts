@@ -36,6 +36,8 @@ export async function GET() {
   const totalRuns = heroRuns.length
   const victories = heroRuns.filter(r => r.result === "victory").length
   const defeats = heroRuns.filter(r => r.result === "defeat").length
+  const executionFailures = heroRuns.filter(isExecutionFailure).length
+  const combatRuns = victories + defeats
   const totalEp = heroRuns.reduce((sum, run) => sum + (run.epGained ?? 0), 0)
   const totalGold = heroRuns.reduce((sum, run) => sum + (run.goldGained ?? 0), 0)
   const totalFame = heroRuns.reduce((sum, run) => sum + (run.fameGained ?? 0), 0)
@@ -46,7 +48,11 @@ export async function GET() {
   const firstRun = heroRuns.length > 0 ? heroRuns[0].createdAt : null
   const lastRun = heroRuns.length > 0 ? heroRuns.at(-1)!.createdAt : null
 
-  return buildStatsResponse(totalRuns, victories, defeats, totalEp, totalGold, totalFame, totalLevelsCleared, firstRun, lastRun, dungeonStats, combatCounters)
+  return buildStatsResponse(totalRuns, combatRuns, victories, defeats, executionFailures, totalEp, totalGold, totalFame, totalLevelsCleared, firstRun, lastRun, dungeonStats, combatCounters)
+}
+
+function isExecutionFailure(run: { status: string; result: string | null }): boolean {
+  return run.status === "failed" && run.result == null
 }
 
 interface CombatCounters {
@@ -62,33 +68,42 @@ interface CombatCounters {
 }
 
 function buildDungeonStats(runs: any[]) {
-  const stats: Record<number, { name: string; icon: string; runs: number; wins: number; totalEp: number; totalGold: number; difficulty: number; difficultyLabel: string }> = {}
+  const stats: Record<number, { name: string; icon: string; runs: number; combatRuns: number; wins: number; defeats: number; executionFailures: number; totalEp: number; totalGold: number; difficulty: number; difficultyLabel: string }> = {}
   for (const run of runs) mergeDungeonRunIntoStats(run, stats)
   return Object.values(stats).sort((a, b) => b.runs - a.runs)
 }
 
 function mergeDungeonRunIntoStats(run: any, stats: Record<number, any>) {
   const dungeon = stats[run.dungeonId]
+  const combatResult = run.result === "victory" || run.result === "defeat"
+  const executionFailure = isExecutionFailure(run)
   if (dungeon) {
     dungeon.runs++
+    if (combatResult) dungeon.combatRuns++
     if (run.result === "victory") dungeon.wins++
+    if (run.result === "defeat") dungeon.defeats++
+    if (executionFailure) dungeon.executionFailures++
     dungeon.totalEp += run.epGained ?? 0
     dungeon.totalGold += run.goldGained ?? 0
   } else {
     stats[run.dungeonId] = {
       name: run.dungeon.name, icon: run.dungeon.icon,
-      runs: 1, wins: run.result === "victory" ? 1 : 0,
+      runs: 1,
+      combatRuns: combatResult ? 1 : 0,
+      wins: run.result === "victory" ? 1 : 0,
+      defeats: run.result === "defeat" ? 1 : 0,
+      executionFailures: executionFailure ? 1 : 0,
       totalEp: run.epGained ?? 0, totalGold: run.goldGained ?? 0,
       difficulty: run.dungeon.difficulty, difficultyLabel: run.dungeon.difficultyLabel,
     }
   }
 }
 
-function buildStatsResponse(totalRuns: number, victories: number, defeats: number, totalEp: number, totalGold: number, totalFame: number, totalLevelsCleared: number, firstRun: Date | null, lastRun: Date | null, dungeonStats: any[], combatCounters: CombatCounters) {
+function buildStatsResponse(totalRuns: number, combatRuns: number, victories: number, defeats: number, executionFailures: number, totalEp: number, totalGold: number, totalFame: number, totalLevelsCleared: number, firstRun: Date | null, lastRun: Date | null, dungeonStats: any[], combatCounters: CombatCounters) {
   return NextResponse.json({
     summary: {
-      totalRuns, victories, defeats,
-      winRate: totalRuns > 0 ? Math.round((victories / totalRuns) * 100) : 0,
+      totalRuns, combatRuns, victories, defeats, executionFailures,
+      winRate: combatRuns > 0 ? Math.round((victories / combatRuns) * 100) : 0,
       totalEp, totalGold, totalFame,
       totalLevelsCleared,
       firstRun, lastRun,

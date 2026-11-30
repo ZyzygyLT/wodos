@@ -36,7 +36,7 @@ export function ExpeditionHeader({
             <span className="text-4xl">{resultIcon}</span>
             <div>
               <h1 className="text-2xl font-bold text-amber-100 tracking-wide">{dungeonName}</h1>
-              <p className={`text-lg font-semibold ${isVictory ? "text-emerald-400" : "text-red-400"}`}>{resultLabel}</p>
+              <p className={`text-lg font-semibold ${isVictory ? "text-emerald-400" : isExecutionFailure || isPending ? "text-amber-400" : "text-red-400"}`}>{resultLabel}</p>
             </div>
           </div>
           {groupRun && (
