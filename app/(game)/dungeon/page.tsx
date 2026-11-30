@@ -5,14 +5,7 @@ import { useRouter } from "next/navigation"
 import DungeonMap from "@/components/game/DungeonMap"
 import { useToast } from "@/hooks/useToast"
 import logger from "@/lib/logger"
-
-async function fetchGroups() {
-  try {
-    const groupsRes = await fetch("/api/groups")
-    if (!groupsRes.ok) return []
-    return groupsRes.json()
-  } catch { return [] }
-}
+import { fetchDungeonGroupData } from "@/lib/dungeon-group-loading"
 
 export default function DungeonPage() {
   const router = useRouter()
@@ -22,6 +15,8 @@ export default function DungeonPage() {
   const [dungeons, setDungeons] = useState<any[]>([])
   const [clanUpgrades, setClanUpgrades] = useState<any[] | undefined>(undefined)
   const [allGroups, setAllGroups] = useState<any[]>([])
+  const [groupsLoaded, setGroupsLoaded] = useState(false)
+  const [groupLoadError, setGroupLoadError] = useState("")
   const [selectedProfiles, setSelectedProfiles] = useState<Record<number, string>>({})
   const [selectedGroupId, setSelectedGroupId] = useState<string | undefined>(undefined)
   const [running, setRunning] = useState(false)
@@ -83,15 +78,6 @@ export default function DungeonPage() {
     }
   }, [router])
 
-  async function fetchClan() {
-    try {
-      const clanRes = await fetch("/api/clan")
-      if (!clanRes.ok) return []
-      const clan = await clanRes.json()
-      setClanUpgrades(clan?.upgrades)
-      return clan?.groups ?? []
-    } catch { return [] }
-  }
 
   function mergeGroups(clanGroups: any[], independentGroups: any[]) {
     const merged = [...clanGroups]
@@ -152,16 +138,22 @@ export default function DungeonPage() {
       const heroData = await fetchHeroAndDungeons()
       if (!heroData) return
 
-      const [clanGroups, independentGroups] = await Promise.all([
-        fetchClan(),
-        fetchGroups(),
-      ])
-
-      const mergedGroups = mergeGroups(clanGroups, independentGroups)
-      setAllGroups(mergedGroups)
+      setGroupsLoaded(false)
+      setGroupLoadError("")
+      try {
+        const { clanGroups, independentGroups, clanUpgrades: upgrades } = await fetchDungeonGroupData()
+        setClanUpgrades(upgrades)
+        const mergedGroups = mergeGroups(clanGroups, independentGroups)
+        setAllGroups(mergedGroups)
+        autoSelectGroup(mergedGroups, heroData.id)
+        setGroupsLoaded(true)
+      } catch (error) {
+        logger.error("dungeon", "Error loading expedition groups", error)
+        setAllGroups([])
+        setGroupLoadError("No pudimos cargar los grupos. Reintentá antes de preparar una expedición.")
+      }
 
       await fetchQuestSlugs()
-      autoSelectGroup(mergedGroups, heroData.id)
       await fetchRunStatus()
     } catch (error) {
       logger.error("dungeon", "Error loading expedition screen", error)
@@ -403,20 +395,32 @@ export default function DungeonPage() {
           </div>
         )}
 
-        <DungeonMap
-          dungeons={dungeons}
-          heroLevel={hero.level}
-          heroHp={hero.hpCurrent}
-          selectedProfiles={selectedProfiles}
-          onSelectProfile={(id, profileId) => setSelectedProfiles(s => ({ ...s, [id]: profileId }))}
-          onRegister={registerDungeon}
-          clanUpgrades={clanUpgrades}
-          groups={allGroups}
-          selectedGroupId={selectedGroupId}
-          onSelectGroup={setSelectedGroupId}
-          onCreateGroup={() => setShowCreateGroup(true)}
-          questSlugs={questSlugs}
-        />
+        {!groupsLoaded ? (
+          <section role="alert" aria-live="polite" className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-4">
+            <p className="text-sm text-amber-200">{groupLoadError || "Cargando grupos y preparando la expedición..."}</p>
+            {groupLoadError && (
+              <button onClick={() => setLoadAttempt(attempt => attempt + 1)}
+                className="mt-3 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-gray-950 hover:bg-amber-400">
+                Reintentar
+              </button>
+            )}
+          </section>
+        ) : (
+          <DungeonMap
+            dungeons={dungeons}
+            heroLevel={hero.level}
+            heroHp={hero.hpCurrent}
+            selectedProfiles={selectedProfiles}
+            onSelectProfile={(id, profileId) => setSelectedProfiles(s => ({ ...s, [id]: profileId }))}
+            onRegister={registerDungeon}
+            clanUpgrades={clanUpgrades}
+            groups={allGroups}
+            selectedGroupId={selectedGroupId}
+            onSelectGroup={setSelectedGroupId}
+            onCreateGroup={() => setShowCreateGroup(true)}
+            questSlugs={questSlugs}
+          />
+        )}
       </div>
   )
 }
