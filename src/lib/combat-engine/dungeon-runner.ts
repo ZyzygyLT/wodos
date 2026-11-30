@@ -285,6 +285,8 @@ export interface LevelReport {
   rounds: RoundReport[]
   /** Actual preliminary-phase log entries for this floor, in execution order. */
   preliminaryLog?: LogEntry[]
+  /** Tactical decisions that could not produce an action and therefore have no action card. */
+  tacticWarnings?: LogEntry[]
   epGained: number
   goldGained: number
   narrative?: string
@@ -3050,6 +3052,10 @@ export async function runDungeon(
       preliminaryLog: log.filter(entry =>
         entry.level === lvl.number && entry.phase === 'prelim' &&
         entry.type !== 'level_start' && entry.type !== 'prelim_start'
+      ),
+      tacticWarnings: log.filter(entry =>
+        entry.level === lvl.number && entry.phase === 'combat' &&
+        entry.type === 'tactic_eval' && entry.message.includes('No consume recursos.')
       ),
       epGained: lvlEp,
       goldGained: lvlGold,

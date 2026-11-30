@@ -1674,6 +1674,46 @@ describe('runDungeon', () => {
     expect(result.log.filter(entry => entry.message.includes('no hay objetivo herido'))).toHaveLength(heroActions.length)
   })
 
+  it('shows tactical warnings when a healing action has no target or basic fallback', async () => {
+    setupRand(...Array(500).fill(0.5))
+    const hero = makeHero({
+      hpMax: 100,
+      hpCurrent: 100,
+      mpMax: 100,
+      mpCurrent: 100,
+      attrs: { ...baseAttrs, ag: 100, pe: 100 },
+      combatProfile: {
+        position: 'front',
+        prelimRules: [],
+        roundRules: [
+          { priority: 1, condition: { type: 'always' }, action: { skillId: 2, targetPos: 'auto', targetType: 'most_injured_ally' } },
+        ],
+        defenseSkills: {},
+      },
+      skills: [{
+        skillId: 2, name: 'Heal', multiplier: 1, manaCost: 25, effect: 'heal', rank: 1,
+        healPct: 50, cooldownRounds: 5,
+        formula: null as unknown as HeroData['skills'][number]['formula'],
+      }],
+    })
+    const result = await runDungeon([hero], makeDungeon({
+      levels: [{
+        number: 1,
+        enemies: [{ id: 1, name: 'Training Golem', icon: '🗿', hp: 5000, mp: 0, atk: 0, def: 0, dx: 0, ag: 0, level: 1, position: 'front' }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+      lootTable: [],
+    }))
+
+    const level = result.levelReports[0]
+    expect(level?.rounds.flatMap(round => round.actions).some(action => action.actorId === hero.id)).toBe(false)
+    expect(level?.tacticWarnings?.length).toBeGreaterThan(0)
+    expect(level?.tacticWarnings?.[0]?.message).toContain('no hay objetivo herido ni ataque básico disponible')
+    expect(level?.tacticWarnings?.[0]?.message).toContain('No consume recursos.')
+    expect(result.heroesFinalState[0]?.mp).toBe(100)
+  })
+
   it('handles healing skills in combat', async () => {
     setupRand(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
     const hero = makeHero({

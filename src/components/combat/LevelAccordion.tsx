@@ -51,6 +51,19 @@ export function LevelAccordion({ level, defaultOpen }: Readonly<{ level: LevelRe
               </ol>
             </section>
           )}
+          {level.tacticWarnings && level.tacticWarnings.length > 0 && (
+            <section aria-label="Acciones no ejecutadas" className="space-y-2 rounded-lg border border-amber-900/30 bg-amber-950/10 p-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">Acciones no ejecutadas</h3>
+              <ol className="space-y-1.5">
+                {level.tacticWarnings.map((entry, index) => (
+                  <li key={`${entry.timestamp}-${index}`} className="flex flex-wrap items-start gap-x-2 gap-y-0.5 text-xs">
+                    <span className="shrink-0 font-semibold text-amber-300">Ronda {entry.round}</span>
+                    <span className="text-gray-300">{entry.message}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           {level.specialEvents && level.specialEvents.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {level.specialEvents.map((ev, i) => (
