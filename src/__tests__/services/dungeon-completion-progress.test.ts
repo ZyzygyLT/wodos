@@ -54,7 +54,7 @@ describe("dungeon completion progress", () => {
 
     expect(mocks.updateQuestProgress).not.toHaveBeenCalledWith("hero-1", expect.objectContaining({ type: "dungeon_complete" }))
     expect(mocks.checkAchievements).not.toHaveBeenCalled()
-    expect(mocks.trackHeroEventProgress).toHaveBeenCalledWith("hero-1", "invasion", 1, "run-1")
+    expect(mocks.trackHeroEventProgress).not.toHaveBeenCalledWith("hero-1", "invasion", expect.anything(), "run-1")
     expect(mocks.trackHeroEventProgress).not.toHaveBeenCalledWith("hero-1", "dungeon", 1, "run-1")
     expect(mocks.trackHeroEventProgress).not.toHaveBeenCalledWith("hero-1", "boss", 1, "run-1")
     expect(mocks.updateQuestProgress).toHaveBeenCalledWith("hero-1", expect.objectContaining({ type: "ep_total", value: 12 }))
@@ -81,6 +81,7 @@ describe("dungeon completion progress", () => {
 
     await processPostRun(params)
 
+    expect(mocks.trackHeroEventProgress).toHaveBeenCalledWith("hero-1", "invasion", 3, "run-1")
     expect(mocks.trackHeroEventProgress).toHaveBeenCalledWith("hero-1", "boss", 2, "run-1")
     expect(mocks.trackHeroEventProgress).not.toHaveBeenCalledWith("hero-1", "dungeon", 1, "run-1")
   })
