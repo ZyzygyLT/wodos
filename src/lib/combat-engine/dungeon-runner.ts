@@ -1132,31 +1132,40 @@ function executeHeroItemAction(
     : null
 
   if (item.healHp && scaling) {
-    healedHp = Math.min(scaling.amount, heroUnit.maxHp - heroUnit.hp)
-    applyHealingWithEvent(heroUnit, healedHp, heroUnit.id, ctx)
-    addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat',
-      `${heroUnit.name} usa ${itemName} con Tomar poción R${scaling.rank} (Sabiduría ${scaling.wisdom}): ${item.healHp} + ${scaling.bonus} = ${healedHp} HP`,
-      { actor: heroUnit.name, skill: itemName, value: healedHp })
+    healedHp = Math.max(0, Math.min(scaling.amount, heroUnit.maxHp - heroUnit.hp))
+    if (healedHp > 0) {
+      applyHealingWithEvent(heroUnit, healedHp, heroUnit.id, ctx)
+      addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat',
+        `${heroUnit.name} usa ${itemName} con Tomar poción R${scaling.rank} (Sabiduría ${scaling.wisdom}): ${item.healHp} + ${scaling.bonus} = ${healedHp} HP`,
+        { actor: heroUnit.name, skill: itemName, value: healedHp })
+    }
   }
 
   if (item.healMp) {
     const previousMp = heroUnit.mp
-    healedMp = Math.min(item.healMp, heroUnit.maxMp - heroUnit.mp)
+    healedMp = Math.max(0, Math.min(item.healMp, heroUnit.maxMp - heroUnit.mp))
     heroUnit.mp = Math.min(heroUnit.maxMp, heroUnit.mp + healedMp)
-    if (heroUnit.mp !== previousMp) emitUnitStateChanged(ctx, heroUnit, { mp: heroUnit.mp })
-    addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat',
-      `${heroUnit.name} usa ${itemName} → recupera ${healedMp} MP`,
-      { actor: heroUnit.name, skill: itemName, value: healedMp })
+    if (heroUnit.mp !== previousMp) {
+      emitUnitStateChanged(ctx, heroUnit, { mp: heroUnit.mp })
+      addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat',
+        `${heroUnit.name} usa ${itemName} → recupera ${healedMp} MP`,
+        { actor: heroUnit.name, skill: itemName, value: healedMp })
+    }
   }
 
-  if (!item.healHp && !item.healMp) return null
+  if (healedHp <= 0 && healedMp <= 0) {
+    addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+      `${heroUnit.name} conserva ${itemName}: no necesita recuperar HP ni MP`,
+      { actor: heroUnit.name, skill: itemName })
+    return null
+  }
 
   consumeItem(hero, itemId)
   const primaryHeal = healedHp > 0 || !healedMp ? healedHp : healedMp
   const primaryHealType = healedHp > 0 || !healedMp ? 'hp' : 'mp'
   const effects = [
-    ...(item.healHp ? [`${healedHp} HP`] : []),
-    ...(item.healMp ? [`${healedMp} MP`] : []),
+    ...(healedHp > 0 ? [`${healedHp} HP`] : []),
+    ...(healedMp > 0 ? [`${healedMp} MP`] : []),
   ]
   const msg = `${heroUnit.name} usa ${itemName} → recupera ${effects.join(' y ')}`
 

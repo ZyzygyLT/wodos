@@ -1070,6 +1070,46 @@ describe('runDungeon', () => {
     expect(result.log.some(entry => entry.message.includes('recupera 30 MP'))).toBe(true)
   })
 
+  it('keeps a combat consumable when the hero has no missing HP or MP', async () => {
+    const hero = makeHero({
+      hpMax: 100,
+      mpMax: 100,
+      hpCurrent: 100,
+      mpCurrent: 100,
+      skills: [
+        { skillId: 1, multiplier: 1, manaCost: 5, effect: 'attack', rank: 1 },
+        { skillId: 99, name: 'Tomar poción', type: 'active', multiplier: 1, manaCost: 0, effect: 'use_potion', rank: 1 },
+      ],
+      consumables: [{ heroItemId: 'hero-item-full-combat-potion', itemId: 44, healHp: 25, healMp: 30 }],
+      combatProfile: {
+        position: 'front',
+        prelimRules: [],
+        roundRules: [{
+          priority: 1,
+          condition: { type: 'always' },
+          action: { skillId: 1, itemId: 44, targetPos: 'front', targetType: 'self' },
+        }],
+        defenseSkills: {},
+      },
+    })
+    const result = await runDungeon([hero], makeDungeon({
+      levels: [{
+        number: 1,
+        enemies: [{ id: 1, name: 'Training Golem', icon: '🗿', hp: 9999, mp: 0, atk: 0, def: 0, dx: 1, ag: 1, level: 1, position: 'front' }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+      lootTable: [],
+    }))
+
+    expect(result.consumedConsumables).toEqual([])
+    expect(result.heroesFinalState[0]).toMatchObject({ hp: 100, mp: 100 })
+    expect(result.log.some(entry =>
+      entry.type === 'tactic_eval' && entry.message.includes('conserva item_44')
+    )).toBe(true)
+    expect(result.log.some(entry => entry.type === 'heal' && entry.phase === 'combat')).toBe(false)
+  })
+
   it('returns defeat when hero dies', async () => {
     const hero = makeHero({ hpMax: 5, attrs: { ...baseAttrs, st: 0, dx: 0, co: 0 } })
     // randoms: init_hero, init_enemy, enemy_hit(0.1<0.75→hit), enemy_crit(0.1<0.21→crit)
