@@ -730,6 +730,9 @@ describe('runDungeon', () => {
     expect(heroActionRounds).not.toContain(2)
     expect(heroActionRounds).toContain(3)
     expect(result.log.some(entry => entry.message.includes('Arcane strike: está en enfriamiento.'))).toBe(true)
+    expect(result.levelReports[0]?.tacticWarnings?.some(entry =>
+      entry.message.includes('Arcane strike: está en enfriamiento.')
+    )).toBe(true)
   })
 
   it('uses only off-cooldown skills for low-mana fallback and cools down the skill actually executed', async () => {

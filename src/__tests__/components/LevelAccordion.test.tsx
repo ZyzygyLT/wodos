@@ -66,4 +66,29 @@ describe("LevelAccordion", () => {
     expect(screen.queryByRole("region", { name: "Estado al finalizar el nivel" })).toBeNull()
     expect(screen.getByText("Nivel superado sin combate")).toBeTruthy()
   })
+
+  it("shows skipped tactical actions with their round and reason", () => {
+    const message = "Aventurera no puede ejecutar Venganza: el efecto todavía no está implementado. No consume maná ni aplica un ataque alternativo."
+    const level: LevelReport = {
+      levelNumber: 1,
+      victory: false,
+      epGained: 0,
+      goldGained: 0,
+      rounds: [],
+      tacticWarnings: [{
+        type: "tactic_eval",
+        round: 2,
+        level: 1,
+        phase: "combat",
+        message,
+        timestamp: 2,
+      }],
+    }
+
+    render(<LevelAccordion level={level} defaultOpen />)
+
+    expect(screen.getByRole("region", { name: "Acciones no ejecutadas" })).toBeTruthy()
+    expect(screen.getByText("Ronda 2")).toBeTruthy()
+    expect(screen.getByText(message)).toBeTruthy()
+  })
 })

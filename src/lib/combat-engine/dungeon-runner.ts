@@ -3053,10 +3053,13 @@ export async function runDungeon(
         entry.level === lvl.number && entry.phase === 'prelim' &&
         entry.type !== 'level_start' && entry.type !== 'prelim_start'
       ),
-      tacticWarnings: log.filter(entry =>
-        entry.level === lvl.number && entry.phase === 'combat' &&
-        entry.type === 'tactic_eval' && entry.message.includes('No consume recursos.')
-      ),
+      tacticWarnings: log.filter(entry => {
+        if (entry.level !== lvl.number || entry.phase !== 'combat' || entry.type !== 'tactic_eval') return false
+        return entry.message.includes('No consume recursos.') ||
+          entry.message.includes('no puede ejecutar ') ||
+          entry.message.includes('está en enfriamiento.') ||
+          (entry.message.includes('conserva ') && entry.message.includes('no necesita recuperar HP ni MP'))
+      }),
       epGained: lvlEp,
       goldGained: lvlGold,
       locationName: lvl.locationName,
