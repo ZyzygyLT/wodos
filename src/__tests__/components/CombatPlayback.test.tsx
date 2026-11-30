@@ -5,7 +5,12 @@ import type { RunResult } from "@/lib/combat-engine/dungeon-runner"
 import { CombatPlayback } from "@/components/combat/CombatPlayback"
 
 vi.mock("@/components/combat/RoundView", () => ({
-  RoundView: () => <div>Ronda de prueba</div>,
+  RoundView: ({ tacticWarnings }: { tacticWarnings?: Array<{ message: string }> }) => (
+    <div>
+      <div>Ronda de prueba</div>
+      {tacticWarnings?.map((warning, index) => <p key={index}>{warning.message}</p>)}
+    </div>
+  ),
 }))
 
 beforeEach(() => cleanup())
@@ -37,6 +42,39 @@ describe("CombatPlayback", () => {
     fireEvent.click(screen.getByText(/Ver reporte completo/))
     expect(onFinish).toHaveBeenCalledOnce()
   })
+  it("shows skipped tactical actions in the matching replay round", () => {
+    const message = "Aventurera no puede usar Curación: no hay objetivo herido ni ataque básico disponible. No consume recursos."
+    const result = {
+      victory: false,
+      totalRounds: 1,
+      epGained: 0,
+      goldGained: 0,
+      fameGained: 0,
+      levelReports: [{
+        levelNumber: 1,
+        rounds: [{ roundNumber: 1 }],
+        tacticWarnings: [{
+          type: "tactic_eval",
+          round: 1,
+          level: 1,
+          phase: "combat",
+          message,
+          timestamp: 1,
+        }],
+      }],
+    } as unknown as RunResult
+
+    render(
+      <CombatPlayback
+        result={result}
+        dungeonName="Cueva de prueba"
+        onFinish={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText(message)).toBeTruthy()
+  })
+
   it("restarts automatic playback when the player chooses repeat", () => {
     const result = {
       victory: true,

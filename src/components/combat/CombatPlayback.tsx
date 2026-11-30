@@ -154,7 +154,10 @@ export function CombatPlayback({ result, dungeonName, onFinish, showRewards = tr
             </ol>
           </section>
         ) : (
-          <RoundView round={current.round} />
+          <RoundView
+            round={current.round}
+            tacticWarnings={current.level.tacticWarnings?.filter(entry => entry.round === current.round.roundNumber)}
+          />
         )}
       </div>
 
