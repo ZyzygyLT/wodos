@@ -192,10 +192,10 @@ export default function DungeonPage() {
       })
       if (res.ok) {
         const group = await res.json()
-        setSelectedGroupId(group.id)
         setNewGroupName("")
         setShowCreateGroup(false)
-        fetchData()
+        await fetchData()
+        setSelectedGroupId(group.id)
       } else {
         const data = await res.json()
         toast(data.error || "Error al crear grupo")
