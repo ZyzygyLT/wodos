@@ -1383,6 +1383,42 @@ describe('runDungeon', () => {
     expect(result.victory).toBe(true)
   })
 
+  it('assigns victory loot to a participant when every hero falls in the final enemy reaction', async () => {
+    setupRand(...Array(100).fill(0.5))
+    const doomedThornHero = makeHero({
+      id: 'doomed-thorn-hero',
+      name: 'Doomed Thorn',
+      hpMax: 1,
+      hpCurrent: 1,
+      attrs: { ...baseAttrs, dx: 0, ag: 0 },
+      skills: [
+        ...makeHero().skills,
+        { skillId: 2, name: 'Thorns', multiplier: 1, manaCost: 0, effect: 'thorns', rank: 1, formula: null as unknown as HeroData['skills'][number]['formula'] },
+      ],
+    })
+    const result = await runDungeon([doomedThornHero], makeDungeon({
+      lootTable: [{ itemId: 77, chance: 1, minQty: 1, maxQty: 1 }],
+      levels: [{
+        number: 1,
+        enemies: [{
+          id: 1, name: 'Area Bomber', icon: '💥', hp: 1000, mp: 0, atk: 100, def: 0, dx: 100, ag: 100, level: 1, position: 'front',
+          skills: [{
+            skillId: 99, name: 'Blast', icon: '💥', multiplier: 1, manaCost: 0, effect: 'aoe_attack',
+            formula: { attrCoeffs: { st: 0 }, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 100 },
+          }],
+        }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+    }))
+
+    expect(result.victory).toBe(true)
+    expect(result.heroesFinalState[0]?.hp).toBe(0)
+    expect(result.loot).toEqual([
+      expect.objectContaining({ itemId: 77, qty: 1, heroId: 'doomed-thorn-hero', heroName: 'Doomed Thorn' }),
+    ])
+  })
+
   it('does not trigger thorns after a defender is defeated by an area attack', async () => {
     setupRand(...Array(100).fill(0.5))
     const doomedThornHero = makeHero({

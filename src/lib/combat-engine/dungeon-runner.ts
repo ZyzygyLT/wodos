@@ -809,10 +809,13 @@ function assignLootToHeroes(
   random: RandomSource,
 ): Array<{ itemId: number; qty: number; heroId: string; heroName: string }> {
   const alive = heroUnits.filter(h => h.hp > 0)
-  if (alive.length === 0) return rawLoot.map(l => ({ ...l, heroId: '', heroName: '' }))
+  // A party can win through a final enemy reaction (for example, thorns)
+  // even after its last hero falls. Keep victory loot owned by a real participant.
+  const recipients = alive.length > 0 ? alive : heroUnits.slice(0, 1)
+  if (recipients.length === 0) return []
 
   return rawLoot.map(l => {
-    const hero = alive[randomIntInclusive(random, 0, alive.length - 1)]
+    const hero = recipients[randomIntInclusive(random, 0, recipients.length - 1)]
     return { itemId: l.itemId, qty: l.qty, heroId: hero.id, heroName: hero.name }
   })
 }
