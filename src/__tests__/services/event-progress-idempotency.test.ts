@@ -31,4 +31,17 @@ describe('dungeon event progress idempotency', () => {
     })
     expect(mockDb.heroEventParticipation.upsert).toHaveBeenCalledTimes(1)
   })
+  it('increments legacy kill-enemies event progress by the actual kill count', async () => {
+    mockDb.weeklyEvent.findMany.mockResolvedValue([{ id: 'event-kills', name: 'Enemy hunt', type: 'kill_enemies' }])
+    mockDb.heroEventParticipation.upsert.mockResolvedValue({ progress: 3, target: 5, completed: false })
+
+    await trackHeroEventProgress('hero-1', 'invasion', 3, 'run-kills')
+
+    expect(mockDb.heroEventParticipation.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { heroId_eventId: { heroId: 'hero-1', eventId: 'event-kills' } },
+      update: { progress: { increment: 3 } },
+      create: expect.objectContaining({ heroId: 'hero-1', eventId: 'event-kills', progress: 3 }),
+    }))
+  })
+
 })

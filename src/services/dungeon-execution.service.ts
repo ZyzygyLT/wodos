@@ -326,7 +326,7 @@ async function updateQuestProgressForHero(heroId: string, dungeon: { id: number;
 }
 
 async function trackEventProgressForHero(heroId: string, result: RunResult, runId: string, bossKills: number) {
-  await trackHeroEventProgress(heroId, 'invasion', 1, runId)
+  if (kills > 0) await trackHeroEventProgress(heroId, 'invasion', kills, runId)
   if (result.victory) await trackHeroEventProgress(heroId, 'dungeon', 1, runId)
   if (bossKills > 0) await trackHeroEventProgress(heroId, 'boss', bossKills, runId)
 }
