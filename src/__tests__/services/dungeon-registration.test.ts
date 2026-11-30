@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { lockAndValidateGroupComposition } from "@/services/dungeon-registration.service"
+import { lockAndValidateGroupComposition, snapshotConsumablesStillExist } from "@/services/dungeon-registration.service"
 
 function makeTransaction(options: {
   clanId: string | null

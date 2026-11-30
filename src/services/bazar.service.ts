@@ -25,7 +25,9 @@ export async function listItem(
 
   try {
     const result = await db.$transaction(async tx => {
-      // Serialize attempts to list the same owned item, then validate fresh state.
+      // Match expedition registration's hero-first lock order. This serializes
+      // listing against both scheduled snapshots and consumable use.
+      await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${hero.id} FOR UPDATE`
       await tx.$queryRaw`SELECT id FROM hero_items WHERE id = ${params.heroItemId} FOR UPDATE`
 
       const heroItem = await tx.heroItem.findFirst({
@@ -34,6 +36,22 @@ export async function listItem(
       })
       if (!heroItem) throw new Error('ITEM_NOT_FOUND')
       if (heroItem.equipped) throw new Error('ITEM_EQUIPPED')
+
+      // A scheduled expedition freezes the consumables available to combat.
+      // Do not let a player publish one after registration.
+      if (heroItem.item.category === 'consumable') {
+        const activeRun = await tx.dungeonRun.findFirst({
+          where: {
+            status: { in: ['registered', 'running'] },
+            OR: [
+              { heroId: hero.id },
+              { participants: { some: { heroId: hero.id } } },
+            ],
+          },
+          select: { id: true },
+        })
+        if (activeRun) throw new Error('CONSUMABLE_EXPEDITION_ACTIVE')
+      }
 
       const existing = await tx.bazarListing.findUnique({
         where: { heroItemId: heroItem.id },
@@ -76,6 +94,9 @@ export async function listItem(
     if (code === 'ITEM_NOT_FOUND') return { ok: false, error: 'Item no encontrado', status: 404 }
     if (code === 'ITEM_EQUIPPED') return { ok: false, error: 'Deequipá el item antes de venderlo', status: 400 }
     if (code === 'ALREADY_LISTED') return { ok: false, error: 'Este item ya está en venta', status: 400 }
+    if (code === 'CONSUMABLE_EXPEDITION_ACTIVE') {
+      return { ok: false, error: 'No podés publicar consumibles mientras participás en una expedición activa.', status: 409 }
+    }
     throw error
   }
 }

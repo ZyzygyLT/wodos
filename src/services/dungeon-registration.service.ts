@@ -348,7 +348,7 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
   return { ok: true, data: { id: run.id, dungeon: dungeon.name, status: 'registered' } }
 }
 
-async function snapshotConsumablesStillExist(
+export async function snapshotConsumablesStillExist(
   tx: Prisma.TransactionClient,
   heroesData: HeroData[],
 ): Promise<boolean> {
@@ -365,7 +365,18 @@ async function snapshotConsumablesStillExist(
     select: { id: true, heroId: true },
   })
   const existingKeys = new Set(existingItems.map(item => `${item.heroId}:${item.id}`))
-  return consumables.every(item => existingKeys.has(`${item.heroId}:${item.id}`))
+  if (!consumables.every(item => existingKeys.has(`${item.heroId}:${item.id}`))) return false
+
+  // A consumable already committed to an active bazar listing cannot also
+  // become part of an immutable expedition snapshot.
+  const activeListings = await tx.bazarListing.findMany({
+    where: {
+      heroItemId: { in: consumables.map(item => item.id) },
+      status: 'active',
+    },
+    select: { heroItemId: true },
+  })
+  return activeListings.length === 0
 }
 
 interface CombatGroupResult {
