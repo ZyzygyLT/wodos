@@ -279,7 +279,7 @@ async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext) {
   await grantMaterialDrops(heroId, dungeon.id, runId)
   await updateQuestProgressForHero(heroId, dungeon, kills, epShare, runId, result.victory)
   if (result.victory) await checkAchievements(heroId, { type: 'dungeon_complete' })
-  await trackEventProgressForHero(heroId, result, runId, bossKills)
+  await trackEventProgressForHero(heroId, result, runId, kills, bossKills)
   await adjustFactionRepForHero(heroId, result, runId)
   await sendNotificationForHero(heroId, result, dungeon, runId, epShare, goldShare)
 }
@@ -325,7 +325,7 @@ async function updateQuestProgressForHero(heroId: string, dungeon: { id: number;
   await updateQuestProgress(heroId, { type: 'ep_total', value: epShare, sourceRunId: runId })
 }
 
-async function trackEventProgressForHero(heroId: string, result: RunResult, runId: string, bossKills: number) {
+async function trackEventProgressForHero(heroId: string, result: RunResult, runId: string, kills: number, bossKills: number) {
   if (kills > 0) await trackHeroEventProgress(heroId, 'invasion', kills, runId)
   if (result.victory) await trackHeroEventProgress(heroId, 'dungeon', 1, runId)
   if (bossKills > 0) await trackHeroEventProgress(heroId, 'boss', bossKills, runId)
