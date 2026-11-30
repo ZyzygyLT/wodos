@@ -314,13 +314,11 @@ export default function InventoryPage() {
                 const slotInfo = ei.item.slot ? SLOT_INFO[ei.item.slot] : null
                 const isConsumable = ei.item.category === 'consumable'
                 return (
-                  <button type="button" key={ei.id}
+                  <div key={ei.id}
                     ref={el => setAnchor(`inv-${ei.id}`, el)}
                     onMouseEnter={() => showTooltip(ei)}
                     onMouseLeave={hideTooltip}
-                    onFocus={() => showTooltip(ei)}
-                    onBlur={hideTooltip}
-                    className="bg-gray-900 rounded-xl border border-gray-800 p-3 flex items-start gap-3 hover:border-gray-700 transition cursor-default">
+                    className="bg-gray-900 rounded-xl border border-gray-800 p-3 flex items-start gap-3 hover:border-gray-700 transition">
                     <span className="text-2xl">{ei.item.icon}</span>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
@@ -348,29 +346,29 @@ export default function InventoryPage() {
                       )}
                       <div className="flex gap-2 mt-2">
                         {isConsumable ? (
-                          <button onClick={() => consumeItem(ei.id)}
+                          <button type="button" onClick={() => consumeItem(ei.id)}
                             className="text-xs px-2.5 py-1 rounded bg-blue-800 hover:bg-blue-700 disabled:opacity-50 transition"
                             disabled={usingItem === ei.id}>
                             {usingItem === ei.id ? "..." : "Usar"}
                           </button>
                         ) : (
                           <>
-                            <button onClick={() => toggleEquip(ei.id, false)}
+                            <button type="button" onClick={() => toggleEquip(ei.id, false)}
                               className="text-xs px-2.5 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50 transition"
                               disabled={toggling === ei.id}>
                               {toggling === ei.id ? "..." : "Equipar"}
                             </button>
-                            <button onClick={() => setEnchantItem(ei)}
+                            <button type="button" onClick={() => setEnchantItem(ei)}
                               className="text-xs px-2 py-1 rounded bg-orange-800 hover:bg-orange-700 transition">
                               +{ei.upgradeLevel ?? 0}
                             </button>
                             {ei.item.runeSlots > 0 && (
-                              <button onClick={() => setSocketItem(ei)}
+                              <button type="button" onClick={() => setSocketItem(ei)}
                                 className="text-xs px-2 py-1 rounded bg-purple-800 hover:bg-purple-700 transition">
                                 💎
                               </button>
                             )}
-                            <button onClick={() => startSell(ei.id)}
+                            <button type="button" onClick={() => startSell(ei.id)}
                               className="text-xs px-2 py-1 rounded bg-green-800 hover:bg-green-700 transition">
                               Vender
                             </button>
@@ -378,7 +376,7 @@ export default function InventoryPage() {
                         )}
                       </div>
                     </div>
-                    </button>
+                  </div>
                   )
                 })}
             </div>
