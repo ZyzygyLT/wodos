@@ -38,7 +38,7 @@ export async function GET() {
       dungeonName: run.dungeon.name,
       dungeonIcon: run.dungeon.icon,
       status: run.status,
-      result: run.result,
+      result: run.result ?? (run.status === "failed" ? "execution_failed" : null),
       levelsCleared: run.levelsCleared,
       ...getIndividualDungeonRewards(run, hero.id),
       createdAt: run.createdAt,

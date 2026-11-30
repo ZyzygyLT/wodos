@@ -58,6 +58,35 @@ describe("GET /api/dungeon/history", () => {
     })])
   })
 
+  it("labels a failed run without a combat result as an execution failure", async () => {
+    ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([{
+      id: "execution-failure",
+      heroId: "hero-member",
+      groupId: null,
+      status: "failed",
+      result: null,
+      levelsCleared: 0,
+      epGained: 0,
+      goldGained: 0,
+      fameGained: 0,
+      createdAt: new Date("2026-11-27T12:00:00.000Z"),
+      dungeon: { name: "Crypt", icon: "🏰" },
+      participants: [],
+      postProcessing: null,
+    }])
+
+    const { GET } = await import("@/app/api/dungeon/history/route")
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data).toEqual([expect.objectContaining({
+      id: "execution-failure",
+      status: "failed",
+      result: "execution_failed",
+    })])
+  })
+
   it("returns 401 when unauthenticated", async () => {
     ;(auth as Mock).mockResolvedValue(null)
     const { GET } = await import("@/app/api/dungeon/history/route")

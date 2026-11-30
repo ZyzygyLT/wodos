@@ -51,15 +51,19 @@ export default function DungeonHistory() {
           {runs.map(run => {
             const isVictory = run.result === "victory"
             const isDefeat = run.result === "defeat"
+            const isExecutionFailure = run.result === "execution_failed"
+              || (run.status === "failed" && run.result == null)
             const resultLabel = isVictory ? "Victoria"
               : isDefeat ? "Derrota"
-              : run.status === "failed" ? "Ejecución fallida"
+              : isExecutionFailure ? "Ejecución fallida"
               : "Resultado pendiente"
             const resultColor = isVictory ? "text-green-400"
-              : isDefeat || run.status === "failed" ? "text-red-400"
+              : isExecutionFailure ? "text-amber-400"
+              : isDefeat ? "text-red-400"
               : "text-gray-400"
             const borderColor = isVictory ? "border-green-800"
-              : isDefeat || run.status === "failed" ? "border-red-800"
+              : isExecutionFailure ? "border-amber-800"
+              : isDefeat ? "border-red-800"
               : "border-gray-700"
             return (
               <a key={run.id} href={`/dungeon/report/${run.id}`}
