@@ -267,3 +267,116 @@ describe("registerScheduledDungeon", () => {
     expect(mockDb.hero.update).not.toHaveBeenCalled()
   })
 })
+
+
+describe("scheduled group participant reservations", () => {
+  it("reserves every participant in the frozen group roster", async () => {
+    vi.clearAllMocks()
+    const hero = {
+      id: "hero-leader",
+      level: 1,
+      combatProfiles: [{ id: "profile-1", dungeonLevel: null }],
+    }
+    const heroesData = [
+      {
+        id: "hero-leader",
+        level: 1,
+        hpCurrent: 100,
+        equipmentFingerprint: createEquipmentFingerprint([]),
+        consumables: [],
+        combatProfile: { position: "front" },
+      },
+      {
+        id: "hero-member",
+        level: 1,
+        hpCurrent: 100,
+        equipmentFingerprint: createEquipmentFingerprint([]),
+        consumables: [],
+        combatProfile: { position: "back" },
+      },
+    ] as unknown as HeroData[]
+    const groupHero = (id: string) => ({
+      id,
+      level: 1,
+      combatProfiles: [{ id: `profile-${id}`, dungeonLevel: null }],
+      skills: [],
+      items: [],
+    })
+
+    mockDb.hero.findFirst.mockResolvedValue(hero as never)
+    mockDb.dungeon.findUnique.mockResolvedValue({ id: 7, levelReq: 1, name: "Bosque", slug: "bosque" } as never)
+    mockDb.clanMember.findUnique.mockResolvedValue(null as never)
+    mockDb.heroItem.findMany.mockResolvedValue([] as never)
+    mockDb.bazarListing.findMany.mockResolvedValue([] as never)
+    mockDb.$queryRaw.mockResolvedValue([{ id: "group-1" }] as never)
+    mockDb.groupMember.findMany
+      .mockResolvedValueOnce([
+        { hero: groupHero("hero-leader") },
+        { hero: groupHero("hero-member") },
+      ] as never)
+      .mockResolvedValueOnce([
+        { heroId: "hero-leader" },
+        { heroId: "hero-member" },
+      ] as never)
+    mockDb.clanGroup.findUnique.mockResolvedValue({ id: "group-1", clanId: null } as never)
+    mockDb.heroAdventure.findFirst.mockResolvedValue(null as never)
+    mockDb.dungeonRun.findFirst.mockResolvedValue(null as never)
+    mockDb.dungeonRunParticipant.findFirst.mockResolvedValue(null as never)
+    mockDb.dungeonRun.create.mockResolvedValue({ id: "scheduled-run" } as never)
+    mockDb.hero.updateMany.mockResolvedValue({ count: 2 } as never)
+    buildHeroDataMock
+      .mockResolvedValueOnce(heroesData[0])
+      .mockResolvedValueOnce(heroesData[1])
+      .mockResolvedValueOnce(heroesData[0])
+
+    const result = await registerScheduledDungeon({
+      heroId: "hero-leader",
+      dungeonId: 7,
+      profileId: null,
+      groupId: "group-1",
+    })
+
+    expect(result).toEqual({
+      ok: true,
+      data: { id: "scheduled-run", dungeon: "Bosque", status: "registered" },
+    })
+    expect(mockDb.hero.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["hero-leader", "hero-member"] } },
+      data: { dungeonRegisteredId: "scheduled-run" },
+    })
+  })
+
+  it("rejects a scheduled dungeon when any participant already has an active adventure", async () => {
+    vi.clearAllMocks()
+    const hero = {
+      id: "hero-1",
+      level: 1,
+      combatProfiles: [{ id: "profile-1", dungeonLevel: null }],
+    }
+    const heroData = {
+      id: "hero-1",
+      level: 1,
+      hpCurrent: 100,
+      equipmentFingerprint: createEquipmentFingerprint([]),
+      consumables: [],
+    } as unknown as HeroData
+
+    mockDb.hero.findFirst.mockResolvedValue(hero as never)
+    mockDb.dungeon.findUnique.mockResolvedValue({ id: 7, levelReq: 1 } as never)
+    mockDb.clanMember.findUnique.mockResolvedValue(null as never)
+    mockDb.heroItem.findMany.mockResolvedValue([] as never)
+    mockDb.bazarListing.findMany.mockResolvedValue([] as never)
+    mockDb.heroAdventure.findFirst.mockResolvedValue({ id: "active-adventure" } as never)
+    buildHeroDataMock.mockResolvedValue(heroData)
+
+    const result = await registerScheduledDungeon({
+      heroId: "hero-1",
+      dungeonId: 7,
+      profileId: null,
+      groupId: null,
+    })
+
+    expect(result).toMatchObject({ ok: false, status: 409 })
+    expect(mockDb.dungeonRun.create).not.toHaveBeenCalled()
+  })
+})

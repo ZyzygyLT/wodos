@@ -290,6 +290,15 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
     }
 
     const otherParticipantIds = participantIds.filter(participantId => participantId !== hero.id)
+
+    // An active adventure owns the participant's hero until it is completed,
+    // failed or abandoned. Do not reserve the same hero for a dungeon as well.
+    const activeAdventure = await tx.heroAdventure.findFirst({
+      where: { heroId: { in: participantIds }, status: 'active' },
+      select: { id: true },
+    })
+    if (activeAdventure) return null
+
     const prevRun = await tx.dungeonRun.findFirst({
       where: { heroId: hero.id, status: 'registered' },
     })
@@ -360,10 +369,13 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
       },
     })
 
-    await tx.hero.update({
-      where: { id: hero.id },
+    const reservedHeroes = await tx.hero.updateMany({
+      where: { id: { in: participantIds } },
       data: { dungeonRegisteredId: createdRun.id },
     })
+    if (reservedHeroes.count !== participantIds.length) {
+      throw new Error('No se pudieron reservar todos los héroes de la expedición')
+    }
     return createdRun
   })
 
@@ -520,6 +532,12 @@ async function createInstantRunReservation(
 
     // Do not persist a stale consumable snapshot if inventory changed before locks.
     if (!(await snapshotConsumablesStillExist(tx, heroesData))) return null
+
+    const activeAdventure = await tx.heroAdventure.findFirst({
+      where: { heroId: { in: participantIds }, status: 'active' },
+      select: { id: true },
+    })
+    if (activeAdventure) return null
 
     const activeParticipant = await tx.dungeonRunParticipant.findFirst({
       where: {

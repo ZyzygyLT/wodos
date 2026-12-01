@@ -186,6 +186,21 @@ export async function startAdventure(heroId: string, adventureId: number) {
           ? "Debes reclamar el botín recuperado antes de iniciar otra aventura"
           : "Ya tienes una aventura activa")
     }
+
+    const activeDungeonRun = await tx.dungeonRun.findFirst({
+      where: {
+        status: { in: ['registered', 'running'] },
+        OR: [
+          { heroId },
+          { participants: { some: { heroId } } },
+        ],
+      },
+      select: { id: true },
+    })
+    if (activeDungeonRun) {
+      throw new Error("No podés iniciar una aventura mientras participás en una expedición pendiente o en curso")
+    }
+
     if (hero.adventureEnergy < adventure.energyCost) throw new Error("Energía insuficiente")
 
     const steps = adventure.steps as unknown as AdventureStep[]
