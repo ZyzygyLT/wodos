@@ -3,6 +3,7 @@ import db from "@/lib/db"
 import { updateQuestProgress } from "@/lib/quests/progress"
 import { checkAchievements } from "@/lib/achievements/checker"
 import { calcHpMax, calcMpMax, type HeroAttrs } from "@/lib/combat-engine/formulas"
+import { calculateEffectiveResourceMaxima } from "@/engine/core/stats/derived-stats"
 import { notify } from "@/lib/notifications/emitter"
 import logger from "@/lib/logger"
 
@@ -32,7 +33,14 @@ export interface LevelUpResult {
   newLevel: number
   newHpMax: number
   newMpMax: number
+  effectiveHpMax: number
+  effectiveMpMax: number
   pointsAwarded: number
+}
+
+export interface LevelUpResourceContext {
+  equipmentStats?: Readonly<Record<string, number>>
+  skillEffects?: readonly string[]
 }
 
 /**
@@ -42,6 +50,7 @@ export interface LevelUpResult {
 export async function applyLevelUpInTransaction(
   tx: Prisma.TransactionClient,
   heroId: string,
+  resourceContext: LevelUpResourceContext = {},
 ): Promise<LevelUpResult> {
   const hero = await tx.hero.findFirst({ where: { id: heroId } })
   if (!hero) throw new Error("Hero not found")
@@ -59,8 +68,27 @@ export async function applyLevelUpInTransaction(
     newMpMax = calcMpMax(attrs)
   }
 
+  const equipmentStats = resourceContext.equipmentStats ?? {}
+  const effectiveAttributes = Object.fromEntries(
+    Object.entries(attrs).map(([key, value]) => [key, value + (equipmentStats[key] ?? 0)])
+  )
+  const effectiveResources = calculateEffectiveResourceMaxima({
+    baseHpMax: newHpMax,
+    baseMpMax: newMpMax,
+    level: newLevel,
+    baseAttributes: attrs,
+    effectiveAttributes,
+    equipmentHp: equipmentStats.hp,
+    equipmentMp: equipmentStats.mp,
+    skillEffects: resourceContext.skillEffects,
+  })
+
   if (levelsGained === 0) {
-    return { leveledUp: false, levelsGained: 0, newLevel, newHpMax, newMpMax, pointsAwarded: 0 }
+    return {
+      leveledUp: false, levelsGained: 0, newLevel, newHpMax, newMpMax,
+      effectiveHpMax: effectiveResources.hpMax, effectiveMpMax: effectiveResources.mpMax,
+      pointsAwarded: 0,
+    }
   }
 
   const pointsAwarded = levelsGained * POINTS_PER_LEVEL
@@ -70,13 +98,17 @@ export async function applyLevelUpInTransaction(
       level: newLevel,
       hpMax: newHpMax,
       mpMax: newMpMax,
-      hpCurrent: newHpMax,
-      mpCurrent: newMpMax,
+      hpCurrent: effectiveResources.hpMax,
+      mpCurrent: effectiveResources.mpMax,
       freeAttrPoints: { increment: pointsAwarded },
     },
   })
 
-  return { leveledUp: true, levelsGained, newLevel, newHpMax, newMpMax, pointsAwarded }
+  return {
+    leveledUp: true, levelsGained, newLevel, newHpMax, newMpMax,
+    effectiveHpMax: effectiveResources.hpMax, effectiveMpMax: effectiveResources.mpMax,
+    pointsAwarded,
+  }
 }
 
 /** Publishes non-critical effects only after the level-up transaction commits. */
@@ -89,7 +121,7 @@ export function publishLevelUpEffects(heroId: string, result: LevelUpResult, sou
     heroId,
     type: "level_up",
     title: `¡Subiste a nivel ${result.newLevel}!`,
-    body: `Ganaste ${result.pointsAwarded} puntos de atributo. HP: ${result.newHpMax}, MP: ${result.newMpMax}`,
+    body: `Ganaste ${result.pointsAwarded} puntos de atributo. HP: ${result.effectiveHpMax}, MP: ${result.effectiveMpMax}`,
     ...(sourceRunId ? { dedupeKey: `level_up:${sourceRunId}:${heroId}` } : {}),
     data: {
       newLevel: result.newLevel,

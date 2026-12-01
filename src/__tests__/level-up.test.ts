@@ -18,6 +18,8 @@ describe("publishLevelUpEffects", () => {
       newLevel: 2,
       newHpMax: 30,
       newMpMax: 12,
+      effectiveHpMax: 30,
+      effectiveMpMax: 12,
       pointsAwarded: 5,
     }, "run-retry")
 
@@ -69,6 +71,39 @@ describe("applyLevelUpInTransaction", () => {
         freeAttrPoints: { increment: 5 },
       },
     })
+  })
+
+  it("restores effective HP and MP including equipment attributes, flat bonuses, and passives", async () => {
+    const hero = {
+      id: "hero-equipped",
+      level: 1,
+      epTotal: totalEpForLevel(2),
+      hpMax: 105,
+      mpMax: 120,
+      attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+    }
+    const update = vi.fn().mockResolvedValue(undefined)
+    const tx = {
+      hero: {
+        findFirst: vi.fn().mockResolvedValue(hero),
+        update,
+      },
+    } as unknown as Prisma.TransactionClient
+
+    const result = await applyLevelUpInTransaction(tx, "hero-equipped", {
+      equipmentStats: { co: 2, wi: 1, in: 1, hp: 30, mp: 10 },
+      skillEffects: ["hp_up", "mp_up"],
+    })
+
+    expect(result.leveledUp).toBe(true)
+    expect(result.effectiveHpMax).toBeGreaterThan(result.newHpMax)
+    expect(result.effectiveMpMax).toBeGreaterThan(result.newMpMax)
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        hpCurrent: result.effectiveHpMax,
+        mpCurrent: result.effectiveMpMax,
+      }),
+    }))
   })
 
   it("does not write when the hero has not reached the next threshold", async () => {

@@ -74,7 +74,10 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
         dungeonRegisteredId: null,
       },
     })
-    const levelUp = await applyLevelUpInTransaction(tx, fs.id)
+    const levelUp = await applyLevelUpInTransaction(tx, fs.id, {
+      equipmentStats: hData.equipStats ?? {},
+      skillEffects: hData.skills.map(skill => skill.effect),
+    })
     levelUps.push({ heroId: fs.id, result: levelUp })
   }
 
