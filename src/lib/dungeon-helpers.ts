@@ -226,20 +226,33 @@ export async function reconcileDungeonParticipantConsumables(heroesData: HeroDat
   )
   if (consumables.length === 0) return
 
-  const existingItems = await db.heroItem.findMany({
+  // Listings can be created after registration. A scheduled run must not
+  // consume an item that is currently committed to an active bazar listing.
+  const activeListings = await db.bazarListing.findMany({
     where: {
-      id: { in: consumables.map(item => item.heroItemId) },
-      heroId: { in: [...new Set(consumables.map(item => item.heroId))] },
+      heroItemId: { in: consumables.map(item => item.heroItemId) },
+      status: 'active',
     },
-    select: { id: true, heroId: true },
+    select: { heroItemId: true },
   })
+  const listedIds = new Set(activeListings.map(listing => listing.heroItemId))
+  const availableConsumables = consumables.filter(item => !listedIds.has(item.heroItemId))
+
+  const existingItems = availableConsumables.length > 0
+    ? await db.heroItem.findMany({
+        where: {
+          id: { in: availableConsumables.map(item => item.heroItemId) },
+          heroId: { in: [...new Set(availableConsumables.map(item => item.heroId))] },
+        },
+        select: { id: true, heroId: true },
+      })
+    : []
   const existingKeys = new Set(existingItems.map(item => `${item.heroId}:${item.id}`))
 
-  // A scheduled expedition keeps its registered build, but cannot consume an
-  // inventory row that the player removed before the scheduled execution.
+  // The registered build is preserved except for consumables no longer available.
   for (const hero of heroesData) {
     hero.consumables = (hero.consumables ?? []).filter(item =>
-      existingKeys.has(`${hero.id}:${item.heroItemId}`)
+      !listedIds.has(item.heroItemId) && existingKeys.has(`${hero.id}:${item.heroItemId}`)
     )
   }
 }

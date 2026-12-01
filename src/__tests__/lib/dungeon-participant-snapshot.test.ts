@@ -78,12 +78,20 @@ describe('dungeon participant snapshots', () => {
   it('removes snapshot consumables that no longer exist before scheduled execution', async () => {
     const first = makeParticipant('hero-1')
     const second = makeParticipant('hero-2')
+    ;(mockDb.bazarListing.findMany as Mock).mockResolvedValue([])
     ;(mockDb.heroItem.findMany as Mock).mockResolvedValue([
       { id: 'item-hero-2', heroId: 'hero-2' },
     ])
 
     await reconcileDungeonParticipantConsumables([first, second])
 
+    expect(mockDb.bazarListing.findMany).toHaveBeenCalledWith({
+      where: {
+        heroItemId: { in: ['item-hero-1', 'item-hero-2'] },
+        status: 'active',
+      },
+      select: { heroItemId: true },
+    })
     expect(mockDb.heroItem.findMany).toHaveBeenCalledWith({
       where: {
         id: { in: ['item-hero-1', 'item-hero-2'] },
@@ -95,6 +103,21 @@ describe('dungeon participant snapshots', () => {
     expect(second.consumables).toEqual([
       { heroItemId: 'item-hero-2', itemId: 9, healHp: 20 },
     ])
+  })
+
+  it('excludes consumables listed after the expedition was registered', async () => {
+    const participant = makeParticipant('hero-1')
+    ;(mockDb.bazarListing.findMany as Mock).mockResolvedValue([
+      { heroItemId: 'item-hero-1' },
+    ])
+    ;(mockDb.heroItem.findMany as Mock).mockResolvedValue([
+      { id: 'item-hero-1', heroId: 'hero-1' },
+    ])
+
+    await reconcileDungeonParticipantConsumables([participant])
+
+    expect(participant.consumables).toEqual([])
+    expect(mockDb.heroItem.findMany).not.toHaveBeenCalled()
   })
 
   describe('daily expedition history', () => {
