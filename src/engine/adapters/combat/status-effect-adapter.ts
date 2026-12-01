@@ -153,12 +153,24 @@ export function advanceLegacyPeriodicStatusRound(
   )
 }
 
-/** Non-periodic statuses retain their legacy end-of-round duration lifecycle. */
+/** Stun and freeze consume duration only when they actually prevent an actor turn. */
+export function consumeLegacyIncapacitatingStatusTurn(
+  statuses: readonly LegacyCombatStatusEffect[]
+): readonly LegacyCombatStatusEffect[] {
+  return statuses.flatMap(status => {
+    if ((status.type !== 'stun' && status.type !== 'freeze') || status.remainingRounds <= 0) return [status]
+    const remainingRounds = status.remainingRounds - 1
+    return remainingRounds > 0 ? [{ ...status, remainingRounds }] : []
+  })
+}
+
+/** Other non-periodic statuses retain their legacy end-of-round duration lifecycle. */
 export function advanceLegacyNonPeriodicStatusRound(
   statuses: readonly LegacyCombatStatusEffect[]
 ): readonly LegacyCombatStatusEffect[] {
   return advanceSelectedLegacyStatuses(statuses, status =>
-    status.type !== 'poison' && status.type !== 'burn' && status.type !== 'bleed' && status.type !== 'regen'
+    status.type !== 'poison' && status.type !== 'burn' && status.type !== 'bleed' &&
+    status.type !== 'regen' && status.type !== 'stun' && status.type !== 'freeze'
   )
 }
 

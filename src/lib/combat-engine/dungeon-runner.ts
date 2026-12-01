@@ -24,6 +24,7 @@ import {
   calculateLegacyStatusHealing,
   type LegacyCombatStatusEffect,
   isLegacyCombatUnitDisabled,
+  consumeLegacyIncapacitatingStatusTurn,
   applyLegacyStatusStatModifiers,
 } from '../../engine/adapters/combat/status-effect-adapter'
 
@@ -2980,8 +2981,11 @@ export async function runDungeon(
         isAlive: actorUnit => actorUnit.hp > 0,
         isDisabled: isUnitStunned,
         onDisabled: actorUnit => {
+          const disabledByStun = actorUnit.statusEffects?.some(se => se.type === 'stun' && se.remainingRounds > 0) ?? false
+          actorUnit.statusEffects = [...consumeLegacyIncapacitatingStatusTurn(actorUnit.statusEffects ?? [])]
+          emitUnitStateChanged(roundCtx, actorUnit, { statusEffects: actorUnit.statusEffects.map(effect => ({ ...effect })) })
           addLog(log, 'condition_change', round, lvl.number, 'combat',
-            `${actorUnit.name} está ${actorUnit.statusEffects?.find(se => se.type === 'stun') ? 'aturdido' : 'congelado'} — salta turno`,
+            `${actorUnit.name} está ${disabledByStun ? 'aturdido' : 'congelado'} — salta turno`,
             { target: actorUnit.name })
         },
         execute: (actorUnit, actor, ai, actorCount) => {
