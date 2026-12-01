@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { calcHpMax, calcMpMax, type HeroAttrs, type SkillFormula } from '@/lib/combat-engine/formulas'
 import { mergeHeroAttrs, normalizeLegacyCombatFormula } from '@/lib/dungeon-helpers'
-import { runDungeon, type HeroData } from '@/lib/combat-engine/dungeon-runner'
+import { runDungeon, type DungeonData, type HeroData } from '@/lib/combat-engine/dungeon-runner'
 import { createSeededRandom } from '@/engine/core/random/random-source'
 import { createAdventureCombatDungeon } from '@/lib/adventures/combat-adapter'
 import type { AdventureStepEnemy } from '@/lib/adventures/types'
@@ -198,6 +198,31 @@ function makeStarterHero(heroClass: StarterClass): HeroData {
       action: { skillId: heroClass.heal.skillId, targetPos: 'auto', targetType: 'most_injured_ally' },
     })
   }
+  skills.push(
+    {
+      skillId: 1090,
+      slug: 'organization',
+      type: 'passive',
+      name: 'Organización',
+      icon: '🧭',
+      effect: 'speed_up',
+      multiplier: 1,
+      manaCost: 0,
+      rank: 1,
+    },
+    {
+      skillId: 1091,
+      slug: 'tomar-pocion',
+      type: 'active',
+      name: 'Tomar poción',
+      icon: '🧪',
+      effect: 'use_potion',
+      multiplier: 1,
+      manaCost: 0,
+      rank: 1,
+      tags: ['consumable', 'healing'],
+    },
+  )
   roundRules.push({
     priority: heroClass.heal ? 2 : 1,
     condition: { type: 'always' },
@@ -216,11 +241,13 @@ function makeStarterHero(heroClass: StarterClass): HeroData {
     equipStats: heroClass.equipStats,
     combatProfile: {
       position: heroClass.position,
+      initiativeSkill: 'organization',
       prelimRules: [],
       roundRules,
       defenseSkills: { [heroClass.defense.category]: heroClass.defense.skillId },
     },
     skills,
+    consumables: [{ heroItemId: 'starter-potion', itemId: 999, healHp: 50 }],
   }
 }
 
@@ -322,5 +349,75 @@ describe('First adventure — cumulative combat path simulation', () => {
         expect(fullAdventureWins).toBeGreaterThanOrEqual(16)
       })
     }
+  }
+})
+
+
+const trainingSummary: string[] = []
+const TRAINING_WOLF: AdventureStepEnemy = {
+  name: 'Lobo Hambriento',
+  icon: '🐺',
+  hp: 30,
+  mp: 0,
+  atk: 8,
+  def: 4,
+  dx: 12,
+  ag: 10,
+  pe: 8,
+  level: 1,
+  damageType: 'physical',
+}
+
+describe('Campo de Entrenamiento — solo con héroes iniciales', () => {
+  afterAll(() => {
+    process.stdout.write('\\n--- Campo de Entrenamiento: 20 recorridos completos por clase ---\\n')
+    for (const line of trainingSummary) process.stdout.write(line + '\\n')
+    process.stdout.write('\\n')
+  })
+
+  for (const [classIndex, heroClass] of STARTER_CLASSES.entries()) {
+    it(`${heroClass.name} completa las dos etapas contra uno y dos lobos`, async () => {
+      const hero = makeStarterHero(heroClass)
+      const firstDungeon = createAdventureCombatDungeon('Campo de Entrenamiento', [TRAINING_WOLF])
+      const secondDungeon = createAdventureCombatDungeon('Campo de Entrenamiento', [TRAINING_WOLF, TRAINING_WOLF])
+      const firstLevel = firstDungeon.levels[0]
+      const secondLevel = secondDungeon.levels[0]
+      if (!firstLevel || !secondLevel) throw new Error('Campo de Entrenamiento requires both seeded stages')
+
+      const trainingDungeon: DungeonData = {
+        ...firstDungeon,
+        name: 'Campo de Entrenamiento',
+        levels: [
+          { ...firstLevel, number: 1 },
+          { ...secondLevel, number: 2 },
+        ],
+      }
+      let firstStageWins = 0
+      let fullClears = 0
+      let finalHpTotal = 0
+      let totalRounds = 0
+
+      for (let run = 0; run < RUNS_PER_MATCHUP; run += 1) {
+        const seed = 9_000_000 + (classIndex + 1) * 1_000 + run + 1
+        const result = await runDungeon(
+          [structuredClone(hero)],
+          structuredClone(trainingDungeon),
+          { random: createSeededRandom(seed) },
+        )
+        if (result.levelResults[0]?.victory) firstStageWins += 1
+        if (result.victory) fullClears += 1
+        finalHpTotal += result.heroesFinalState[0]?.hp ?? 0
+        totalRounds += result.totalRounds
+      }
+
+      const winRate = Math.round((fullClears / RUNS_PER_MATCHUP) * 100)
+      const averageHp = Math.round(finalHpTotal / RUNS_PER_MATCHUP)
+      const averageRounds = (totalRounds / RUNS_PER_MATCHUP).toFixed(1)
+      trainingSummary.push(
+        `  ${heroClass.name.padEnd(9)}: etapa 1 ${firstStageWins}/${RUNS_PER_MATCHUP}; recorrido completo ${fullClears}/${RUNS_PER_MATCHUP} (${winRate}%), HP final medio ${averageHp}, rondas ${averageRounds}`,
+      )
+      expect(firstStageWins).toBeGreaterThanOrEqual(16)
+      expect(fullClears).toBeGreaterThanOrEqual(16)
+    })
   }
 })
