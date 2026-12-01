@@ -5,6 +5,7 @@ import { getActiveHeroByUserId } from "@/lib/hero-utils"
 import { computeDefenseForHero } from "@/lib/combat-engine/hero-stats"
 import { buildHeroData } from "@/lib/dungeon-helpers"
 import { calculateEffectiveResourceMaxima } from "@/engine/core/stats/derived-stats"
+import { regenerateHeroResources } from "@/lib/hero-resource-regeneration"
 
 export async function GET() {
   const session = await auth()
@@ -26,20 +27,23 @@ export async function GET() {
     return NextResponse.json({ error: "No tenés un héroe. Creá uno primero." }, { status: 404 })
   }
 
+  const regeneratedResources = await regenerateHeroResources(hero.id)
+  const currentHero = regeneratedResources ? { ...hero, ...regeneratedResources } : hero
+
   // Match the combat loadout pipeline: equipped item stats, overrides, runes and upgrades.
-  const profile = hero.combatProfiles?.find((p: any) => p.dungeonLevel === null)
-    ?? hero.combatProfiles?.[0]
+  const profile = currentHero.combatProfiles?.find((p: any) => p.dungeonLevel === null)
+    ?? currentHero.combatProfiles?.[0]
     ?? null
-  const combatHero = await buildHeroData(hero, profile)
+  const combatHero = await buildHeroData(currentHero, profile)
   const equipStats = combatHero.equipStats ?? {}
-  const defData = computeDefenseForHero({ ...hero, equipStats })
+  const defData = computeDefenseForHero({ ...currentHero, equipStats })
   const effectiveResources = calculateEffectiveResourceMaxima({
-    baseHpMax: hero.hpMax,
-    baseMpMax: hero.mpMax,
-    level: hero.level,
-    baseAttributes: hero.attrs as Record<string, number>,
+    baseHpMax: currentHero.hpMax,
+    baseMpMax: currentHero.mpMax,
+    level: currentHero.level,
+    baseAttributes: currentHero.attrs as Record<string, number>,
     effectiveAttributes: Object.fromEntries(
-      Object.entries(hero.attrs as Record<string, number>).map(([key, value]) => [key, value + (equipStats[key] ?? 0)])
+      Object.entries(currentHero.attrs as Record<string, number>).map(([key, value]) => [key, value + (equipStats[key] ?? 0)])
     ),
     equipmentHp: equipStats.hp,
     equipmentMp: equipStats.mp,
@@ -47,7 +51,7 @@ export async function GET() {
   })
 
   return NextResponse.json({
-    ...hero,
+    ...currentHero,
     computedDefense: defData.values,
     computedHpMax: effectiveResources.hpMax,
     computedMpMax: effectiveResources.mpMax,

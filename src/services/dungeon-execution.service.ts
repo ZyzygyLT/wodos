@@ -71,6 +71,7 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
         fame: { increment: fameShares[index] },
         hpCurrent: fs.hp,
         mpCurrent: fs.mp,
+        lastResourceRegenerationAt: new Date(),
         dungeonRegisteredId: null,
       },
     })

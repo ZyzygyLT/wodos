@@ -43,8 +43,11 @@ export async function recoverStaleDungeonRuns() {
       })
       if (finalized.count !== 1) return
       await tx.hero.updateMany({
-        where: { id: { in: participantIds }, dungeonRegisteredId: run.id },
-        data: { dungeonRegisteredId: null },
+        where: {
+          id: { in: participantIds },
+          OR: [{ dungeonRegisteredId: run.id }, { dungeonRegisteredId: null }],
+        },
+        data: { dungeonRegisteredId: null, lastResourceRegenerationAt: new Date() },
       })
       logger.warn('dungeon-recovery', `Expedición ${run.id} finalizada por expiración de ejecución`)
     })

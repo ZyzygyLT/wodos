@@ -247,6 +247,7 @@ model Hero {
   adventureEnergy          Int                     @default(100)
   adventureEnergyMax       Int                     @default(100)
   lastEnergyRechargeAt     DateTime?
+  lastResourceRegenerationAt DateTime @default(now())
   onboardingDone           Boolean                 @default(false)
   pushToken                String?
   lastLoginAt              DateTime?
