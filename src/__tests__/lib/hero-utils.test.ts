@@ -1,11 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 
-const { mergeAttrs, createHero, getActiveHeroByUserId, setActiveHeroForUser } = await import('@/lib/hero-utils')
+const { mergeAttrs, getActiveHeroByUserId, setActiveHeroForUser } = await import('@/lib/hero-utils')
 const { default: db } = await import('@/lib/db')
+const { createHero } = await vi.importActual<typeof import('@/lib/hero-utils')>('@/lib/hero-utils')
+type MockModel = {
+  findUnique: Mock
+  findFirst: Mock
+  findMany: Mock
+  count: Mock
+  update: Mock
+  updateMany: Mock
+  create: Mock
+  createMany: Mock
+}
 const prisma = db as unknown as {
-  user: { findUnique: Mock; updateMany: Mock; update: Mock }
-  hero: { findFirst: Mock }
+  user: Pick<MockModel, 'findUnique' | 'updateMany' | 'update'>
+  hero: Pick<MockModel, 'findFirst' | 'count' | 'create'>
+  class: Pick<MockModel, 'findUnique'>
+  race: Pick<MockModel, 'findUnique'>
+  skill: Pick<MockModel, 'findMany' | 'findFirst'>
+  item: Pick<MockModel, 'findMany'>
+  heroSkill: Pick<MockModel, 'createMany'>
 }
 
 describe('mergeAttrs', () => {
@@ -138,7 +154,7 @@ describe('setActiveHeroForUser', () => {
 describe('createHero starter loadout', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('grants the generic potion skill together with class starter skills', async () => {
+  it('grants generic initiative and potion skills together with class starter skills', async () => {
     const starterAttack = {
       id: 101,
       type: 'active',
@@ -148,10 +164,11 @@ describe('createHero starter loadout', () => {
       goldCost: 0,
       tags: ['melee'],
     }
+    const organizationSkill = { id: 908, effect: 'speed_up', slug: 'organization' }
     const potionSkill = { id: 909, effect: 'use_potion', slug: 'tomar-pocion' }
     const createdHero = { id: 'hero-created' }
 
-    ;(db as any).class.findUnique.mockResolvedValue({
+    prisma.class.findUnique.mockResolvedValue({
       id: 1,
       slug: 'guerrero',
       position: 'front',
@@ -159,30 +176,31 @@ describe('createHero starter loadout', () => {
       baseAttrs: { st: 10, co: 8, in: 4, dx: 6, ch: 3, ag: 4, pe: 4, wi: 3 },
       skills: [starterAttack],
     })
-    ;(db as any).race.findUnique.mockResolvedValue({
+    prisma.race.findUnique.mockResolvedValue({
       id: 1,
       attrMods: { st: 1, co: 1, in: 1, dx: 1, ch: 1, ag: 1, pe: 1, wi: 1 },
     })
-    ;(db as any).user.findUnique.mockResolvedValue({ currentHeroId: null, maxHeroes: 1 })
-    ;(db as any).hero.count.mockResolvedValue(0)
-    ;(db as any).skill.findMany.mockResolvedValue([])
-    ;(db as any).skill.findFirst
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(potionSkill)
-    ;(db as any).hero.create.mockResolvedValue(createdHero)
-    ;(db as any).hero.findFirst.mockResolvedValue(createdHero)
-    ;(db as any).item.findMany.mockResolvedValue([])
-    ;(db as any).heroSkill.createMany.mockResolvedValue({ count: 2 })
+    prisma.user.findUnique.mockResolvedValue({ currentHeroId: null, maxHeroes: 1 })
+    prisma.hero.count.mockResolvedValue(0)
+    prisma.skill.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([organizationSkill, potionSkill])
+    prisma.skill.findFirst.mockResolvedValue(null)
+    prisma.hero.create.mockResolvedValue(createdHero)
+    prisma.hero.findFirst.mockResolvedValue(createdHero)
+    prisma.item.findMany.mockResolvedValue([])
+    prisma.heroSkill.createMany.mockResolvedValue({ count: 3 })
 
     await createHero('user-1', 'Test Hero', 1, 1)
 
-    const initialSkills = (db as any).heroSkill.createMany.mock.calls[0][0].data
+    const initialSkills = prisma.heroSkill.createMany.mock.calls[0][0].data
     expect(initialSkills).toEqual([
       { heroId: 'hero-created', skillId: 101 },
+      { heroId: 'hero-created', skillId: 908 },
       { heroId: 'hero-created', skillId: 909 },
     ])
-    expect((db as any).skill.findFirst).toHaveBeenNthCalledWith(2, {
-      where: { classId: null, slug: 'tomar-pocion' },
+    expect(prisma.skill.findMany).toHaveBeenNthCalledWith(2, {
+      where: { classId: null, slug: { in: ['organization', 'tomar-pocion'] } },
     })
   })
 })

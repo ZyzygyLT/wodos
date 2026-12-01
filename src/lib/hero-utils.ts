@@ -98,10 +98,10 @@ export async function createHero(userId: string, name: string, classId: number, 
     const classDefense = await tx.skill.findFirst({
       where: { classId, defenseCategory: { not: null } }
     })
-    // Every new hero receives a starter health potion; grant the generic skill
-    // required by the combat engine to consume it.
-    const potionSkill = await tx.skill.findFirst({
-      where: { classId: null, slug: "tomar-pocion" }
+    // The default profile selects Organization and the starter inventory includes
+    // a health potion; grant both generic skills so those defaults are executable.
+    const genericStarterSkills = await tx.skill.findMany({
+      where: { classId: null, slug: { in: ["organization", "tomar-pocion"] } }
     })
 
     const starterSkills = cls.skills.filter(s => s.tier <= 1 || s.goldCost === 0)
@@ -151,7 +151,7 @@ export async function createHero(userId: string, name: string, classId: number, 
     })
     const initialSkillIds = [
       ...starterSkills.map(s => s.id),
-      ...(potionSkill ? [potionSkill.id] : []),
+      ...genericStarterSkills.map(s => s.id),
     ]
     if (initialSkillIds.length > 0) {
       await tx.heroSkill.createMany({
