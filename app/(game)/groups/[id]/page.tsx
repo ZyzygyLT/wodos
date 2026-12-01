@@ -51,7 +51,6 @@ export default function GroupDetailPage() {
   const router = useRouter()
   const [group, setGroup] = useState<GroupDetail | null>(null)
   const [hero, setHero] = useState<{ id: string; name: string } | null>(null)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [inviteName, setInviteName] = useState("")
   const [inviting, setInviting] = useState(false)
@@ -80,8 +79,6 @@ export default function GroupDetailPage() {
       }
     } catch (e: any) {
       setError(e.message || "Error al cargar")
-    } finally {
-      setLoading(false)
     }
   }, [groupId, router])
 
@@ -181,7 +178,7 @@ export default function GroupDetailPage() {
     }
   }
 
-  if (loading) {
+  if (!group && !error) {
     return (
       <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400">Cargando...</div>
     )
