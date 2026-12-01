@@ -681,3 +681,274 @@ describe('Bosque Oscuro — sensibilidad al tamaño del grupo', () => {
     })
   }
 })
+
+
+/**
+ * Cuevas Olvidadas is the next production dungeon after Bosque Oscuro.
+ * This diagnostic uses minimum-entry level 2 heroes with unspent level-up
+ * attribute points, matching the current progression rules.
+ */
+function makeCuevasEnemy(kind: 'bat' | 'scorpion', instanceId: number): EnemyData {
+  if (kind === 'bat') {
+    return {
+      id: instanceId,
+      name: 'Murciélago Gigante',
+      icon: '🦇',
+      hp: 25,
+      mp: 0,
+      atk: 9,
+      def: 3,
+      dx: 14,
+      ag: 12,
+      pe: 14,
+      level: 2,
+      baseLevel: 2,
+      growthFactor: 1.2,
+      position: 'front',
+      damageType: 'physical',
+      ai: { type: 'weakest' },
+      skills: [
+        {
+          skillId: 9003,
+          name: 'Organización',
+          icon: '🧭',
+          type: 'passive',
+          effect: 'speed_up',
+          multiplier: 1,
+          manaCost: 0,
+        },
+        {
+          skillId: 9004,
+          name: 'Escupir Veneno',
+          icon: '💚',
+          type: 'active',
+          effect: 'attack',
+          multiplier: 1.2,
+          manaCost: 0,
+          cooldownRounds: 0,
+          damageType: 'poison',
+          attackCategory: 'ranged',
+          formula: {
+            attrCoeffs: {},
+            skillRankCoeff: 0,
+            diceSides: 6,
+            diceCount: 1,
+            diceDivisor: 2,
+            flatBonus: 0,
+            damageType: 'poison',
+          },
+        },
+        {
+          skillId: 9005,
+          name: 'Vendaje Rápido',
+          icon: '🩹',
+          type: 'active',
+          effect: 'heal',
+          multiplier: 1,
+          manaCost: 0,
+          cooldownRounds: 2,
+          formula: {
+            attrCoeffs: {},
+            skillRankCoeff: 0,
+            diceSides: 0,
+            diceCount: 0,
+            flatBonus: 0,
+            healPct: 20,
+            damageType: 'light',
+          },
+        },
+      ],
+    }
+  }
+
+  return {
+    id: instanceId,
+    name: 'Escorpión de Arena',
+    icon: '🦂',
+    hp: 40,
+    mp: 5,
+    atk: 12,
+    def: 8,
+    dx: 8,
+    ag: 6,
+    pe: 7,
+    level: 3,
+    baseLevel: 3,
+    growthFactor: 1.3,
+    position: 'front',
+    damageType: 'physical',
+    ai: { type: 'weakest' },
+    skills: [
+      {
+        skillId: 9006,
+        name: 'Golpe Básico',
+        icon: '⚔️',
+        type: 'active',
+        effect: 'attack',
+        multiplier: 1.2,
+        manaCost: 0,
+        cooldownRounds: 0,
+        attackCategory: 'melee',
+        formula: {
+          attrCoeffs: {},
+          skillRankCoeff: 0,
+          diceSides: 6,
+          diceCount: 1,
+          diceDivisor: 2,
+          flatBonus: 0,
+          damageType: 'physical',
+        },
+      },
+      {
+        skillId: 9007,
+        name: 'Esquivar',
+        icon: '💨',
+        type: 'passive',
+        effect: 'defense',
+        multiplier: 1,
+        manaCost: 0,
+        defenseCategory: 'ranged',
+      },
+    ],
+  }
+}
+
+function makeCuevasOlvidadasDungeon(): DungeonData {
+  const stage = (
+    number: number,
+    batCount: number,
+    scorpionCount: number,
+    locationName: string,
+    epReward: number,
+    goldReward: number,
+  ) => {
+    let instanceId = 300 + number * 100
+    const enemies: EnemyData[] = []
+    for (let index = 0; index < batCount; index += 1) {
+      enemies.push(makeCuevasEnemy('bat', instanceId++))
+    }
+    for (let index = 0; index < scorpionCount; index += 1) {
+      enemies.push(makeCuevasEnemy('scorpion', instanceId++))
+    }
+    return { number, locationName, enemies, epReward, goldReward }
+  }
+
+  return {
+    id: 9002,
+    name: 'Cuevas Olvidadas',
+    recommendedLevel: 4,
+    difficulty: 2,
+    epReward: 35,
+    goldReward: 80,
+    fameReward: 3,
+    lootTable: [],
+    levels: [
+      stage(1, 2, 0, 'Entrada de la Cueva', 10, 25),
+      stage(2, 2, 1, 'Cámaras Internas', 12, 30),
+      stage(3, 1, 2, 'Santuario Olvidado', 13, 25),
+    ],
+  }
+}
+
+function makeMinimumEntryHero(heroClass: StarterClass): HeroData {
+  const hero = makeStarterHero(heroClass)
+  const attrs = hero.attrs as HeroAttrs
+  const hpMax = calcHpMax(attrs, 2)
+  const mpMax = calcMpMax(attrs)
+  return {
+    ...hero,
+    level: 2,
+    hpMax,
+    mpMax,
+    hpCurrent: hpMax,
+    mpCurrent: mpMax,
+  }
+}
+
+const cavesSoloSummary: string[] = []
+
+describe('Cuevas Olvidadas — diagnóstico de entrada mínima en solitario', () => {
+  afterAll(() => {
+    process.stdout.write('\n--- Cuevas Olvidadas real: nivel mínimo de entrada, solitario ---\n')
+    for (const line of cavesSoloSummary) process.stdout.write(line + '\n')
+    process.stdout.write('\n')
+  })
+
+  for (const [classIndex, heroClass] of STARTER_CLASSES.entries()) {
+    it(`${heroClass.name} contra Cuevas Olvidadas al nivel 2`, async () => {
+      const hero = makeMinimumEntryHero(heroClass)
+      const dungeon = makeCuevasOlvidadasDungeon()
+      const startingHp = hero.hpMax
+      let firstStageWins = 0
+      let fullClears = 0
+      let finalHpTotal = 0
+      let finalMpTotal = 0
+      let totalRounds = 0
+
+      for (let run = 0; run < RUNS_PER_MATCHUP; run += 1) {
+        const result = await runDungeon(
+          [structuredClone(hero)],
+          structuredClone(dungeon),
+          { random: createSeededRandom(15_000_000 + (classIndex + 1) * 1_000 + run + 1) },
+        )
+        if (result.levelResults[0]?.victory) firstStageWins += 1
+        if (result.victory) fullClears += 1
+        finalHpTotal += result.heroesFinalState[0]?.hp ?? 0
+        finalMpTotal += result.heroesFinalState[0]?.mp ?? 0
+        totalRounds += result.totalRounds
+        expect(result.heroesFinalState).toHaveLength(1)
+        expect(result.heroesFinalState[0]?.hp ?? 0).toBeGreaterThanOrEqual(0)
+      }
+
+      const winRate = Math.round((fullClears / RUNS_PER_MATCHUP) * 100)
+      const averageHp = Math.round(finalHpTotal / RUNS_PER_MATCHUP)
+      const averageMp = Math.round(finalMpTotal / RUNS_PER_MATCHUP)
+      const averageRounds = (totalRounds / RUNS_PER_MATCHUP).toFixed(1)
+      cavesSoloSummary.push(
+        `  ${heroClass.name.padEnd(9)}: etapa 1 ${firstStageWins}/${RUNS_PER_MATCHUP}; recorrido ${fullClears}/${RUNS_PER_MATCHUP} (${winRate}%), HP ${averageHp}/${startingHp}, MP medio ${averageMp}, rondas ${averageRounds}`,
+      )
+    })
+  }
+})
+
+const cavesPartySummary: string[] = []
+
+describe('Cuevas Olvidadas — grupo de cinco al nivel mínimo de entrada', () => {
+  afterAll(() => {
+    process.stdout.write('\n--- Cuevas Olvidadas real: grupo de cinco, nivel 2 ---\n')
+    for (const line of cavesPartySummary) process.stdout.write(line + '\n')
+    process.stdout.write('\n')
+  })
+
+  it('mide la progresión del grupo de referencia', async () => {
+    const party = BOSQUE_REFERENCE_PARTY.map((heroClass, index) => makeMinimumEntryHero(heroClass))
+      .map((hero, index) => ({ ...hero, id: `caves-party-${index + 1}`, name: `${hero.name} ${index + 1}` }))
+    const dungeon = makeCuevasOlvidadasDungeon()
+    const startingHp = party.reduce((sum, hero) => sum + hero.hpMax, 0)
+    let firstStageWins = 0
+    let fullClears = 0
+    let finalHpTotal = 0
+    let totalRounds = 0
+
+    for (let run = 0; run < RUNS_PER_MATCHUP; run += 1) {
+      const result = await runDungeon(
+        structuredClone(party),
+        structuredClone(dungeon),
+        { random: createSeededRandom(16_000_000 + run + 1) },
+      )
+      if (result.levelResults[0]?.victory) firstStageWins += 1
+      if (result.victory) fullClears += 1
+      finalHpTotal += result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
+      totalRounds += result.totalRounds
+      expect(result.heroesFinalState).toHaveLength(5)
+      expect(result.heroesFinalState.every(hero => hero.hp >= 0)).toBe(true)
+    }
+
+    const winRate = Math.round((fullClears / RUNS_PER_MATCHUP) * 100)
+    const averageHp = Math.round(finalHpTotal / RUNS_PER_MATCHUP)
+    const averageRounds = (totalRounds / RUNS_PER_MATCHUP).toFixed(1)
+    cavesPartySummary.push(
+      `  Grupo 5: etapa 1 ${firstStageWins}/${RUNS_PER_MATCHUP}; recorrido ${fullClears}/${RUNS_PER_MATCHUP} (${winRate}%), HP conjunto ${averageHp}/${startingHp}, rondas ${averageRounds}`,
+    )
+  })
+})
