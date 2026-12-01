@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
-import { lockAndValidateGroupComposition, markInstantDungeonExecutionFailed, snapshotConsumablesStillExist } from "@/services/dungeon-registration.service"
+import { equipmentSnapshotStillMatches, lockAndValidateGroupComposition, markInstantDungeonExecutionFailed, snapshotConsumablesStillExist } from "@/services/dungeon-registration.service"
+import { createEquipmentFingerprint } from "@/lib/dungeon-helpers"
 import type { HeroData } from "@/lib/combat-engine/dungeon-runner"
 import { mockDb } from "../setup"
 
@@ -64,6 +65,59 @@ describe("lockAndValidateGroupComposition", () => {
     await expect(lockAndValidateGroupComposition(tx as never, "group-1", ["hero-1", "hero-2"])).resolves.toBe(false)
 
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("equipmentSnapshotStillMatches", () => {
+  const originalItems = [{
+    id: "equipped-1",
+    itemId: 17,
+    equipped: true,
+    slot: "mainHand",
+    upgradeLevel: 3,
+    runesIn: [{ slotIndex: 0, itemId: 91 }],
+  }]
+
+  it("accepts the same equipped items, upgrades and runes that produced the snapshot", async () => {
+    const heroesData = [{
+      id: "hero-1",
+      equipmentFingerprint: createEquipmentFingerprint(originalItems),
+    }] as unknown as HeroData[]
+    const tx = {
+      heroItem: { findMany: vi.fn().mockResolvedValue(originalItems.map(item => ({ ...item, heroId: "hero-1" }))) },
+    }
+
+    await expect(equipmentSnapshotStillMatches(tx as never, heroesData)).resolves.toBe(true)
+    expect(tx.heroItem.findMany).toHaveBeenCalledWith({
+      where: { heroId: { in: ["hero-1"] }, equipped: true },
+      select: {
+        id: true, heroId: true, itemId: true, equipped: true,
+        slot: true, upgradeLevel: true, runesIn: true,
+      },
+    })
+  })
+
+  it.each([
+    ["replacement", [{ ...originalItems[0], id: "equipped-2" }]],
+    ["upgrade", [{ ...originalItems[0], upgradeLevel: 4 }]],
+    ["rune", [{ ...originalItems[0], runesIn: [{ slotIndex: 0, itemId: 92 }] }]],
+    ["slot", [{ ...originalItems[0], slot: "offHand" }]],
+  ])("rejects a stale %s snapshot", async (_change, changedItems) => {
+    const heroesData = [{
+      id: "hero-1",
+      equipmentFingerprint: createEquipmentFingerprint(originalItems),
+    }] as unknown as HeroData[]
+    const tx = {
+      heroItem: { findMany: vi.fn().mockResolvedValue(changedItems.map(item => ({ ...item, heroId: "hero-1" }))) },
+    }
+
+    await expect(equipmentSnapshotStillMatches(tx as never, heroesData)).resolves.toBe(false)
+  })
+
+  it("rejects snapshots created without an equipment fingerprint", async () => {
+    const tx = { heroItem: { findMany: vi.fn() } }
+    await expect(equipmentSnapshotStillMatches(tx as never, [{ id: "hero-1" } as HeroData])).resolves.toBe(false)
+    expect(tx.heroItem.findMany).not.toHaveBeenCalled()
   })
 })
 

@@ -12,6 +12,30 @@ import { getDefaultCombatSkillId } from '@/engine/core/skills/skill-availability
 import { calculateEffectiveResourceMaxima } from '@/engine/core/stats/derived-stats'
 import type { SkillFormula } from '@/lib/combat-engine/formulas'
 
+export type EquipmentFingerprintItem = {
+  id: string
+  itemId: number
+  equipped: boolean
+  slot: string | null
+  upgradeLevel: number | null
+  runesIn: unknown
+}
+
+/** Stable identity for the equipped build; inventory-only items do not affect combat stats. */
+export function createEquipmentFingerprint(items: readonly EquipmentFingerprintItem[]): string {
+  const equipped = items
+    .filter(item => item.equipped)
+    .map(item => ({
+      id: item.id,
+      itemId: item.itemId,
+      slot: item.slot ?? null,
+      upgradeLevel: item.upgradeLevel ?? null,
+      runesIn: item.runesIn ?? null,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id))
+  return JSON.stringify(equipped)
+}
+
 export function mergeHeroAttrs(heroData: Pick<HeroData, 'attrs' | 'equipStats'>): Record<string, number> {
   const merged: Record<string, number> = {}
   const keys = ['st', 'co', 'in', 'dx', 'ch', 'ag', 'pe', 'wi']
@@ -382,6 +406,7 @@ export async function buildHeroData(hero: any, profile: any, options: BuildHeroD
       ...(hs.skill.effect === 'heal' ? { healPct: hs.skill.formula?.healPct ?? 20 } : {}),
     })),
     equipStats,
+    equipmentFingerprint: createEquipmentFingerprint((hero.items ?? []) as EquipmentFingerprintItem[]),
     consumables: (hero.items ?? []).flatMap((hi: any) => {
       if (hi.item.category !== 'consumable') return []
       const healing = normalizeConsumableStats(hi.item.stats)

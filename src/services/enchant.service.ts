@@ -45,6 +45,20 @@ export async function processEnchant(userId: string, heroItemId: string): Promis
   const newLevel = success ? currentLevel + 1 : currentLevel
   try {
     await db.$transaction(async tx => {
+      // Share the hero-first lock order with expedition reservations and inventory mutations.
+      await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${hero.id} FOR UPDATE`
+      const activeRun = await tx.dungeonRun.findFirst({
+        where: {
+          status: { in: ["registered", "running"] },
+          OR: [
+            { heroId: hero.id },
+            { participants: { some: { heroId: hero.id } } },
+          ],
+        },
+        select: { id: true },
+      })
+      if (activeRun) throw new Error("ENCHANT_EXPEDITION_ACTIVE")
+
       await assertHeroItemNotListed(tx, hi.id, hero.id)
       if (success) {
         // Claim this exact upgrade level first. Concurrent requests for the same
@@ -79,6 +93,9 @@ export async function processEnchant(userId: string, heroItemId: string): Promis
       }
       if (error.message === "ITEM_NOT_FOUND") {
         return { ok: false, error: "Item no encontrado", status: 404 }
+      }
+      if (error.message === "ENCHANT_EXPEDITION_ACTIVE") {
+        return { ok: false, error: "No podés mejorar objetos mientras participás en una expedición activa.", status: 409 }
       }
       if (error.message === "ENCHANT_STALE_LEVEL") {
         return { ok: false, error: "El item cambió mientras se procesaba la mejora. Actualizá el inventario e intentá de nuevo.", status: 409 }

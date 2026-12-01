@@ -88,6 +88,8 @@ export interface HeroData {
   }
   skills: Array<{ skillId: number; slug?: string; type?: 'basic' | 'active' | 'passive'; multiplier: number; manaCost: number; healPct?: number; cooldownRounds?: number; effect?: string; rank?: number; formula?: SkillFormula; tags?: string[]; name?: string; icon?: string }>
   equipStats?: Record<string, number>
+  /** Fingerprint of equipped item rows used to build this expedition participant. */
+  equipmentFingerprint?: string
   consumables?: Array<{ heroItemId: string; itemId: number; healHp?: number; healMp?: number }>
   /** Inventory row IDs removed by this in-memory simulation. */
   consumedConsumableIds?: string[]

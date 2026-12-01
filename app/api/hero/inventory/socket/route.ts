@@ -9,6 +9,21 @@ import { assertHeroItemNotListed } from "@/services/bazar-item-guard"
 
 type SocketEntry = { slotIndex: number; itemId: number }
 
+async function lockHeroAndCheckExpedition(tx: any, heroId: string): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${heroId} FOR UPDATE`
+  const activeRun = await tx.dungeonRun.findFirst({
+    where: {
+      status: { in: ["registered", "running"] },
+      OR: [
+        { heroId },
+        { participants: { some: { heroId } } },
+      ],
+    },
+    select: { id: true },
+  })
+  if (activeRun) throw new Error("SOCKET_EXPEDITION_ACTIVE")
+}
+
 function parseRunesIn(value: unknown): SocketEntry[] | null {
   if (!Array.isArray(value)) return null
   const entries: SocketEntry[] = []
@@ -71,6 +86,8 @@ export async function POST(req: NextRequest) {
 
   try {
     await db.$transaction(async tx => {
+      // Use the same hero-first lock order as expedition reservations and equipment changes.
+      await lockHeroAndCheckExpedition(tx, hero.id)
       // Lock both rows in a stable order before reading or changing their state.
       await tx.$queryRaw`SELECT id FROM hero_items WHERE id IN (${heroItemId}, ${runeHeroItemId}) ORDER BY id FOR UPDATE`
 
@@ -115,6 +132,7 @@ export async function POST(req: NextRequest) {
       TARGET_NOT_FOUND: { error: "Item no encontrado", status: 404 },
       ITEM_NOT_FOUND: { error: "Item no encontrado", status: 404 },
       ITEM_LISTED: { error: "No podés modificar las runas de un objeto mientras esté publicado en el bazar.", status: 409 },
+      SOCKET_EXPEDITION_ACTIVE: { error: "No podés insertar ni retirar runas mientras participás en una expedición activa.", status: 409 },
       RUNE_NOT_FOUND: { error: "Runa no encontrada", status: 404 },
       NO_RUNE_SLOTS: { error: "Este objeto no tiene espacios para runas", status: 400 },
       INVALID_SLOT: { error: "Slot inválido", status: 400 },
@@ -153,6 +171,7 @@ export async function PUT(req: NextRequest) {
 
   try {
     await db.$transaction(async tx => {
+      await lockHeroAndCheckExpedition(tx, hero.id)
       await tx.$queryRaw`SELECT id FROM hero_items WHERE id = ${heroItemId} FOR UPDATE`
 
       const target = await tx.heroItem.findFirst({
@@ -187,6 +206,7 @@ export async function PUT(req: NextRequest) {
       TARGET_NOT_FOUND: { error: "Item no encontrado", status: 404 },
       ITEM_NOT_FOUND: { error: "Item no encontrado", status: 404 },
       ITEM_LISTED: { error: "No podés modificar las runas de un objeto mientras esté publicado en el bazar.", status: 409 },
+      SOCKET_EXPEDITION_ACTIVE: { error: "No podés insertar ni retirar runas mientras participás en una expedición activa.", status: 409 },
       INVALID_SLOT: { error: "Slot inválido", status: 400 },
       INVALID_RUNE_DATA: { error: "Los datos de runas del objeto son inválidos", status: 409 },
       SLOT_EMPTY: { error: "Slot vacío", status: 409 },

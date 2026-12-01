@@ -1,7 +1,7 @@
 import db from '@/lib/db'
 import type { Prisma } from '@/generated/prisma'
 import { runDungeon, HeroData, RunResult } from '@/lib/combat-engine/dungeon-runner'
-import { buildHeroData, enrichDungeonLevels, loadGroupParticipants, hasHeroRunDungeonToday, hasGroupRunDungeonToday, snapshotDungeonParticipant } from '@/lib/dungeon-helpers'
+import { buildHeroData, createEquipmentFingerprint, enrichDungeonLevels, loadGroupParticipants, hasHeroRunDungeonToday, hasGroupRunDungeonToday, snapshotDungeonParticipant } from '@/lib/dungeon-helpers'
 import type { LevelUpResult } from '@/lib/level-up'
 import { persistRunResult, processDungeonRunPostProcessing } from '@/services/dungeon-execution.service'
 import { calcClanBonuses } from "@/lib/clan/upgrades"
@@ -157,6 +157,9 @@ export async function processInstantDungeon(params: InstantRunParams): Promise<{
   if ('compositionConflict' in reservation) {
     return { ok: false, error: 'La composición del grupo cambió mientras preparabas la expedición. Actualizá y volvé a registrarte.', status: 409 }
   }
+  if ('equipmentConflict' in reservation) {
+    return { ok: false, error: 'El equipo cambió mientras preparabas la expedición. Actualizá el inventario y volvé a registrarte.', status: 409 }
+  }
   const runId = reservation.runId
 
   // Evaluate the daily bonus after reservation so concurrent runs cannot both claim first-of-day.
@@ -254,6 +257,11 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
       await lockHeroes(tx, participantIds)
     }
 
+    // Revalidate the exact equipped build after acquiring participant locks.
+    if (!(await equipmentSnapshotStillMatches(tx, groupResult.heroesData))) {
+      return { equipmentConflict: true as const }
+    }
+
     // Reconcile the preloaded snapshot after acquiring participant locks. A potion
     // may have been consumed between loadCombatGroup() and this transaction.
     if (!(await snapshotConsumablesStillExist(tx, groupResult.heroesData))) {
@@ -348,11 +356,49 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
   if ('compositionConflict' in run) {
     return { ok: false, error: 'La composición del grupo cambió mientras preparabas la expedición. Actualizá y volvé a registrarte.', status: 409 }
   }
+  if ('equipmentConflict' in run) {
+    return { ok: false, error: 'El equipo cambió mientras preparabas la expedición. Actualizá el inventario y volvé a registrarte.', status: 409 }
+  }
   if ('snapshotConflict' in run) {
     return { ok: false, error: 'El inventario cambió mientras preparabas la expedición. Actualizá y volvé a registrarte.', status: 409 }
   }
 
   return { ok: true, data: { id: run.id, dungeon: dungeon.name, status: 'registered' } }
+}
+
+export async function equipmentSnapshotStillMatches(
+  tx: Prisma.TransactionClient,
+  heroesData: HeroData[],
+): Promise<boolean> {
+  if (heroesData.length === 0 || heroesData.some(hero => typeof hero.equipmentFingerprint !== 'string')) {
+    return false
+  }
+
+  const equippedItems = await tx.heroItem.findMany({
+    where: { heroId: { in: heroesData.map(hero => hero.id) }, equipped: true },
+    select: {
+      id: true,
+      heroId: true,
+      itemId: true,
+      equipped: true,
+      slot: true,
+      upgradeLevel: true,
+      runesIn: true,
+    },
+  })
+
+  return heroesData.every(hero =>
+    createEquipmentFingerprint(equippedItems
+      .filter(item => item.heroId === hero.id)
+      .map(item => ({
+        id: item.id,
+        itemId: item.itemId,
+        equipped: item.equipped,
+        slot: item.slot,
+        upgradeLevel: item.upgradeLevel,
+        runesIn: item.runesIn,
+      }))) === hero.equipmentFingerprint
+  )
 }
 
 export async function snapshotConsumablesStillExist(
@@ -441,7 +487,7 @@ async function createInstantRunReservation(
   profile: CombatProfile | null,
   groupId: string | null | undefined,
   heroesData: HeroData[],
-): Promise<{ runId: string } | { compositionConflict: true } | null> {
+): Promise<{ runId: string } | { compositionConflict: true } | { equipmentConflict: true } | null> {
   return db.$transaction(async tx => {
     const participantIds = heroesData.map(participant => participant.id)
     if (groupId) {
@@ -451,6 +497,9 @@ async function createInstantRunReservation(
     } else {
       await lockHeroes(tx, participantIds)
     }
+
+    // Do not persist a stale equipment build if any equipped row changed before locks.
+    if (!(await equipmentSnapshotStillMatches(tx, heroesData))) return { equipmentConflict: true as const }
 
     // Do not persist a stale consumable snapshot if inventory changed before locks.
     if (!(await snapshotConsumablesStillExist(tx, heroesData))) return null
