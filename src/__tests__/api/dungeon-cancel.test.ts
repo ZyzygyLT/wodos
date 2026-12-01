@@ -45,6 +45,10 @@ describe('POST /api/dungeon/cancel', () => {
 
     expect(response.status).toBe(200)
     expect(data.cancelled).toBe(true)
+    expect(mockDb.dungeonRun.updateMany).toHaveBeenCalledWith({
+      where: { id: "run-1", status: "registered" },
+      data: { status: "failed", result: "cancelled", completesAt: expect.any(Date) },
+    })
     expect(mockDb.hero.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['hero-1', 'hero-2'] }, dungeonRegisteredId: 'run-1' },
       data: { dungeonRegisteredId: null },

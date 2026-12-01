@@ -20,11 +20,13 @@ export function ExpeditionHeader({
 }: Readonly<Props>) {
   const isVictory = result === "victory"
   const isExecutionFailure = result === "execution_failed"
+  const isCancelled = result === "cancelled"
   const isPending = result == null
-  const resultIcon = isVictory ? "🏆" : isExecutionFailure ? "⚠️" : isPending ? "⏳" : "💀"
-  const resultLabel = isVictory ? "Victoria" : isExecutionFailure ? "Ejecución fallida" : isPending ? "Resultado pendiente" : "Derrota"
-  const resultCls = isVictory ? "text-emerald-400 border-emerald-800/50" : isExecutionFailure || isPending ? "text-amber-400 border-amber-800/50" : "text-red-400 border-red-800/50"
-  const glowCls = isVictory ? "shadow-[0_0_30px_rgba(16,185,129,0.15)]" : isExecutionFailure || isPending ? "shadow-[0_0_30px_rgba(245,158,11,0.12)]" : "shadow-[0_0_30px_rgba(239,68,68,0.15)]"
+  const isWarning = isExecutionFailure || isCancelled || isPending
+  const resultIcon = isVictory ? "🏆" : isCancelled ? "🚫" : isExecutionFailure ? "⚠️" : isPending ? "⏳" : "💀"
+  const resultLabel = isVictory ? "Victoria" : isCancelled ? "Cancelada" : isExecutionFailure ? "Ejecución fallida" : isPending ? "Resultado pendiente" : "Derrota"
+  const resultCls = isVictory ? "text-emerald-400 border-emerald-800/50" : isWarning ? "text-amber-400 border-amber-800/50" : "text-red-400 border-red-800/50"
+  const glowCls = isVictory ? "shadow-[0_0_30px_rgba(16,185,129,0.15)]" : isWarning ? "shadow-[0_0_30px_rgba(245,158,11,0.12)]" : "shadow-[0_0_30px_rgba(239,68,68,0.15)]"
 
   return (
     <div className={`relative overflow-hidden rounded-xl border ${resultCls} ${glowCls}`}>
@@ -36,7 +38,7 @@ export function ExpeditionHeader({
             <span className="text-4xl">{resultIcon}</span>
             <div>
               <h1 className="text-2xl font-bold text-amber-100 tracking-wide">{dungeonName}</h1>
-              <p className={`text-lg font-semibold ${isVictory ? "text-emerald-400" : isExecutionFailure || isPending ? "text-amber-400" : "text-red-400"}`}>{resultLabel}</p>
+              <p className={`text-lg font-semibold ${isVictory ? "text-emerald-400" : isWarning ? "text-amber-400" : "text-red-400"}`}>{resultLabel}</p>
             </div>
           </div>
           {groupRun && (
@@ -47,6 +49,7 @@ export function ExpeditionHeader({
           )}
         </div>
 
+        {isCancelled && <p className="mb-3 text-sm text-amber-300">La inscripción se canceló antes de comenzar. No hubo combate ni recompensas.</p>}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <StatBox icon="🗺️" label="Niveles" value={levelsCleared ?? 0} />
           <StatBox icon="⚔️" label="Rondas" value={totalRounds ?? 0} />

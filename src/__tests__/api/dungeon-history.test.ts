@@ -87,6 +87,35 @@ describe("GET /api/dungeon/history", () => {
     })])
   })
 
+  it("preserves an explicit cancellation result in the history", async () => {
+    ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([{
+      id: "cancelled-run",
+      heroId: "hero-member",
+      groupId: null,
+      status: "failed",
+      result: "cancelled",
+      levelsCleared: 0,
+      epGained: 0,
+      goldGained: 0,
+      fameGained: 0,
+      createdAt: new Date("2026-11-28T12:00:00.000Z"),
+      dungeon: { name: "Crypt", icon: "🏰" },
+      participants: [],
+      postProcessing: null,
+    }])
+
+    const { GET } = await import("@/app/api/dungeon/history/route")
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data).toEqual([expect.objectContaining({
+      id: "cancelled-run",
+      status: "failed",
+      result: "cancelled",
+    })])
+  })
+
   it("returns 401 when unauthenticated", async () => {
     ;(auth as Mock).mockResolvedValue(null)
     const { GET } = await import("@/app/api/dungeon/history/route")

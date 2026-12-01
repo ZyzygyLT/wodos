@@ -100,18 +100,20 @@ export default function DungeonHistory() {
           {runs.map(run => {
             const isVictory = run.result === "victory"
             const isDefeat = run.result === "defeat"
+            const isCancelled = run.result === "cancelled"
             const isExecutionFailure = run.result === "execution_failed"
               || (run.status === "failed" && run.result == null)
             const resultLabel = isVictory ? "Victoria"
               : isDefeat ? "Derrota"
+              : isCancelled ? "Cancelada"
               : isExecutionFailure ? "Ejecución fallida"
               : "Resultado pendiente"
             const resultColor = isVictory ? "text-green-400"
-              : isExecutionFailure ? "text-amber-400"
+              : isExecutionFailure || isCancelled ? "text-amber-400"
               : isDefeat ? "text-red-400"
               : "text-gray-400"
             const borderColor = isVictory ? "border-green-800"
-              : isExecutionFailure ? "border-amber-800"
+              : isExecutionFailure || isCancelled ? "border-amber-800"
               : isDefeat ? "border-red-800"
               : "border-gray-700"
             return (
@@ -131,12 +133,16 @@ export default function DungeonHistory() {
                     {new Date(run.createdAt).toLocaleDateString()} {new Date(run.createdAt).toLocaleTimeString()}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-4 mt-2 text-sm text-gray-400">
-                  <span>⭐ {run.epGained == null ? "—" : `+${run.epGained}`} PE</span>
-                  <span>💰 {run.goldGained == null ? "—" : `+${run.goldGained}`} oro</span>
-                  <span>🏅 {run.fameGained == null ? "—" : `+${run.fameGained}`} fama</span>
-                  <span>🗡️ {run.levelsCleared ?? 0} niveles</span>
-                </div>
+                {isCancelled ? (
+                  <p className="mt-2 text-sm text-amber-400">Inscripción cancelada antes del inicio</p>
+                ) : (
+                  <div className="flex flex-wrap gap-4 mt-2 text-sm text-gray-400">
+                    <span>⭐ {run.epGained == null ? "—" : `+${run.epGained}`} PE</span>
+                    <span>💰 {run.goldGained == null ? "—" : `+${run.goldGained}`} oro</span>
+                    <span>🏅 {run.fameGained == null ? "—" : `+${run.fameGained}`} fama</span>
+                    <span>🗡️ {run.levelsCleared ?? 0} niveles</span>
+                  </div>
+                )}
               </a>
             )
           })}

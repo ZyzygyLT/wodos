@@ -38,7 +38,7 @@ export async function POST() {
   const cancelled = await db.$transaction(async tx => {
     const result = await tx.dungeonRun.updateMany({
       where: { id: activeRun.id, status: 'registered' },
-      data: { status: 'failed', result: 'defeat', completesAt: new Date() },
+      data: { status: 'failed', result: 'cancelled', completesAt: new Date() },
     })
     if (result.count !== 1) return false
 

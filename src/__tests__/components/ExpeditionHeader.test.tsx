@@ -21,6 +21,15 @@ describe("ExpeditionHeader result states", () => {
     expect(label.className).not.toContain("text-red-400")
   })
 
+  it("labels a cancelled registration as cancelled with the warning color", () => {
+    render(<ExpeditionHeader {...baseProps} result="cancelled" />)
+
+    const label = screen.getByText("Cancelada")
+    expect(label.className).toContain("text-amber-400")
+    expect(label.className).not.toContain("text-red-400")
+    expect(screen.getByText("La inscripción se canceló antes de comenzar. No hubo combate ni recompensas.")).toBeTruthy()
+  })
+
   it("uses the warning color while the result is pending", () => {
     render(<ExpeditionHeader {...baseProps} result={null} />)
 
