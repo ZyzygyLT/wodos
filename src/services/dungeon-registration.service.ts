@@ -238,7 +238,7 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
   const profileId = profile?.id ?? null
 
   const cm = await db.clanMember.findUnique({ where: { heroId: hero.id } })
-  const effectiveGroupId = params.groupId === null ? null : params.groupId ?? cm?.groupId ?? null ?? null
+  const effectiveGroupId = params.groupId === null ? null : params.groupId ?? cm?.groupId ?? null
 
   const groupResult = await loadCombatGroup(effectiveGroupId, hero, profile, dungeon.levelReq)
   if (!groupResult.ok) return { ok: false, error: groupResult.error!, status: groupResult.status! }
