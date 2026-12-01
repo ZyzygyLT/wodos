@@ -104,7 +104,7 @@ function SlotCell({ slot, ei, isTwoHanded, onUnequip, onEnchant, onSocket, toggl
 
 export default function InventoryPage() {
   const inv = useInventory()
-  const { hero, items, message, dismiss, toggling, sellingItem, socketItem, setSocketItem, enchantItem, setEnchantItem, enchanting, runes, socketing, usingItem, toggleEquip, socketRune, unsocketRune, doEnchant, consumeItem, startSell, confirmSell, cancelSell } = inv
+  const { hero, items, message, dismiss, toggling, sellingItem, socketItem, setSocketItem, enchantItem, setEnchantItem, enchanting, runes, socketing, usingItem, loading, error, retry, toggleEquip, socketRune, unsocketRune, doEnchant, consumeItem, startSell, confirmSell, cancelSell } = inv
   const [hoveredItem, setHoveredItem] = useState<{ item: TooltipItem; equipped?: any } | null>(null)
   const [sellPrice, setSellPrice] = useState("")
   const anchorRefs = useRef<Map<string, HTMLElement>>(new Map())
@@ -200,7 +200,18 @@ export default function InventoryPage() {
   const hpPercent = hpMax > 0 ? Math.min(100, Math.max(0, (hpCurrent / hpMax) * 100)) : 0
   const mpPercent = mpMax > 0 ? Math.min(100, Math.max(0, (mpCurrent / mpMax) * 100)) : 0
 
-  if (!hero) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
+  if (!hero && loading) return <div role="status" aria-label="Cargando inventario" className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
+  if (!hero) return (
+    <main className="min-h-screen bg-gray-950 flex items-center justify-center p-6 text-gray-200">
+      <section role="alert" className="max-w-md rounded-xl border border-red-900/60 bg-gray-900 p-6 text-center">
+        <h1 className="text-lg font-bold mb-2">No se pudo cargar el inventario</h1>
+        <p className="text-sm text-gray-400 mb-4">{error ?? "No se encontraron los datos del héroe."}</p>
+        <button type="button" onClick={retry} disabled={loading} className="rounded-lg bg-yellow-700 px-4 py-2 text-sm font-semibold hover:bg-yellow-600 disabled:opacity-50">
+          {loading ? "Reintentando..." : "Reintentar"}
+        </button>
+      </section>
+    </main>
+  )
 
   return (
     <>
