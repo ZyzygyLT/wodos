@@ -69,18 +69,38 @@ export function useTactics() {
   const unlockedSkills = heroSkills.filter(s => s.unlocked)
   const profile = selectedDungeonLevel === null ? generalProfile : currentProfile
 
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
   const fetchProfiles = useCallback(async () => {
+    setLoading(true)
+    setError(null)
     try {
       const res = await fetch("/api/tactics")
-      if (res.status === 401) return router.push("/api/auth/signin")
-      const data = await res.json()
-      setProfiles(data.profiles ?? data)
-      if (data.attrs) {
-        setHeroAttrs(data.attrs)
-        setHeroLevel(data.heroLevel ?? 1)
-        setDefenseSkillDetails(data.skills ?? [])
+      if (res.status === 401) {
+        router.push("/api/auth/signin")
+        return
       }
-    } catch (e) { logger.error('tactics', 'Failed to load data', e) }
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        const reason = typeof data.error === "string" ? data.error : `HTTP ${res.status}`
+        throw new Error(`No se pudieron cargar las tácticas: ${reason}`)
+      }
+      if (!Array.isArray(data.profiles)) {
+        throw new Error("La respuesta del servidor no contiene una lista válida de perfiles tácticos.")
+      }
+      setProfiles(data.profiles)
+      if (data.attrs && typeof data.attrs === "object" && !Array.isArray(data.attrs)) {
+        setHeroAttrs(data.attrs)
+        setHeroLevel(typeof data.heroLevel === "number" ? data.heroLevel : 1)
+        setDefenseSkillDetails(Array.isArray(data.skills) ? data.skills : [])
+      }
+    } catch (e) {
+      logger.error("tactics", "Failed to load profiles", e)
+      setError(e instanceof Error ? e.message : "No se pudieron cargar las tácticas. Comprueba tu conexión e inténtalo de nuevo.")
+    } finally {
+      setLoading(false)
+    }
   }, [router])
 
   useEffect(() => { void Promise.resolve().then(fetchProfiles) }, [fetchProfiles])
@@ -197,6 +217,9 @@ export function useTactics() {
   return {
     toast,
     profiles,
+    loading,
+    error,
+    retry: fetchProfiles,
     selectedDungeonLevel,
     setSelectedDungeonLevel,
     saving,

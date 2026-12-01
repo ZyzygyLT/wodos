@@ -54,7 +54,7 @@ function getRoundCombinedId(rule: RoundRule): string {
 export default function TacticsEditor() {
   const t = useTactics()
   const {
-    toast, profiles, selectedDungeonLevel, setSelectedDungeonLevel, saving,
+    toast, profiles, selectedDungeonLevel, setSelectedDungeonLevel, saving, loading, error, retry,
     heroSkills, consumableItems, heroAttrs, defenseSkillDetails,
     unlockedSkills, profile,
     updateProfile, updateRoundRule, addRoundRule, removeRoundRule,
@@ -87,6 +87,24 @@ export default function TacticsEditor() {
     const flat = detail.formula.flatBonus ?? 0
     if (flat > 0) lines.push(`base +${flat}`)
     return lines
+  }
+
+  if (loading) {
+    return <main role="status" aria-label="Cargando tácticas" className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400">
+      <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" /><span>Cargando configuración táctica...</span></div>
+    </main>
+  }
+
+  if (error) {
+    return <main className="min-h-screen bg-gray-950 flex items-center justify-center p-6 text-gray-200">
+      <section role="alert" className="max-w-md rounded-xl border border-red-900/60 bg-gray-900 p-6 text-center">
+        <h1 className="text-lg font-bold mb-2">No se pudieron cargar las tácticas</h1>
+        <p className="text-sm text-gray-400 mb-4">{error}</p>
+        <button type="button" onClick={retry} disabled={loading} className="rounded-lg bg-yellow-700 px-4 py-2 text-sm font-semibold hover:bg-yellow-600 disabled:opacity-50">
+          Reintentar
+        </button>
+      </section>
+    </main>
   }
 
   return (
