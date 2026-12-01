@@ -371,9 +371,9 @@ const TRAINING_WOLF: AdventureStepEnemy = {
 
 describe('Campo de Entrenamiento — solo con héroes iniciales', () => {
   afterAll(() => {
-    process.stdout.write('\\n--- Campo de Entrenamiento: 20 recorridos completos por clase ---\\n')
-    for (const line of trainingSummary) process.stdout.write(line + '\\n')
-    process.stdout.write('\\n')
+    process.stdout.write('\n--- Campo de Entrenamiento: 20 recorridos completos por clase ---\n')
+    for (const line of trainingSummary) process.stdout.write(line + '\n')
+    process.stdout.write('\n')
   })
 
   for (const [classIndex, heroClass] of STARTER_CLASSES.entries()) {
