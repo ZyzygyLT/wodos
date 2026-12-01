@@ -44,6 +44,35 @@ describe('recoverStaleDungeonRuns', () => {
     })
   })
 
+  it('releases every member reservation for a stale legacy group run without participant snapshots', async () => {
+    ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([{
+      id: 'run-stale-legacy',
+      heroId: 'hero-leader',
+      groupId: 'group-legacy',
+      participants: [],
+    }])
+    ;(mockDb.groupMember.findMany as Mock).mockResolvedValue([
+      { heroId: 'hero-leader' },
+      { heroId: 'hero-member-one' },
+      { heroId: 'hero-member-two' },
+    ])
+    ;(mockDb.dungeonRun.updateMany as Mock).mockResolvedValue({ count: 1 })
+
+    await recoverStaleDungeonRuns()
+
+    expect(mockDb.groupMember.findMany).toHaveBeenCalledWith({
+      where: { groupId: 'group-legacy' },
+      select: { heroId: true },
+    })
+    expect(mockDb.hero.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ['hero-leader', 'hero-member-one', 'hero-member-two'] },
+        OR: [{ dungeonRegisteredId: 'run-stale-legacy' }, { dungeonRegisteredId: null }],
+      },
+      data: { dungeonRegisteredId: null, lastResourceRegenerationAt: expect.any(Date) },
+    })
+  })
+
   it('does not clear reservations if another worker already finalized the run', async () => {
     ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([{
       id: 'run-raced',

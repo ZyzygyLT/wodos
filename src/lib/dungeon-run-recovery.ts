@@ -21,8 +21,12 @@ export async function recoverStaleDungeonRuns() {
   })
 
   for (const run of staleRuns) {
+    // Legacy group runs may predate participant snapshots. Recover their roster
+    // independently so a crashed worker cannot strand member reservations.
+    const groupHeroIds = run.groupId ? await loadGroupHeroIds(run.groupId) : []
     const participantIds = [...new Set([
       run.heroId,
+      ...groupHeroIds,
       ...run.participants.map((participant: { heroId: string }) => participant.heroId),
     ])]
     await db.$transaction(async tx => {
@@ -53,4 +57,20 @@ export async function recoverStaleDungeonRuns() {
       logger.warn('dungeon-recovery', `Expedición ${run.id} finalizada por expiración de ejecución`)
     })
   }
+}
+
+async function loadGroupHeroIds(groupId: string): Promise<string[]> {
+  const groupMembers = await db.groupMember.findMany({
+    where: { groupId },
+    select: { heroId: true },
+  })
+  if (groupMembers.length > 0) {
+    return [...new Set(groupMembers.map((member: { heroId: string }) => member.heroId))]
+  }
+
+  const clanGroup = await db.clanGroup.findUnique({
+    where: { id: groupId },
+    select: { members: { select: { heroId: true } } },
+  })
+  return [...new Set((clanGroup?.members ?? []).map((member: { heroId: string }) => member.heroId))]
 }
