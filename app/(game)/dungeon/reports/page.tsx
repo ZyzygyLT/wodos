@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
 interface RunSummary {
@@ -16,17 +16,62 @@ export default function DungeonHistory() {
   const router = useRouter()
   const [runs, setRuns] = useState<RunSummary[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetch("/api/dungeon/history")
-      .then(r => { if (r.status === 401) { router.push("/login"); } return r })
-      .then(r => r.json())
-      .then(d => { setRuns(d); setLoading(false) })
-      .catch(() => setLoading(false))
+  const loadRuns = useCallback(async () => {
+    try {
+      const response = await fetch("/api/dungeon/history")
+      if (response.status === 401) {
+        router.push("/login")
+        return
+      }
+      if (!response.ok) {
+        throw new Error(response.status === 404
+          ? "No se encontró un héroe activo. Crea o selecciona un héroe para consultar el historial."
+          : "No se pudo cargar el historial de expediciones.")
+      }
+
+      const data: unknown = await response.json()
+      if (!Array.isArray(data)) {
+        throw new Error("La respuesta del historial no tiene un formato válido.")
+      }
+
+      setRuns(data as RunSummary[])
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ocurrió un error al cargar el historial.")
+    } finally {
+      setLoading(false)
+    }
   }, [router])
 
+  useEffect(() => {
+    void loadRuns()
+  }, [loadRuns])
+
+  function retry() {
+    setLoading(true)
+    setError(null)
+    void loadRuns()
+  }
+
   if (loading) {
-    return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
+    return <div role="status" aria-label="Cargando historial" className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
+  }
+
+  if (error) {
+    return (
+      <main className="min-h-screen bg-gray-950 flex items-center justify-center p-6 text-gray-200">
+        <section role="alert" className="max-w-md rounded-xl border border-red-900/60 bg-gray-900 p-6 text-center">
+          <h1 className="text-lg font-bold mb-2">No se pudo cargar el historial</h1>
+          <p className="text-sm text-gray-400 mb-4">{error}</p>
+          <button type="button" onClick={retry} disabled={loading} className="rounded-lg bg-yellow-700 px-4 py-2 text-sm font-semibold hover:bg-yellow-600 disabled:opacity-50">
+            {loading ? "Reintentando..." : "Reintentar"}
+          </button>
+          <a href="/dungeon" className="ml-3 text-sm text-gray-300 underline">Volver a mazmorras</a>
+        </section>
+      </main>
+    )
   }
 
   return (
