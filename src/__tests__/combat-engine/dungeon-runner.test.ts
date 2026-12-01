@@ -109,6 +109,39 @@ describe('runDungeon', () => {
     expect(withoutPassive.levelReports[0]?.rounds[0]?.actions[0]?.actorId).not.toBe('hero-1')
   })
 
+  it('applies an enemy speed_up passive to the shared initiative queue', async () => {
+    const hero = () => makeHero({
+      attrs: { ...baseAttrs, ag: 0, pe: 0 },
+      combatProfile: {
+        position: 'front', initiativeSkill: 'organization', prelimRules: [],
+        roundRules: [{ priority: 1, condition: { type: 'always' }, action: { skillId: 1, targetPos: 'front', targetType: 'weakest' } }],
+        defenseSkills: {},
+      },
+    })
+    const enemy = {
+      id: 9, name: 'Quick Scout', icon: '🏃', hp: 500, mp: 0,
+      atk: 0, def: 0, dx: 0, ag: 0, pe: 0, level: 1, position: 'front',
+    }
+    const makeInitiativeDungeon = (skills: Array<{ skillId: number; name: string; icon: string; type: 'passive'; effect: string; multiplier: number; manaCost: number }>) =>
+      makeDungeon({
+        lootTable: [],
+        levels: [{
+          number: 1,
+          enemies: [{ ...enemy, skills }],
+          epReward: 0,
+          goldReward: 0,
+        }],
+      })
+
+    const withoutPassive = await runDungeon([hero()], makeInitiativeDungeon([]), { random: { next: () => 0 } })
+    const withPassive = await runDungeon([hero()], makeInitiativeDungeon([{
+      skillId: 99, name: 'Rapidez', icon: '🏃', type: 'passive', effect: 'speed_up', multiplier: 1, manaCost: 0,
+    }]), { random: { next: () => 0 } })
+
+    expect(withoutPassive.levelReports[0]?.rounds[0]?.actions[0]?.actorId).toBe('hero-1')
+    expect(withPassive.levelReports[0]?.rounds[0]?.actions[0]?.actorId).toBe('enemy_9_0')
+  })
+
   it('allows a dungeon-floor profile to override the general initiative passive', async () => {
     const hero = makeHero({
       attrs: { ...baseAttrs, ag: 0, pe: 0 },
