@@ -387,27 +387,6 @@ async function contributeToEvent(
   }
 }
 
-async function updateQuestProgressForHero(heroId: string, dungeon: { id: number; name: string; slug: string }, kills: number, epShare: number, runId: string, victory: boolean) {
-  if (victory) await updateQuestProgress(heroId, { type: 'dungeon_complete', dungeonSlug: dungeon.slug, kills, sourceRunId: runId })
-  if (kills > 0) {
-    await updateQuestProgress(heroId, { type: 'total_kills', kills, sourceRunId: runId })
-  }
-  await updateQuestProgress(heroId, { type: 'ep_total', value: epShare, sourceRunId: runId })
-}
-
-async function trackEventProgressForHero(heroId: string, result: RunResult, runId: string, kills: number, bossKills: number) {
-  if (kills > 0) await trackHeroEventProgress(heroId, 'invasion', kills, runId)
-  if (result.victory) await trackHeroEventProgress(heroId, 'dungeon', 1, runId)
-  if (bossKills > 0) await trackHeroEventProgress(heroId, 'boss', bossKills, runId)
-}
-
-async function adjustFactionRepForHero(heroId: string, result: RunResult, runId: string) {
-  const repGain = result.victory ? 5 : 1
-  const source = { sourceType: "dungeon_run", sourceId: runId }
-  await adjustRep(heroId, 1, repGain, undefined, source)
-  if (result.victory) await adjustRep(heroId, 5, 2, undefined, source)
-}
-
 async function sendNotificationForHero(heroId: string, result: RunResult, dungeon: { id: number; name: string; slug: string }, runId: string, epShare: number, goldShare: number) {
   const lootCount = (result.loot ?? []).length
   await notify({

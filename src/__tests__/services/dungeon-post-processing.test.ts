@@ -126,6 +126,7 @@ describe("dungeon post-processing outbox", () => {
     const { trackHeroEventProgress } = await import("@/services/event.service")
     const { notify } = await import("@/lib/notifications/emitter")
 
+    vi.mocked(grantMaterialDrops).mockClear()
     vi.mocked(grantMaterialDrops).mockRejectedValueOnce(new Error("material store unavailable"))
     vi.mocked(updateQuestProgress).mockClear()
     vi.mocked(checkAchievements).mockClear()
