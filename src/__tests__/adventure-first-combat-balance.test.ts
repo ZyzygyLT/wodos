@@ -362,7 +362,8 @@ const TRAINING_WOLF: AdventureStepEnemy = {
   atk: 8,
   def: 4,
   dx: 12,
-  ag: 10,
+  // The seeded wolf owns Organización (+5 AGI); the adventure adapter receives effective AGI.
+  ag: 15,
   pe: 8,
   level: 1,
   damageType: 'physical',
