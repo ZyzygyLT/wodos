@@ -1,4 +1,5 @@
 import { Prisma, PrismaClient } from '../src/generated/prisma'
+import { BOSQUE_OSCURO_SEED, STARTER_ENEMY_SEEDS } from '../src/lib/game-data/starter-dungeon-seed'
 import { getAdventureStepGraphErrors } from '../src/lib/adventures/step-graph'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
@@ -465,19 +466,11 @@ async function seedEarlyDungeons(itemSlugMap: Record<string, number>) {
   const _i = (slug: string) => itemSlugMap[slug]
   const dungeons = [
     {
-      slug: 'bosque-oscuro', name: 'Bosque Oscuro', icon: '🌲', region: 'Valdheim',
-      description: 'Un bosque espeso habitado por criaturas salvajes.', lore: 'Los árboles susurran secretos antiguos.',
-      levelReq: 1, recommendedLevel: 2, difficulty: 1, difficultyLabel: 'Fácil', epReward: 20, goldReward: 50, fameReward: 2,
-      levels: [
-        { number: 1, locationName: 'Entrada del Bosque', enemies: [{ id: 1, count: 2, pos: 'front' }, { id: 2, count: 1, pos: 'front' }], epReward: 5, goldReward: 15 },
-        { number: 2, locationName: 'Claro del Bosque', enemies: [{ id: 1, count: 2, pos: 'front' }, { id: 2, count: 1, pos: 'front' }], epReward: 7, goldReward: 20 },
-        { number: 3, locationName: 'Guardia del Bosque', enemies: [{ id: 2, count: 2, pos: 'front' }], epReward: 8, goldReward: 15 },
-      ],
-      lootTable: [
-        { chance: 0.5, itemId: _i('pocion-vida'), minQty: 1, maxQty: 2 },
-        { chance: 0.3, itemId: _i('pocion-mana'), minQty: 1, maxQty: 1 },
-        { chance: 0.1, itemId: _i('espada-hierro'), minQty: 1, maxQty: 1 },
-      ],
+      ...BOSQUE_OSCURO_SEED,
+      lootTable: BOSQUE_OSCURO_SEED.lootTable.map(({ itemSlug, ...drop }) => ({
+        ...drop,
+        itemId: _i(itemSlug),
+      })),
     },
     {
       slug: 'cuevas-olvidadas', name: 'Cuevas Olvidadas', icon: '🕳️', region: 'Valdheim',
@@ -522,8 +515,7 @@ async function seedEarlyDungeons(itemSlugMap: Record<string, number>) {
 
 async function seedInitialEnemies() {
   const enemies = [
-    { id: 1, name: 'Lobo Hambriento', icon: '🐺', hp: 30, mp: 0, atk: 8, def: 4, dx: 12, ag: 10, pe: 8, level: 1, baseLevel: 1, growthFactor: 1.2, position: 'front' as const, damageType: 'physical', ai: { type: 'weakest' }, lootTable: { goldMin: 5, goldMax: 15 }, faction: null, conditions: null },
-    { id: 2, name: 'Oso Menor', icon: '🐻', hp: 50, mp: 0, atk: 10, def: 6, dx: 6, ag: 4, pe: 4, level: 2, baseLevel: 2, growthFactor: 1.3, position: 'front' as const, damageType: 'physical', ai: { type: 'strongest' }, lootTable: { goldMin: 10, goldMax: 25 }, faction: null, conditions: null },
+    ...STARTER_ENEMY_SEEDS,
     { id: 3, name: 'Murciélago Gigante', icon: '🦇', hp: 25, mp: 0, atk: 9, def: 3, dx: 14, ag: 12, pe: 14, level: 2, baseLevel: 2, growthFactor: 1.2, position: 'center' as const, damageType: 'physical', ai: { type: 'weakest' }, lootTable: { goldMin: 8, goldMax: 20 }, faction: null, conditions: null },
     { id: 4, name: 'Escorpión de Arena', icon: '🦂', hp: 40, mp: 5, atk: 12, def: 8, dx: 8, ag: 6, pe: 7, level: 3, baseLevel: 3, growthFactor: 1.3, position: 'front' as const, damageType: 'physical', ai: { type: 'weakest' }, lootTable: { goldMin: 15, goldMax: 30 }, faction: null, conditions: null },
     { id: 5, name: 'Esqueleto Guerrero', icon: '💀', hp: 45, mp: 0, atk: 11, def: 10, dx: 6, ag: 4, pe: 5, level: 4, baseLevel: 4, growthFactor: 1.3, position: 'front' as const, damageType: 'physical', ai: { type: 'strongest' }, lootTable: { goldMin: 20, goldMax: 40 }, faction: null, conditions: null },

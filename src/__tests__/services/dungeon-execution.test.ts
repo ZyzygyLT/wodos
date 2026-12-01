@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { runDungeon, type DungeonData, type HeroData, type RunResult } from "@/lib/combat-engine/dungeon-runner"
 import { persistRunResult } from "@/services/dungeon-execution.service"
+import { BOSQUE_OSCURO_SEED, STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
 
 describe("persistRunResult", () => {
   it("distributes group EP, gold, and fame as integer shares without losing rewards", async () => {
@@ -333,6 +334,133 @@ describe("persistRunResult", () => {
     expect(heroUpdates.reduce((total, update) => total + Number((update.data.epTotal as { increment: number }).increment), 0)).toBe(result.epGained)
     expect(heroUpdates.reduce((total, update) => total + Number((update.data.gold as { increment: number }).increment), 0)).toBe(result.goldGained)
     expect(heroUpdates.reduce((total, update) => total + Number((update.data.fame as { increment: number }).increment), 0)).toBe(result.fameGained)
+  })
+
+  it("runs and settles the canonical Bosque Oscuro seed with its real loot table", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0)
+
+    const enemiesById = new Map(STARTER_ENEMY_SEEDS.map(enemy => [enemy.id, enemy]))
+    const seededDungeon: DungeonData = {
+      id: 1,
+      name: BOSQUE_OSCURO_SEED.name,
+      levels: BOSQUE_OSCURO_SEED.levels.map(level => ({
+        number: level.number,
+        locationName: level.locationName,
+        enemies: level.enemies.flatMap(entry => {
+          const enemy = enemiesById.get(entry.id)
+          if (!enemy) return []
+          return Array.from({ length: entry.count }, () => ({
+            id: enemy.id,
+            name: enemy.name,
+            icon: enemy.icon,
+            hp: enemy.hp,
+            mp: enemy.mp,
+            atk: enemy.atk,
+            def: enemy.def,
+            dx: enemy.dx,
+            ag: enemy.ag,
+            pe: enemy.pe,
+            level: enemy.level,
+            baseLevel: enemy.baseLevel,
+            growthFactor: enemy.growthFactor,
+            position: entry.pos,
+            damageType: enemy.damageType,
+            ai: enemy.ai,
+          }))
+        }),
+        epReward: level.epReward,
+        goldReward: level.goldReward,
+      })),
+      epReward: BOSQUE_OSCURO_SEED.epReward,
+      goldReward: BOSQUE_OSCURO_SEED.goldReward,
+      fameReward: BOSQUE_OSCURO_SEED.fameReward,
+      recommendedLevel: BOSQUE_OSCURO_SEED.recommendedLevel,
+      difficulty: BOSQUE_OSCURO_SEED.difficulty,
+      // IDs stand in for the database IDs resolved from the three seeded item slugs.
+      lootTable: BOSQUE_OSCURO_SEED.lootTable.map((drop, index) => ({
+        itemId: 101 + index,
+        chance: drop.chance,
+        minQty: drop.minQty,
+        maxQty: drop.maxQty,
+      })),
+    }
+
+    const attrs = { st: 20, co: 20, in: 20, dx: 20, ch: 20, ag: 20, pe: 20, wi: 20 }
+    const makeHero = (id: string): HeroData => ({
+      id,
+      name: id,
+      level: 5,
+      attrs,
+      hpMax: 500,
+      mpMax: 100,
+      hpCurrent: 500,
+      mpCurrent: 100,
+      gold: 0,
+      combatProfile: {
+        position: "front",
+        initiativeSkill: "organization",
+        prelimRules: [],
+        roundRules: [{ priority: 1, condition: { type: "always" }, action: { skillId: 1, targetPos: "front", targetType: "weakest" } }],
+        defenseSkills: {},
+      },
+      skills: [{
+        skillId: 1,
+        name: "Seed verification strike",
+        type: "basic",
+        multiplier: 1,
+        manaCost: 0,
+        effect: "attack",
+        rank: 1,
+        formula: { attrCoeffs: {}, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 1000 },
+      }],
+      consumables: [],
+    })
+    const heroes = [makeHero("hero-seed-1"), makeHero("hero-seed-2")]
+    const result = await runDungeon(heroes, seededDungeon)
+
+    expect(result.victory).toBe(true)
+    expect(result.levelsCleared).toBe(BOSQUE_OSCURO_SEED.levels.length)
+    expect(result.loot).toHaveLength(BOSQUE_OSCURO_SEED.levels.length * BOSQUE_OSCURO_SEED.lootTable.length)
+
+    const persistedItems: Array<{ heroId: string; itemId: number; equipped: boolean }> = []
+    const createMany = vi.fn(async ({ data }: { data: Array<{ heroId: string; itemId: number; equipped: boolean }> }) => {
+      persistedItems.push(...data)
+      return { count: data.length }
+    })
+    const tx = {
+      dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      hero: {
+        update: vi.fn(async () => ({})),
+        findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          epTotal: 0,
+          level: 5,
+          hpMax: 500,
+          mpMax: 100,
+          attrs,
+        })),
+      },
+      heroItem: {
+        deleteMany: vi.fn(async () => ({ count: 0 })),
+        createMany,
+      },
+    }
+
+    await persistRunResult(tx as unknown as Parameters<typeof persistRunResult>[0], {
+      runId: "run-bosque-seed",
+      result,
+      heroesData: heroes,
+      totalHeroes: heroes.length,
+    })
+
+    const expectedInventory = result.loot.flatMap(drop =>
+      Array.from({ length: drop.qty }, () => ({ heroId: drop.heroId, itemId: drop.itemId, equipped: false }))
+    )
+    expect(persistedItems).toHaveLength(expectedInventory.length)
+    expect(persistedItems.sort((a, b) => a.itemId - b.itemId)).toEqual(
+      expectedInventory.sort((a, b) => a.itemId - b.itemId)
+    )
+    expect(persistedItems.every(item => [101, 102, 103].includes(item.itemId))).toBe(true)
   })
 
 })
