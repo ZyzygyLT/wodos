@@ -64,6 +64,22 @@ describe("calculateResourceRegeneration", () => {
       lastRegenerationAt,
     })
   })
+
+  it("does not move the regeneration timestamp backwards when resources are full", () => {
+    const laterTimestamp = new Date("2026-12-01T12:30:00.000Z")
+    expect(calculateResourceRegeneration({
+      hpCurrent: 100,
+      mpCurrent: 40,
+      hpMax: 100,
+      mpMax: 40,
+      lastRegenerationAt: laterTimestamp,
+      now: new Date("2026-12-01T12:10:00.000Z"),
+    })).toEqual({
+      hpCurrent: 100,
+      mpCurrent: 40,
+      lastRegenerationAt: laterTimestamp,
+    })
+  })
 })
 
 describe("regenerateHeroResources activity guards", () => {

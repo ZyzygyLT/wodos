@@ -29,8 +29,9 @@ export function calculateResourceRegeneration(input: ResourceRegenerationInput):
   const hpCurrent = Math.min(hpMax, Math.max(0, input.hpCurrent) + elapsedMinutes * HERO_RESOURCE_REGENERATION_PER_MINUTE)
   const mpCurrent = Math.min(mpMax, Math.max(0, input.mpCurrent) + elapsedMinutes * HERO_RESOURCE_REGENERATION_PER_MINUTE)
   const bothFull = hpCurrent >= hpMax && mpCurrent >= mpMax
+  // Never move the persisted clock backwards, even if the system clock does.
   const lastRegenerationAt = bothFull
-    ? input.now
+    ? new Date(Math.max(input.now.getTime(), input.lastRegenerationAt.getTime()))
     : new Date(input.lastRegenerationAt.getTime() + elapsedMinutes * 60_000)
 
   return { hpCurrent, mpCurrent, lastRegenerationAt }
