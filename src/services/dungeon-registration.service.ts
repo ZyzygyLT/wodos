@@ -324,7 +324,7 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
           run: {
             is: {
               status: { in: ['registered', 'running'] },
-              ...(prevRun ? { id: { not: prevRun.id } } : {}),
+              
             },
           },
         },
@@ -336,7 +336,7 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
         where: {
           heroId: { in: otherParticipantIds },
           status: { in: ['registered', 'running'] },
-          ...(prevRun ? { id: { not: prevRun.id } } : {}),
+          
         },
         select: { id: true },
       })
