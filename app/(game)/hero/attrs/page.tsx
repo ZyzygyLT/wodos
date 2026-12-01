@@ -93,14 +93,26 @@ export default function HeroAttrsPage() {
         showToast(data.error || "Error")
         return
       }
-      setHero((prev: any) => ({
-        ...prev,
-        attrs: data.attrs,
-        freeAttrPoints: data.freeRemaining,
-        hpMax: data.hpMax,
-        mpMax: data.mpMax,
-        epSpent: prev.epSpent + (data.epCost ?? 0),
-      }))
+      setHero((prev: any) => {
+        const ledger = prev.attrPointLedger && typeof prev.attrPointLedger === "object" && !Array.isArray(prev.attrPointLedger)
+          ? prev.attrPointLedger
+          : {}
+        const entries = Array.isArray(ledger[attr]) ? ledger[attr] : []
+        const investment = data.freeUsed > 0
+          ? [{ source: "free" }]
+          : data.epCost > 0
+            ? [{ source: "ep", cost: data.epCost }]
+            : []
+        return {
+          ...prev,
+          attrs: data.attrs,
+          freeAttrPoints: data.freeRemaining,
+          hpMax: data.hpMax,
+          mpMax: data.mpMax,
+          epSpent: prev.epSpent + (data.epCost ?? 0),
+          attrPointLedger: { ...ledger, [attr]: [...entries, ...investment] },
+        }
+      })
       if (data.freeUsed > 0) {
         showToast(`✅ +1 ${attr.toUpperCase()} (punto gratis)`)
       } else {
@@ -126,14 +138,24 @@ export default function HeroAttrsPage() {
         showToast(data.error || "Error")
         return
       }
-      setHero((prev: any) => ({
-        ...prev,
-        attrs: data.attrs,
-        hpMax: data.hpMax,
-        mpMax: data.mpMax,
-        freeAttrPoints: data.freeRemaining ?? prev.freeAttrPoints,
-        epSpent: Math.max(0, prev.epSpent - (data.epRefund ?? 0)),
-      }))
+      setHero((prev: any) => {
+        const ledger = prev.attrPointLedger && typeof prev.attrPointLedger === "object" && !Array.isArray(prev.attrPointLedger)
+          ? { ...prev.attrPointLedger }
+          : {}
+        const entries = Array.isArray(ledger[attr]) ? ledger[attr] : []
+        const remaining = entries.slice(0, -1)
+        if (remaining.length > 0) ledger[attr] = remaining
+        else delete ledger[attr]
+        return {
+          ...prev,
+          attrs: data.attrs,
+          hpMax: data.hpMax,
+          mpMax: data.mpMax,
+          freeAttrPoints: data.freeRemaining ?? prev.freeAttrPoints,
+          epSpent: Math.max(0, prev.epSpent - (data.epRefund ?? 0)),
+          attrPointLedger: ledger,
+        }
+      })
       showToast(`⬅️ -1 ${attr.toUpperCase()} · recuperaste ${data.freeRefund ?? 0} puntos gratis y ${data.epRefund ?? 0} EP`)
     } catch {
       showToast("❌ Error de conexión")
@@ -189,7 +211,7 @@ export default function HeroAttrsPage() {
               <div className="flex gap-1.5">
                 <button
                   onClick={() => refundPoint(key)}
-                  disabled={spending !== null || val <= 0}
+                  disabled={spending !== null || val <= 0 || !Array.isArray(hero.attrPointLedger?.[key]) || hero.attrPointLedger[key].length === 0}
                   className="px-3 py-1.5 rounded-lg bg-red-800/30 hover:bg-red-700/40 text-red-400 text-sm font-bold transition disabled:opacity-30 disabled:cursor-not-allowed"
                 >
                   {spending === key ? "..." : "-1"}
