@@ -7,6 +7,8 @@ export interface AdventureStepEnemy {
   def: number
   dx: number
   ag: number
+  /** Optional explicit perception; otherwise derived from DX and AGI for combat initiative. */
+  pe?: number
   level: number
   position?: string
   damageType?: string

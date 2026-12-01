@@ -228,7 +228,7 @@ describe('adventure combat adapter', () => {
     expect(dungeon.difficulty).toBeUndefined()
     expect(dungeon.levels[0].enemies[0]).toMatchObject({
       id: 1, name: 'Gatekeeper', hp: 90, atk: 18, def: 12,
-      level: 7, baseLevel: 7, growthFactor: 0, position: 'front',
+      level: 7, baseLevel: 7, growthFactor: 0, position: 'front', pe: 7,
     })
   })
 

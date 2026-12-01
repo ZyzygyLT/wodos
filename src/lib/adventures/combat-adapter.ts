@@ -25,6 +25,9 @@ export function createAdventureCombatDungeon(name: string, enemies: AdventureSte
         def: enemy.def,
         dx: enemy.dx,
         ag: enemy.ag,
+        // Adventure enemies do not come from the enemy catalog, so derive the same PER
+        // value used by enemy action formulas when a scenario does not define one.
+        pe: enemy.pe ?? Math.round((enemy.dx + enemy.ag) / 2),
         level: enemy.level,
         baseLevel: enemy.level,
         growthFactor: 0,
