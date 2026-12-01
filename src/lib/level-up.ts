@@ -88,7 +88,7 @@ export async function applyLevelUpInTransaction(
     ? await tx.item.findMany({ where: { id: { in: runeItemIds } }, select: { id: true, stats: true } })
     : []
   const runeStatsByItemId = new Map<number, Record<string, unknown>>(
-    runeItems.map(rune => [rune.id, (rune.stats ?? {}) as Record<string, unknown>])
+    runeItems.map((rune: { id: number; stats: unknown }) => [rune.id, (rune.stats ?? {}) as Record<string, unknown>])
   )
   const equipmentStats = calculateHeroStatsFromPersistedItems({
     heroId: asEntityId(hero.id),
@@ -112,7 +112,7 @@ export async function applyLevelUpInTransaction(
     effectiveAttributes,
     equipmentHp: equipmentStats.hp,
     equipmentMp: equipmentStats.mp,
-    skillEffects: (hero.skills ?? []).map(heroSkill => heroSkill.skill.effect),
+    skillEffects: (hero.skills ?? []).map((heroSkill: { skill: { effect: string } }) => heroSkill.skill.effect),
   })
 
   if (levelsGained === 0) {
