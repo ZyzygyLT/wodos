@@ -193,19 +193,9 @@ export async function createHero(userId: string, name: string, classId: number, 
       })
     }
 
-    const currentHero = user.currentHeroId
-      ? await tx.hero.findFirst({ where: { id: user.currentHeroId, userId }, select: { id: true } })
-      : null
-    if (!currentHero) {
-      const firstOwnedHero = await tx.hero.findFirst({
-        where: { userId },
-        orderBy: { createdAt: "asc" },
-        select: { id: true },
-      })
-      if (firstOwnedHero) {
-        await tx.user.update({ where: { id: userId }, data: { currentHeroId: firstOwnedHero.id } })
-      }
-    }
+    // Creation is followed by the expedition screen, so make this newly created
+    // hero active even when the account already had another selected hero.
+    await tx.user.update({ where: { id: userId }, data: { currentHeroId: hero.id } })
 
     return hero
   })

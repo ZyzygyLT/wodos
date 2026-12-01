@@ -180,18 +180,22 @@ describe('createHero starter loadout', () => {
       id: 1,
       attrMods: { st: 1, co: 1, in: 1, dx: 1, ch: 1, ag: 1, pe: 1, wi: 1 },
     })
-    prisma.user.findUnique.mockResolvedValue({ currentHeroId: null, maxHeroes: 1 })
-    prisma.hero.count.mockResolvedValue(0)
+    prisma.user.findUnique.mockResolvedValue({ currentHeroId: 'existing-hero', maxHeroes: 3 })
+    prisma.hero.count.mockResolvedValue(1)
     prisma.skill.findMany
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([organizationSkill, potionSkill])
     prisma.skill.findFirst.mockResolvedValue(null)
     prisma.hero.create.mockResolvedValue(createdHero)
-    prisma.hero.findFirst.mockResolvedValue(createdHero)
     prisma.item.findMany.mockResolvedValue([])
     prisma.heroSkill.createMany.mockResolvedValue({ count: 3 })
 
     await createHero('user-1', 'Test Hero', 1, 1)
+
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { currentHeroId: 'hero-created' },
+    })
 
     const initialSkills = prisma.heroSkill.createMany.mock.calls[0][0].data
     expect(initialSkills).toEqual([
