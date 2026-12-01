@@ -93,7 +93,8 @@ async function processScheduledRun(run: any) {
       const failedAt = new Date()
       const finalized = await tx.dungeonRun.updateMany({
         where: { id: run.id, status: 'registered' },
-        data: { status: 'failed', result: 'defeat', executedAt: failedAt, completesAt: failedAt },
+        // No combat took place; this is an invalid registration, not a combat defeat.
+        data: { status: 'failed', result: null, executedAt: failedAt, completesAt: failedAt },
       })
       if (finalized.count !== 1) return
       await tx.hero.updateMany({
@@ -133,8 +134,6 @@ async function processScheduledRun(run: any) {
 
     await processDungeonRunPostProcessing(run.id)
   } catch (err) {
-    // If simulation or persistence fails, release only this still-running claim.
-    // A completed run is never reset, so committed rewards cannot be replayed.
     logger.error('dungeon-cron', `Falló la ejecución programada ${run.id}`, err)
     await db.dungeonRun.updateMany({
       where: { id: run.id, status: 'running', executionStartedAt },
@@ -157,7 +156,8 @@ async function failRegisteredRun(run: { id: string; heroId: string; participants
       where: { id: run.id, status: 'registered' },
       data: {
         status: 'failed',
-        result: 'defeat',
+        // Configuration or participant recovery failed before combat could start.
+        result: null,
         executedAt: failedAt,
         completesAt: failedAt,
       },
@@ -183,7 +183,6 @@ async function loadRunParticipants(run: any) {
     return { heroesData, allHeroIds }
   }
 
-  // Legacy runs created before participant snapshots retain the previous loading behavior.
   if (run.groupId) {
     const groupResult = await loadGroupParticipants(run.groupId)
     if (groupResult.heroesData.length === 0) return null
@@ -266,11 +265,4 @@ export function startDungeonCron() {
     tick().catch(e => logger.error('dungeon-cron', 'Error en dungeon tick', e))
     tickTournament().catch(e => logger.error('dungeon-cron', 'Error en tournament tick', e))
   }, 30_000)
-}
-
-export function stopDungeonCron() {
-  if (interval) {
-    clearInterval(interval)
-    interval = null
-  }
 }

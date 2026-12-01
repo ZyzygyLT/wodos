@@ -53,7 +53,7 @@ export function ExpeditionHeader({
           <p className="mb-3 text-sm text-amber-300">
             {isCancelled
               ? "La inscripción se canceló antes de comenzar. No hubo combate ni recompensas."
-              : "La ejecución se interrumpió o expiró sin un resultado de combate verificable. No se registran recompensas."}
+              : "La expedición no pudo completarse sin un resultado de combate verificable. No se registran recompensas."}
           </p>
         ) : (
           <>

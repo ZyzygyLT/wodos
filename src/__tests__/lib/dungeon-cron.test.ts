@@ -90,7 +90,6 @@ describe("scheduled dungeon cron integration", () => {
 
   it("runs, settles, and post-processes a registered expedition after its four-hour slot", async () => {
     const outcome = await tick()
-
     expect(outcome).toEqual({ processed: 1, failed: 0 })
     expect(runDungeonMock).toHaveBeenCalledTimes(1)
     expect(db.dungeonRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
@@ -98,9 +97,7 @@ describe("scheduled dungeon cron integration", () => {
       data: expect.objectContaining({ status: "running", executionStartedAt: expect.any(Date) }),
     }))
     expect(persistRunResultMock).toHaveBeenCalledWith(db, expect.objectContaining({
-      runId: "run-scheduled-1",
-      result,
-      totalHeroes: 1,
+      runId: "run-scheduled-1", result, totalHeroes: 1,
       dungeon: { id: 7, name: "Crypt", slug: "crypt" },
     }))
     expect(processPostProcessingMock).toHaveBeenCalledWith("run-scheduled-1")
@@ -110,56 +107,43 @@ describe("scheduled dungeon cron integration", () => {
     ;(db.dungeonRun.findMany as Mock).mockResolvedValue([
       makeRegisteredRun(new Date("2099-01-01T00:00:00.000Z")),
     ])
-
     const outcome = await tick()
-
     expect(outcome).toEqual({ processed: 1, failed: 0 })
     expect(runDungeonMock).not.toHaveBeenCalled()
     expect(db.dungeonRun.updateMany).not.toHaveBeenCalled()
     expect(persistRunResultMock).not.toHaveBeenCalled()
     expect(processPostProcessingMock).not.toHaveBeenCalled()
   })
-  it("restarts idle regeneration when registered participant snapshots cannot be restored", async () => {
+
+  it("marks an unrecoverable participant snapshot as a technical failure, not a defeat", async () => {
     restoreSnapshotsMock.mockReturnValue(null)
-
     const outcome = await tick()
-
     expect(outcome).toEqual({ processed: 1, failed: 0 })
-    expect(db.hero.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: { in: ["hero-1"] },
-        OR: [{ dungeonRegisteredId: "run-scheduled-1" }, { dungeonRegisteredId: null }],
-      },
-      data: {
-        dungeonRegisteredId: null,
-        lastResourceRegenerationAt: expect.any(Date),
-      },
-    })
+    expect(db.dungeonRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "run-scheduled-1", status: "registered" },
+      data: expect.objectContaining({ status: "failed", result: null }),
+    }))
+    expect(db.hero.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ dungeonRegisteredId: null, lastResourceRegenerationAt: expect.any(Date) }),
+    }))
   })
 
-  it("restarts idle regeneration when a registered expedition contains a downed hero", async () => {
+  it("marks a downed participant registration as having no combat result", async () => {
     restoreSnapshotsMock.mockReturnValue([{ ...hero, hpCurrent: 0 }])
-
     const outcome = await tick()
-
     expect(outcome).toEqual({ processed: 1, failed: 0 })
-    expect(db.hero.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: { in: ["hero-1"] },
-        OR: [{ dungeonRegisteredId: "run-scheduled-1" }, { dungeonRegisteredId: null }],
-      },
-      data: {
-        dungeonRegisteredId: null,
-        lastResourceRegenerationAt: expect.any(Date),
-      },
-    })
+    expect(db.dungeonRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "run-scheduled-1", status: "registered" },
+      data: expect.objectContaining({ status: "failed", result: null }),
+    }))
+    expect(db.hero.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ dungeonRegisteredId: null, lastResourceRegenerationAt: expect.any(Date) }),
+    }))
   })
 
   it("does not execute or settle a run when another worker already claimed it", async () => {
     ;(db.dungeonRun.updateMany as Mock).mockResolvedValue({ count: 0 })
-
     const outcome = await tick()
-
     expect(outcome).toEqual({ processed: 1, failed: 0 })
     expect(db.dungeonRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: "run-scheduled-1", status: "registered" },
@@ -169,5 +153,4 @@ describe("scheduled dungeon cron integration", () => {
     expect(persistRunResultMock).not.toHaveBeenCalled()
     expect(processPostProcessingMock).not.toHaveBeenCalled()
   })
-
 })
