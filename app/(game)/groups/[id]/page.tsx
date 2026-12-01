@@ -59,30 +59,52 @@ export default function GroupDetailPage() {
 
   const groupId = params?.id as string | undefined
 
-  const fetchGroup = useCallback(async () => {
-    if (!groupId) return
-    try {
-      const [groupRes, heroRes] = await Promise.all([
-        fetch(`/api/groups/${groupId}`),
-        fetch("/api/hero"),
-      ])
-      if (groupRes.status === 401 || heroRes.status === 401) { router.push("/login"); return }
-      if (!groupRes.ok) {
-        const body = await groupRes.json().catch(() => ({}))
-        throw new Error(body.error || `Error ${groupRes.status}`)
-      }
-      const g = await groupRes.json()
-      setGroup(g)
-      if (heroRes.ok) {
-        const h = await heroRes.json()
-        setHero({ id: h.id, name: h.name })
-      }
-    } catch (e: any) {
-      setError(e.message || "Error al cargar")
+  const loadGroupData = useCallback(async (): Promise<{
+    group: GroupDetail
+    hero: { id: string; name: string } | null
+  } | null> => {
+    if (!groupId) return null
+    const [groupRes, heroRes] = await Promise.all([
+      fetch(`/api/groups/${groupId}`),
+      fetch("/api/hero"),
+    ])
+    if (groupRes.status === 401 || heroRes.status === 401) {
+      router.push("/login")
+      return null
+    }
+    if (!groupRes.ok) {
+      const body = await groupRes.json().catch(() => ({}))
+      throw new Error(body.error || `Error ${groupRes.status}`)
+    }
+    const groupData = await groupRes.json() as GroupDetail
+    const heroData = heroRes.ok ? await heroRes.json() : null
+    return {
+      group: groupData,
+      hero: heroData ? { id: heroData.id, name: heroData.name } : null,
     }
   }, [groupId, router])
 
-  useEffect(() => { fetchGroup() }, [fetchGroup])
+  const refreshGroup = useCallback(() => {
+    void loadGroupData().then(data => {
+      if (!data) return
+      setGroup(data.group)
+      if (data.hero) setHero(data.hero)
+    }).catch((e: unknown) => {
+      setError(e instanceof Error ? e.message : "Error al cargar")
+    })
+  }, [loadGroupData])
+
+  useEffect(() => {
+    let active = true
+    loadGroupData().then(data => {
+      if (!active || !data) return
+      setGroup(data.group)
+      if (data.hero) setHero(data.hero)
+    }).catch((e: unknown) => {
+      if (active) setError(e instanceof Error ? e.message : "Error al cargar")
+    })
+    return () => { active = false }
+  }, [loadGroupData])
 
   const isLeader = group?.leaderId === hero?.id
   const isMember = group && hero && group.groupMembers.some(m => m.heroId === hero.id)
@@ -101,7 +123,7 @@ export default function GroupDetailPage() {
       const data = await res.json()
       if (res.ok) {
         setInviteName("")
-        fetchGroup()
+        refreshGroup()
       } else {
         toast(data.error || "Error al invitar")
       }
@@ -119,7 +141,7 @@ export default function GroupDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ heroId }),
       })
-      if (res.ok) fetchGroup()
+      if (res.ok) refreshGroup()
       else {
         const data = await res.json().catch(() => ({}))
         toast(data.error || "Error")
@@ -138,7 +160,7 @@ export default function GroupDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ heroId }),
       })
-      if (res.ok) fetchGroup()
+      if (res.ok) refreshGroup()
       else {
         const data = await res.json().catch(() => ({}))
         toast(data.error || "Error")
