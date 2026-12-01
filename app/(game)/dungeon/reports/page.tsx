@@ -46,7 +46,11 @@ export default function DungeonHistory() {
   }, [router])
 
   useEffect(() => {
-    void loadRuns()
+    const timeoutId = window.setTimeout(() => {
+      void loadRuns()
+    }, 0)
+
+    return () => window.clearTimeout(timeoutId)
   }, [loadRuns])
 
   function retry() {
