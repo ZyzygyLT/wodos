@@ -146,7 +146,10 @@ export default function DungeonPage() {
       } catch (error) {
         logger.error("dungeon", "Error loading expedition groups", error)
         setAllGroups([])
-        setGroupLoadError("No pudimos cargar los grupos. Reintentá antes de preparar una expedición.")
+        setSelectedGroupId(undefined)
+        setGroupLoadError("No pudimos cargar los grupos. Podés continuar con expediciones individuales o reintentar para recuperar las opciones de grupo.")
+        // Groups are optional for solo expeditions; never block the dungeon map on social APIs.
+        setGroupsLoaded(true)
       }
 
       await fetchQuestSlugs()
@@ -396,30 +399,35 @@ export default function DungeonPage() {
         )}
 
         {!groupsLoaded ? (
-          <section role="alert" aria-live="polite" className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-4">
-            <p className="text-sm text-amber-200">{groupLoadError || "Cargando grupos y preparando la expedición..."}</p>
-            {groupLoadError && (
-              <button onClick={() => setLoadAttempt(attempt => attempt + 1)}
-                className="mt-3 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-gray-950 hover:bg-amber-400">
-                Reintentar
-              </button>
-            )}
+          <section role="status" aria-live="polite" className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-4">
+            <p className="text-sm text-amber-200">Cargando grupos y preparando la expedición...</p>
           </section>
         ) : (
-          <DungeonMap
-            dungeons={dungeons}
-            heroLevel={hero.level}
-            heroHp={hero.hpCurrent}
-            selectedProfiles={selectedProfiles}
-            onSelectProfile={(id, profileId) => setSelectedProfiles(s => ({ ...s, [id]: profileId }))}
-            onRegister={registerDungeon}
-            clanUpgrades={clanUpgrades}
-            groups={allGroups}
-            selectedGroupId={selectedGroupId}
-            onSelectGroup={setSelectedGroupId}
-            onCreateGroup={() => setShowCreateGroup(true)}
-            questSlugs={questSlugs}
-          />
+          <>
+            {groupLoadError && (
+              <section role="status" aria-live="polite" className="mb-4 rounded-xl border border-amber-800/60 bg-amber-950/30 p-4">
+                <p className="text-sm text-amber-200">{groupLoadError}</p>
+                <button onClick={() => setLoadAttempt(attempt => attempt + 1)}
+                  className="mt-3 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-gray-950 hover:bg-amber-400">
+                  Reintentar
+                </button>
+              </section>
+            )}
+            <DungeonMap
+              dungeons={dungeons}
+              heroLevel={hero.level}
+              heroHp={hero.hpCurrent}
+              selectedProfiles={selectedProfiles}
+              onSelectProfile={(id, profileId) => setSelectedProfiles(s => ({ ...s, [id]: profileId }))}
+              onRegister={registerDungeon}
+              clanUpgrades={clanUpgrades}
+              groups={allGroups}
+              selectedGroupId={selectedGroupId}
+              onSelectGroup={setSelectedGroupId}
+              onCreateGroup={() => setShowCreateGroup(true)}
+              questSlugs={questSlugs}
+            />
+          </>
         )}
       </div>
   )
