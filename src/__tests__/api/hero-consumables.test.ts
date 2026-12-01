@@ -25,6 +25,8 @@ describe('POST /api/hero/consumables', () => {
       id: 'hero-1',
       hpCurrent: 90,
       hpMax: 100,
+      lastResourceRegenerationAt: new Date(),
+      combatProfiles: [],
       mpCurrent: 45,
       mpMax: 50,
       level: 1,

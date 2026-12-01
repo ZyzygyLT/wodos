@@ -25,6 +25,7 @@ const mockDb = {
   }),
   user: createMock(),
   hero: createMock(),
+  heroAdventure: createMock(),
   heroSkill: createMock(),
   heroItem: createMock(),
   heroMaterial: createMock(),

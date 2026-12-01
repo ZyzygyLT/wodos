@@ -155,6 +155,7 @@ describe("persistRunResult", () => {
           hpCurrent: 0,
           mpCurrent: 3,
           dungeonRegisteredId: null,
+          lastResourceRegenerationAt: expect.any(Date),
         },
       },
       {
@@ -166,6 +167,7 @@ describe("persistRunResult", () => {
           hpCurrent: 12,
           mpCurrent: 7,
           dungeonRegisteredId: null,
+          lastResourceRegenerationAt: expect.any(Date),
         },
       },
     ])
@@ -332,6 +334,7 @@ describe("persistRunResult", () => {
         hpCurrent: finalState.hp,
         mpCurrent: finalState.mp,
         dungeonRegisteredId: null,
+        lastResourceRegenerationAt: expect.any(Date),
       }))
     }
     expect(heroUpdates.reduce((total, update) => total + Number((update.data.epTotal as { increment: number }).increment), 0)).toBe(result.epGained)

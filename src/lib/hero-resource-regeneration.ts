@@ -75,8 +75,9 @@ export async function regenerateHeroResources(heroId: string, now = new Date()):
       return { hpCurrent: hero.hpCurrent, mpCurrent: hero.mpCurrent }
     }
 
-    const profile = hero.combatProfiles.find(candidate => candidate.dungeonLevel === null)
-      ?? hero.combatProfiles[0]
+    const combatProfiles = hero.combatProfiles ?? []
+    const profile = combatProfiles.find(candidate => candidate.dungeonLevel === null)
+      ?? combatProfiles[0]
       ?? null
     const combatHero = await buildHeroData(hero, profile)
     const equipStats = combatHero.equipStats ?? {}
