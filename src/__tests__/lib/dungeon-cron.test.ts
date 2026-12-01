@@ -154,6 +154,33 @@ describe("scheduled dungeon cron integration", () => {
     expect(runDungeonMock).not.toHaveBeenCalled()
   })
 
+  it("releases every legacy group reservation when participant recovery fails", async () => {
+    const legacyRun = {
+      ...makeRegisteredRun(new Date("2020-01-01T00:00:00.000Z")),
+      groupId: "group-legacy",
+      participants: [],
+    }
+    ;(db.dungeonRun.findMany as Mock).mockResolvedValue([legacyRun])
+    loadGroupParticipantsMock.mockResolvedValue({ heroesData: [], heroIds: [] })
+    ;(db.groupMember.findMany as Mock).mockResolvedValue([
+      { heroId: "hero-1" },
+      { heroId: "hero-2" },
+    ])
+
+    const outcome = await tick()
+
+    expect(outcome).toEqual({ processed: 1, failed: 0 })
+    expect(db.dungeonRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "run-scheduled-1", status: "registered" },
+      data: expect.objectContaining({ status: "failed", result: null }),
+    }))
+    expect(db.hero.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ["hero-1", "hero-2"] } }),
+      data: expect.objectContaining({ dungeonRegisteredId: null, lastResourceRegenerationAt: expect.any(Date) }),
+    }))
+    expect(runDungeonMock).not.toHaveBeenCalled()
+  })
+
   it("marks a downed participant registration as having no combat result", async () => {
     restoreSnapshotsMock.mockReturnValue([{ ...hero, hpCurrent: 0 }])
     const outcome = await tick()

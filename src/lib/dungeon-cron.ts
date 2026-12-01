@@ -140,10 +140,14 @@ async function processScheduledRun(run: any) {
   }
 }
 
-async function failRegisteredRun(run: { id: string; heroId: string; participants?: Array<{ heroId: string }> }, reason: string) {
+async function failRegisteredRun(run: { id: string; heroId: string; groupId?: string | null; participants?: Array<{ heroId: string }> }, reason: string) {
   logger.error('dungeon-cron', `Expedición ${run.id} finalizada sin ejecución: ${reason}`)
+  // Legacy group runs may have no participant snapshots. Recover membership IDs
+  // independently so a failed hero-data restoration cannot strand reservations.
+  const groupHeroIds = run.groupId ? await loadGroupHeroIds(run.groupId) : []
   const participantIds = [...new Set([
     run.heroId,
+    ...groupHeroIds,
     ...(run.participants ?? []).map((participant: { heroId: string }) => participant.heroId),
   ].filter(Boolean))]
 
@@ -169,6 +173,22 @@ async function failRegisteredRun(run: { id: string; heroId: string; participants
       data: { dungeonRegisteredId: null, lastResourceRegenerationAt: failedAt },
     })
   })
+}
+
+async function loadGroupHeroIds(groupId: string): Promise<string[]> {
+  const groupMembers = await db.groupMember.findMany({
+    where: { groupId },
+    select: { heroId: true },
+  })
+  if (groupMembers.length > 0) {
+    return [...new Set(groupMembers.map((member: { heroId: string }) => member.heroId))]
+  }
+
+  const clanGroup = await db.clanGroup.findUnique({
+    where: { id: groupId },
+    select: { members: { select: { heroId: true } } },
+  })
+  return [...new Set((clanGroup?.members ?? []).map((member: { heroId: string }) => member.heroId))]
 }
 
 async function loadRunParticipants(run: any) {
