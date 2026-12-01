@@ -85,10 +85,7 @@ async function processScheduledRun(run: any) {
         select: { id: true },
       })
   if (downedParticipants.length > 0) {
-    const participantIds = [...new Set([
-      run.heroId,
-      ...run.participants.map((participant: { heroId: string }) => participant.heroId),
-    ])]
+    const participantIds = [...new Set([run.heroId, ...allHeroIds])]
     await db.$transaction(async tx => {
       const failedAt = new Date()
       const finalized = await tx.dungeonRun.updateMany({

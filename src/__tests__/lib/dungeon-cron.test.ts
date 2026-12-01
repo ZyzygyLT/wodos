@@ -3,19 +3,20 @@ import type { Mock } from "vitest"
 import db from "@/lib/db"
 import type { RunResult } from "@/lib/combat-engine/dungeon-runner"
 
-const { runDungeonMock, persistRunResultMock, processPostProcessingMock, restoreSnapshotsMock, enrichLevelsMock } = vi.hoisted(() => ({
+const { runDungeonMock, persistRunResultMock, processPostProcessingMock, restoreSnapshotsMock, enrichLevelsMock, loadGroupParticipantsMock } = vi.hoisted(() => ({
   runDungeonMock: vi.fn(),
   persistRunResultMock: vi.fn(),
   processPostProcessingMock: vi.fn(),
   restoreSnapshotsMock: vi.fn(),
   enrichLevelsMock: vi.fn(),
+  loadGroupParticipantsMock: vi.fn(),
 }))
 
 vi.mock("@/lib/combat-engine/dungeon-runner", () => ({ runDungeon: runDungeonMock }))
 vi.mock("@/lib/dungeon-helpers", () => ({
   buildHeroData: vi.fn(),
   enrichDungeonLevels: enrichLevelsMock,
-  loadGroupParticipants: vi.fn(),
+  loadGroupParticipants: loadGroupParticipantsMock,
   hasHeroRunDungeonToday: vi.fn(async () => false),
   hasGroupRunDungeonToday: vi.fn(async () => false),
   restoreDungeonParticipantSnapshots: restoreSnapshotsMock,
@@ -126,6 +127,31 @@ describe("scheduled dungeon cron integration", () => {
     expect(db.hero.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ dungeonRegisteredId: null, lastResourceRegenerationAt: expect.any(Date) }),
     }))
+  })
+
+  it("releases every member reservation when a legacy group run has no participant snapshots and one member is downed", async () => {
+    const legacyRun = {
+      ...makeRegisteredRun(new Date("2020-01-01T00:00:00.000Z")),
+      groupId: "group-legacy",
+      participants: [],
+    }
+    ;(db.dungeonRun.findMany as Mock).mockResolvedValue([legacyRun])
+    loadGroupParticipantsMock.mockResolvedValue({
+      heroesData: [{ ...hero, hpCurrent: 0 }, { ...hero, id: "hero-2", name: "Group Member" }],
+      heroIds: ["hero-1", "hero-2"],
+    })
+    ;(db.hero.findMany as Mock).mockResolvedValue([{ id: "hero-1" }])
+
+    await tick()
+
+    expect(db.hero.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: { in: ["hero-1", "hero-2"] }, hpCurrent: { lte: 0 } },
+    }))
+    expect(db.hero.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ["hero-1", "hero-2"] } }),
+      data: expect.objectContaining({ dungeonRegisteredId: null }),
+    }))
+    expect(runDungeonMock).not.toHaveBeenCalled()
   })
 
   it("marks a downed participant registration as having no combat result", async () => {
