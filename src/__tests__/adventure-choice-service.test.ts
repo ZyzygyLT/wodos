@@ -571,6 +571,8 @@ describe("claimRewards transaction", () => {
       newLevel: 1,
       newHpMax: 40,
       newMpMax: 20,
+      effectiveHpMax: 40,
+      effectiveMpMax: 20,
       pointsAwarded: 0,
     })
   })

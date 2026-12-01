@@ -81,6 +81,17 @@ describe("applyLevelUpInTransaction", () => {
       hpMax: 105,
       mpMax: 120,
       attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+      skills: [{ skill: { effect: "hp_up" } }, { skill: { effect: "mp_up" } }],
+      items: [{
+        id: "equipped-item-1",
+        itemId: 1,
+        equipped: true,
+        slot: "armor",
+        upgradeLevel: 0,
+        statOverrides: null,
+        runesIn: [],
+        item: { id: 1, stats: { co: 2, wi: 1, in: 1, hp: 30, mp: 10 } },
+      }],
     }
     const update = vi.fn().mockResolvedValue(undefined)
     const tx = {
@@ -90,10 +101,7 @@ describe("applyLevelUpInTransaction", () => {
       },
     } as unknown as Prisma.TransactionClient
 
-    const result = await applyLevelUpInTransaction(tx, "hero-equipped", {
-      equipmentStats: { co: 2, wi: 1, in: 1, hp: 30, mp: 10 },
-      skillEffects: ["hp_up", "mp_up"],
-    })
+    const result = await applyLevelUpInTransaction(tx, "hero-equipped")
 
     expect(result.leveledUp).toBe(true)
     expect(result.effectiveHpMax).toBeGreaterThan(result.newHpMax)

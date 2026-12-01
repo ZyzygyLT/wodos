@@ -3,6 +3,14 @@ import db from "@/lib/db"
 import { updateQuestProgress } from "@/lib/quests/progress"
 import { checkAchievements } from "@/lib/achievements/checker"
 import { calcHpMax, calcMpMax, type HeroAttrs } from "@/lib/combat-engine/formulas"
+import { asEntityId } from "@/engine/core"
+import {
+  calculateHeroStatsFromPersistedItems,
+  createWodosRuneResolver,
+  resolveWodosStatOverrideBonus,
+  resolveWodosUpgradeBonus,
+  type PersistedHeroItem,
+} from "@/engine/adapters"
 import { calculateEffectiveResourceMaxima } from "@/engine/core/stats/derived-stats"
 import { notify } from "@/lib/notifications/emitter"
 import logger from "@/lib/logger"
@@ -38,11 +46,6 @@ export interface LevelUpResult {
   pointsAwarded: number
 }
 
-export interface LevelUpResourceContext {
-  equipmentStats?: Readonly<Record<string, number>>
-  skillEffects?: readonly string[]
-}
-
 /**
  * Applies level progression using the caller's transaction. Keeping this in the
  * reward transaction prevents a claimed reward from losing its level-up.
@@ -50,9 +53,14 @@ export interface LevelUpResourceContext {
 export async function applyLevelUpInTransaction(
   tx: Prisma.TransactionClient,
   heroId: string,
-  resourceContext: LevelUpResourceContext = {},
 ): Promise<LevelUpResult> {
-  const hero = await tx.hero.findFirst({ where: { id: heroId } })
+  const hero = await tx.hero.findFirst({
+    where: { id: heroId },
+    include: {
+      skills: { include: { skill: true } },
+      items: { include: { item: true } },
+    },
+  })
   if (!hero) throw new Error("Hero not found")
 
   let levelsGained = 0
@@ -68,19 +76,43 @@ export async function applyLevelUpInTransaction(
     newMpMax = calcMpMax(attrs)
   }
 
-  const equipmentStats = resourceContext.equipmentStats ?? {}
+  // Resolve the same equipped-item pipeline used by dungeon combat and hero status.
+  const items = (hero.items ?? []) as unknown as PersistedHeroItem[]
+  const runeItemIds = [...new Set(items.flatMap(item => {
+    if (!item.equipped || !Array.isArray(item.runesIn)) return []
+    return (item.runesIn as Array<{ itemId?: unknown }>).flatMap(rune =>
+      typeof rune?.itemId === "number" && Number.isInteger(rune.itemId) ? [rune.itemId] : []
+    )
+  }))]
+  const runeItems = runeItemIds.length > 0
+    ? await tx.item.findMany({ where: { id: { in: runeItemIds } }, select: { id: true, stats: true } })
+    : []
+  const runeStatsByItemId = new Map<number, Record<string, unknown>>(
+    runeItems.map(rune => [rune.id, (rune.stats ?? {}) as Record<string, unknown>])
+  )
+  const equipmentStats = calculateHeroStatsFromPersistedItems({
+    heroId: asEntityId(hero.id),
+    baseStats: {},
+    items,
+    itemResolvers: {
+      resolveStatOverrides: resolveWodosStatOverrideBonus,
+      resolveUpgrade: resolveWodosUpgradeBonus,
+      resolveRunes: createWodosRuneResolver(runeStatsByItemId),
+    },
+  }).values
+  const baseAttributes = attrs as unknown as Record<string, number>
   const effectiveAttributes = Object.fromEntries(
-    Object.entries(attrs).map(([key, value]) => [key, value + (equipmentStats[key] ?? 0)])
+    Object.entries(baseAttributes).map(([key, value]) => [key, value + (equipmentStats[key] ?? 0)])
   )
   const effectiveResources = calculateEffectiveResourceMaxima({
     baseHpMax: newHpMax,
     baseMpMax: newMpMax,
     level: newLevel,
-    baseAttributes: attrs,
+    baseAttributes,
     effectiveAttributes,
     equipmentHp: equipmentStats.hp,
     equipmentMp: equipmentStats.mp,
-    skillEffects: resourceContext.skillEffects,
+    skillEffects: (hero.skills ?? []).map(heroSkill => heroSkill.skill.effect),
   })
 
   if (levelsGained === 0) {
