@@ -139,10 +139,16 @@ describe('POST /api/dungeon/register', () => {
 
     const { POST } = await import('@/app/api/dungeon/register/route')
     const req = new Request('http://localhost/api/dungeon/register', {
-      method: 'POST', body: JSON.stringify({ dungeonId: 1 }),
+      method: 'POST', body: JSON.stringify({ dungeonId: 1, groupId: null }),
     })
     const res = await POST(req as any)
     expect(res.status).toBe(200)
+    expect(processInstantDungeon).toHaveBeenCalledWith({
+      heroId: FAKE_HERO_ID,
+      dungeonId: 1,
+      profileId: null,
+      groupId: null,
+    })
     const data = await jsonResponse(res)
     expect(data.instant).toBe(true)
     expect(data.victory).toBe(true)

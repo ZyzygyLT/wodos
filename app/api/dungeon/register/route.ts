@@ -10,7 +10,7 @@ import { formatZodError } from "@/lib/zod-error"
 const schema = z.object({
   dungeonId: z.number().int().positive(),
   profileId: z.string().optional(),
-  groupId: z.string().optional(),
+  groupId: z.string().nullable().optional(),
 })
 
 export async function POST(req: NextRequest) {
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     heroId: hero.id,
     dungeonId: parsed.data.dungeonId,
     profileId: parsed.data.profileId ?? null,
-    groupId: parsed.data.groupId ?? null,
+    groupId: parsed.data.groupId,
   }
 
   if (dungeon.isInstant) {

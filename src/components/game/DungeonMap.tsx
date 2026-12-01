@@ -24,11 +24,11 @@ interface Props {
   heroHp: number
   selectedProfiles: Record<number, string>
   onSelectProfile: (dungeonId: number, profileId: string) => void
-  onRegister: (dungeonId: number, isInstant: boolean, groupId?: string) => void
+  onRegister: (dungeonId: number, isInstant: boolean, groupId?: string | null) => void
   clanUpgrades?: { upgradeId: string; tier: number }[]
   groups?: { id: string; name: string; members: { heroId: string; name: string }[]; groupMembers?: { heroId: string; name: string }[] }[]
   selectedGroupId?: string
-  onSelectGroup?: (groupId: string) => void
+  onSelectGroup?: (groupId: string | undefined) => void
   onCreateGroup?: () => void
   questSlugs?: Set<string>
 }
@@ -169,7 +169,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
 
   async function handleEnter(d: DungeonNode & { profiles: Profile[] }) {
     setEnterLoading(d.id)
-    onRegister(d.id, d.isInstant, selectedGroupId)
+    onRegister(d.id, d.isInstant, selectedGroupId ?? null)
     setEnterLoading(null)
   }
 
@@ -422,13 +422,17 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
                 <div className="relative">
                   <button onClick={() => setGroupDropdown(!groupDropdown)}
                     className="flex items-center justify-between w-full bg-gray-800 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-gray-700 transition">
-                    <span>👥 {groups.find(g => g.id === selectedGroupId)?.name ?? "Seleccionar grupo"}</span>
+                    <span>👥 {groups.find(g => g.id === selectedGroupId)?.name ?? "👤 Modo individual"}</span>
                     <span className="text-gray-500">▼</span>
                   </button>
                   {groupDropdown && (
                     <>
                       <button type="button" className="fixed inset-0 z-10" onClick={() => setGroupDropdown(false)} />
                       <div className="absolute bottom-full left-0 mb-1 z-20 bg-gray-800 border border-gray-700 rounded-lg shadow-xl min-w-[200px]">
+                        <button onClick={() => { onSelectGroup?.(undefined); setGroupDropdown(false) }}
+                          className={`w-full text-left px-3 py-2 text-xs hover:bg-gray-700 transition ${selectedGroupId == null ? "text-yellow-400" : "text-gray-200"}`}>
+                          👤 Modo individual
+                        </button>
                         {groups.map(g => (
                           <div key={g.id} className={`flex items-center justify-between px-3 py-2 text-xs hover:bg-gray-700 transition ${selectedGroupId === g.id ? "text-yellow-400" : "text-gray-200"}`}>
                             <button onClick={() => { onSelectGroup?.(g.id); setGroupDropdown(false) }} className="flex-1 text-left">

@@ -207,7 +207,7 @@ export default function DungeonPage() {
     setCreatingGroup(false)
   }
 
-  async function registerDungeon(dungeonId: number, isInstant: boolean, groupId?: string) {
+  async function registerDungeon(dungeonId: number, isInstant: boolean, groupId?: string | null) {
     const profileId = selectedProfiles[dungeonId] ?? undefined
     setRunning(true)
     try {

@@ -196,7 +196,29 @@ describe('DungeonMap', () => {
     )
     fireEvent.click(screen.getByText('🕷️'))
     fireEvent.click(screen.getByText('Entrar ahora'))
-    expect(onRegister).toHaveBeenCalledWith(1, true, undefined)
+    expect(onRegister).toHaveBeenCalledWith(1, true, null)
+  })
+
+  it('allows choosing individual mode even when groups are available', () => {
+    const onRegister = vi.fn()
+    const onSelectGroup = vi.fn()
+    render(
+      <DungeonMap
+        dungeons={mockDungeons}
+        heroLevel={5}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={onRegister}
+        groups={[{ id: 'group-1', name: 'Grupo de prueba', members: [] }]}
+        selectedGroupId="group-1"
+        onSelectGroup={onSelectGroup}
+      />
+    )
+    fireEvent.click(screen.getByText('🕷️'))
+    fireEvent.click(screen.getByText(/Grupo de prueba/))
+    fireEvent.click(screen.getByText('👤 Modo individual'))
+    expect(onSelectGroup).toHaveBeenCalledWith(undefined)
   })
 
   it('shows profile selector', () => {
