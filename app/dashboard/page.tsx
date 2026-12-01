@@ -28,6 +28,13 @@ interface CombatProfile {
   prelimRules: any[]; roundRules: any[]
 }
 
+interface HeroRosterEntry {
+  id: string
+  name: string
+  level: number
+  class: { name: string; icon: string }
+}
+
 interface AdventureDashboardStatus {
   hasActiveAdventure: boolean
   blockingAdventureStatus: string | null
@@ -49,6 +56,8 @@ const POSITION_LABELS: Record<string, string> = {
 export default function Dashboard() {
   const router = useRouter()
   const [hero, setHero] = useState<HeroData | null>(null)
+  const [heroRoster, setHeroRoster] = useState<HeroRosterEntry[]>([])
+  const [switchingHero, setSwitchingHero] = useState(false)
   const [adventureStatus, setAdventureStatus] = useState<AdventureDashboardStatus | null>(null)
   const [loadError, setLoadError] = useState("")
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -88,6 +97,13 @@ export default function Dashboard() {
         throw new Error("La respuesta del servidor no contiene un héroe válido.")
       }
       setHero(heroData)
+      const rosterResponse = await fetch("/api/hero/list")
+      if (rosterResponse.ok) {
+        const rosterData = await rosterResponse.json()
+        setHeroRoster(Array.isArray(rosterData.heroes) ? rosterData.heroes : [])
+      } else {
+        setHeroRoster([])
+      }
     } catch (e) {
       logger.error('dashboard', 'Failed to load data', e)
       setLoadError(e instanceof Error ? e.message : "Error de conexión al cargar el juego.")
@@ -144,6 +160,28 @@ export default function Dashboard() {
         }
         return total
       }, 0)
+  }
+
+  async function switchActiveHero(heroId: string) {
+    if (!hero || heroId === hero.id || switchingHero) return
+    setSwitchingHero(true)
+    setMessage(null)
+    try {
+      const response = await fetch(`/api/hero/${encodeURIComponent(heroId)}/active`, { method: "POST" })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) {
+        setMessage(typeof result?.error === "string" ? result.error : "No se pudo cambiar el héroe activo.")
+        return
+      }
+      setSpending({})
+      await fetchData()
+      const selectedHero = heroRoster.find(entry => entry.id === heroId)
+      setMessage(`Ahora controlás a ${selectedHero?.name ?? "tu nuevo héroe"}.`)
+    } catch {
+      setMessage("Error de conexión al cambiar de héroe.")
+    } finally {
+      setSwitchingHero(false)
+    }
   }
 
   async function spendPoints() {
@@ -238,7 +276,26 @@ export default function Dashboard() {
       )}
       <header className="border-b border-gray-800 bg-gray-900 px-6 py-3 flex items-center justify-between">
         <h1 className="text-xl font-bold text-yellow-400">⚔️ Ironhold</h1>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+          {heroRoster.length > 1 && (
+            <label className="flex items-center gap-2 text-xs text-gray-400">
+              Héroe activo
+              <select
+                aria-label="Cambiar héroe activo"
+                value={hero.id}
+                onChange={event => void switchActiveHero(event.target.value)}
+                disabled={switchingHero}
+                className="max-w-48 rounded-md border border-gray-700 bg-gray-800 px-2 py-1.5 text-sm text-gray-100 disabled:opacity-60"
+              >
+                {heroRoster.map(entry => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.class.icon} {entry.name} · Nv. {entry.level}
+                  </option>
+                ))}
+              </select>
+              {switchingHero && <span className="text-gray-500">Cambiando…</span>}
+            </label>
+          )}
           <span>{hero.name}</span>
           <span className="text-yellow-400">Nv. {hero.level}</span>
           <span className="text-yellow-300">💰 {hero.gold}</span>
