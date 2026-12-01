@@ -353,8 +353,6 @@ export async function executeStep(heroId: string, heroAdventureId: string, expec
 
   return await db.$transaction(async tx => {
     await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${heroId} FOR UPDATE`
-    // Use the same hero → adventure lock order as step execution, choices and claims.
-    await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${heroId} FOR UPDATE`
     await tx.$queryRaw`SELECT "id" FROM "hero_adventures" WHERE "id" = ${heroAdventureId} FOR UPDATE`
 
     const ha = await tx.heroAdventure.findUnique({
@@ -711,6 +709,8 @@ export async function claimRewards(heroId: string, heroAdventureId: string) {
 
 export async function abandonAdventure(heroId: string, heroAdventureId: string) {
   return await db.$transaction(async tx => {
+    // Keep the hero → adventure lock order used by step execution, choices and claims.
+    await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${heroId} FOR UPDATE`
     await tx.$queryRaw`SELECT "id" FROM "hero_adventures" WHERE "id" = ${heroAdventureId} FOR UPDATE`
 
     const ha = await tx.heroAdventure.findUnique({ where: { id: heroAdventureId } })

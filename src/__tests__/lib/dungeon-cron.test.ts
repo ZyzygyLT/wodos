@@ -119,6 +119,42 @@ describe("scheduled dungeon cron integration", () => {
     expect(persistRunResultMock).not.toHaveBeenCalled()
     expect(processPostProcessingMock).not.toHaveBeenCalled()
   })
+  it("restarts idle regeneration when registered participant snapshots cannot be restored", async () => {
+    restoreSnapshotsMock.mockReturnValue(null)
+
+    const outcome = await tick()
+
+    expect(outcome).toEqual({ processed: 1, failed: 0 })
+    expect(db.hero.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ["hero-1"] },
+        OR: [{ dungeonRegisteredId: "run-scheduled-1" }, { dungeonRegisteredId: null }],
+      },
+      data: {
+        dungeonRegisteredId: null,
+        lastResourceRegenerationAt: expect.any(Date),
+      },
+    })
+  })
+
+  it("restarts idle regeneration when a registered expedition contains a downed hero", async () => {
+    restoreSnapshotsMock.mockReturnValue([{ ...hero, hpCurrent: 0 }])
+
+    const outcome = await tick()
+
+    expect(outcome).toEqual({ processed: 1, failed: 0 })
+    expect(db.hero.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ["hero-1"] },
+        OR: [{ dungeonRegisteredId: "run-scheduled-1" }, { dungeonRegisteredId: null }],
+      },
+      data: {
+        dungeonRegisteredId: null,
+        lastResourceRegenerationAt: expect.any(Date),
+      },
+    })
+  })
+
   it("does not execute or settle a run when another worker already claimed it", async () => {
     ;(db.dungeonRun.updateMany as Mock).mockResolvedValue({ count: 0 })
 

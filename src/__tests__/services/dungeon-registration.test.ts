@@ -183,7 +183,13 @@ describe("snapshotConsumablesStillExist", () => {
 })
 
 describe("markInstantDungeonExecutionFailed", () => {
-  it("records a technical failure without classifying it as a combat defeat", async () => {
+  it("records a technical failure and restarts idle regeneration for every participant", async () => {
+    mockDb.dungeonRun.findUnique.mockResolvedValue({
+      heroId: "hero-1",
+      participants: [{ heroId: "hero-1" }, { heroId: "hero-2" }],
+    } as never)
+    mockDb.dungeonRun.updateMany.mockResolvedValue({ count: 1 } as never)
+
     await markInstantDungeonExecutionFailed("run-failed")
 
     expect(mockDb.dungeonRun.updateMany).toHaveBeenCalledWith({
@@ -194,6 +200,16 @@ describe("markInstantDungeonExecutionFailed", () => {
         executedAt: expect.any(Date),
         completesAt: expect.any(Date),
       }),
+    })
+    expect(mockDb.hero.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ["hero-1", "hero-2"] },
+        OR: [{ dungeonRegisteredId: "run-failed" }, { dungeonRegisteredId: null }],
+      },
+      data: {
+        dungeonRegisteredId: null,
+        lastResourceRegenerationAt: expect.any(Date),
+      },
     })
   })
 })

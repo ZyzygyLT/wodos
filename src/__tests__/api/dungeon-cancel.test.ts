@@ -50,8 +50,11 @@ describe('POST /api/dungeon/cancel', () => {
       data: { status: "failed", result: "cancelled", completesAt: expect.any(Date) },
     })
     expect(mockDb.hero.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['hero-1', 'hero-2'] }, dungeonRegisteredId: 'run-1' },
-      data: { dungeonRegisteredId: null },
+      where: {
+        id: { in: ['hero-1', 'hero-2'] },
+        OR: [{ dungeonRegisteredId: 'run-1' }, { dungeonRegisteredId: null }],
+      },
+      data: { dungeonRegisteredId: null, lastResourceRegenerationAt: expect.any(Date) },
     })
   })
 })

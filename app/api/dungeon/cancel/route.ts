@@ -46,9 +46,13 @@ export async function POST() {
       activeRun.heroId,
       ...activeRun.participants.map(participant => participant.heroId),
     ])]
+    const cancelledAt = new Date()
     await tx.hero.updateMany({
-      where: { id: { in: participantIds }, dungeonRegisteredId: activeRun.id },
-      data: { dungeonRegisteredId: null },
+      where: {
+        id: { in: participantIds },
+        OR: [{ dungeonRegisteredId: activeRun.id }, { dungeonRegisteredId: null }],
+      },
+      data: { dungeonRegisteredId: null, lastResourceRegenerationAt: cancelledAt },
     })
     return true
   })

@@ -85,18 +85,23 @@ async function processScheduledRun(run: any) {
         select: { id: true },
       })
   if (downedParticipants.length > 0) {
+    const participantIds = [...new Set([
+      run.heroId,
+      ...run.participants.map((participant: { heroId: string }) => participant.heroId),
+    ])]
     await db.$transaction(async tx => {
+      const failedAt = new Date()
       const finalized = await tx.dungeonRun.updateMany({
         where: { id: run.id, status: 'registered' },
-        data: { status: 'failed', result: 'defeat', executedAt: new Date(), completesAt: new Date() },
+        data: { status: 'failed', result: 'defeat', executedAt: failedAt, completesAt: failedAt },
       })
       if (finalized.count !== 1) return
       await tx.hero.updateMany({
         where: {
-          id: { in: [...new Set([run.heroId, ...run.participants.map((participant: { heroId: string }) => participant.heroId)])] },
-          dungeonRegisteredId: run.id,
+          id: { in: participantIds },
+          OR: [{ dungeonRegisteredId: run.id }, { dungeonRegisteredId: null }],
         },
-        data: { dungeonRegisteredId: null },
+        data: { dungeonRegisteredId: null, lastResourceRegenerationAt: failedAt },
       })
     })
     return
@@ -147,20 +152,24 @@ async function failRegisteredRun(run: { id: string; heroId: string; participants
   ].filter(Boolean))]
 
   await db.$transaction(async tx => {
+    const failedAt = new Date()
     const finalized = await tx.dungeonRun.updateMany({
       where: { id: run.id, status: 'registered' },
       data: {
         status: 'failed',
         result: 'defeat',
-        executedAt: new Date(),
-        completesAt: new Date(),
+        executedAt: failedAt,
+        completesAt: failedAt,
       },
     })
     if (finalized.count !== 1) return
 
     await tx.hero.updateMany({
-      where: { id: { in: participantIds }, dungeonRegisteredId: run.id },
-      data: { dungeonRegisteredId: null },
+      where: {
+        id: { in: participantIds },
+        OR: [{ dungeonRegisteredId: run.id }, { dungeonRegisteredId: null }],
+      },
+      data: { dungeonRegisteredId: null, lastResourceRegenerationAt: failedAt },
     })
   })
 }

@@ -19,10 +19,31 @@ type DungeonRecord = NonNullable<Awaited<ReturnType<typeof db.dungeon.findUnique
 type LootItem = Awaited<ReturnType<typeof db.item.findMany>>[number]
 
 export async function markInstantDungeonExecutionFailed(runId: string): Promise<void> {
-  const failedAt = new Date()
-  await db.dungeonRun.updateMany({
-    where: { id: runId, status: 'running' },
-    data: { status: 'failed', result: null, executedAt: failedAt, completesAt: failedAt },
+  await db.$transaction(async tx => {
+    const run = await tx.dungeonRun.findUnique({
+      where: { id: runId },
+      select: { heroId: true, participants: { select: { heroId: true } } },
+    })
+    if (!run) return
+
+    const failedAt = new Date()
+    const finalized = await tx.dungeonRun.updateMany({
+      where: { id: runId, status: 'running' },
+      data: { status: 'failed', result: null, executedAt: failedAt, completesAt: failedAt },
+    })
+    if (finalized.count !== 1) return
+
+    const participantIds = [...new Set([
+      run.heroId,
+      ...run.participants.map(participant => participant.heroId),
+    ])]
+    await tx.hero.updateMany({
+      where: {
+        id: { in: participantIds },
+        OR: [{ dungeonRegisteredId: runId }, { dungeonRegisteredId: null }],
+      },
+      data: { dungeonRegisteredId: null, lastResourceRegenerationAt: failedAt },
+    })
   })
 }
 
