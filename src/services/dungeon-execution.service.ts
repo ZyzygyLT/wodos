@@ -232,6 +232,7 @@ export async function processPendingDungeonRunPostProcessing(limit = 20) {
 
 export async function processPostRun(params: PostRunParams) {
   const { result, heroesData, dungeon, runId, clanMemberRec, levelUps } = params
+  const failures: string[] = []
 
   // Death log entries identify the defeated unit via targetId (not actorId).
   // Exclude participant heroes so their deaths never count as enemy kills.
@@ -252,14 +253,23 @@ export async function processPostRun(params: PostRunParams) {
       epShare: epShares[index],
       goldShare: goldShares[index],
       levelUp: levelUps.find(entry => entry.heroId === fs.id)?.result,
-    })
+    }, failures)
   }
 
   // Clan event contribution belongs to the expedition, not to each participant.
   // Apply it once so group size cannot multiply the same kill count.
-  await contributeToEvent(clanMemberRec, kills, runId, result.heroesFinalState[0]?.id)
+  await runPostRunEffect(failures, 'clan event contribution', runId, () =>
+    contributeToEvent(clanMemberRec, kills, runId, result.heroesFinalState[0]?.id)
+  )
+  await runPostRunEffect(failures, 'analytics', runId, () =>
+    trackAnalytics(result, heroesData, dungeon, runId)
+  )
 
-  await trackAnalytics(result, heroesData, dungeon, runId)
+  // Keep the outbox retryable, but never let one optional integration prevent
+  // the remaining independent effects (or other party members) from running.
+  if (failures.length > 0) {
+    throw new Error(`DUNGEON_POST_PROCESSING_PARTIAL_FAILURE: ${failures.join('; ')}`)
+  }
 }
 
 interface PostRunHeroContext {
@@ -273,15 +283,75 @@ interface PostRunHeroContext {
   levelUp?: LevelUpResult
 }
 
-async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext) {
+async function runPostRunEffect(
+  failures: string[],
+  effect: string,
+  subjectId: string,
+  action: () => Promise<unknown> | unknown,
+) {
+  try {
+    await action()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    failures.push(`${effect} [${subjectId}]: ${message}`)
+    logger.error('dungeon-post-processing', `Falló el efecto "${effect}" para ${subjectId}`, error)
+  }
+}
+
+async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext, failures: string[]) {
   const { result, dungeon, runId, kills, bossKills, epShare, goldShare, levelUp } = ctx
   if (levelUp) publishLevelUpEffects(heroId, levelUp, runId)
-  await grantMaterialDrops(heroId, dungeon.id, runId)
-  await updateQuestProgressForHero(heroId, dungeon, kills, epShare, runId, result.victory)
-  if (result.victory) await checkAchievements(heroId, { type: 'dungeon_complete' })
-  await trackEventProgressForHero(heroId, result, runId, kills, bossKills)
-  await adjustFactionRepForHero(heroId, result, runId)
-  await sendNotificationForHero(heroId, result, dungeon, runId, epShare, goldShare)
+
+  await runPostRunEffect(failures, 'material drops', heroId, () =>
+    grantMaterialDrops(heroId, dungeon.id, runId)
+  )
+  if (result.victory) {
+    await runPostRunEffect(failures, 'dungeon quest progress', heroId, () =>
+      updateQuestProgress(heroId, { type: 'dungeon_complete', dungeonSlug: dungeon.slug, kills, sourceRunId: runId })
+    )
+  }
+  if (kills > 0) {
+    await runPostRunEffect(failures, 'kill quest progress', heroId, () =>
+      updateQuestProgress(heroId, { type: 'total_kills', kills, sourceRunId: runId })
+    )
+  }
+  await runPostRunEffect(failures, 'experience quest progress', heroId, () =>
+    updateQuestProgress(heroId, { type: 'ep_total', value: epShare, sourceRunId: runId })
+  )
+  if (result.victory) {
+    await runPostRunEffect(failures, 'achievement checks', heroId, () =>
+      checkAchievements(heroId, { type: 'dungeon_complete' })
+    )
+  }
+  if (kills > 0) {
+    await runPostRunEffect(failures, 'invasion event progress', heroId, () =>
+      trackHeroEventProgress(heroId, 'invasion', kills, runId)
+    )
+  }
+  if (result.victory) {
+    await runPostRunEffect(failures, 'dungeon event progress', heroId, () =>
+      trackHeroEventProgress(heroId, 'dungeon', 1, runId)
+    )
+  }
+  if (bossKills > 0) {
+    await runPostRunEffect(failures, 'boss event progress', heroId, () =>
+      trackHeroEventProgress(heroId, 'boss', bossKills, runId)
+    )
+  }
+
+  const repGain = result.victory ? 5 : 1
+  const source = { sourceType: 'dungeon_run', sourceId: runId }
+  await runPostRunEffect(failures, 'guard faction reputation', heroId, () =>
+    adjustRep(heroId, 1, repGain, undefined, source)
+  )
+  if (result.victory) {
+    await runPostRunEffect(failures, 'scholar faction reputation', heroId, () =>
+      adjustRep(heroId, 5, 2, undefined, source)
+    )
+  }
+  await runPostRunEffect(failures, 'dungeon notification', heroId, () =>
+    sendNotificationForHero(heroId, result, dungeon, runId, epShare, goldShare)
+  )
 }
 
 type ClanMemberRecord = NonNullable<PostRunParams['clanMemberRec']>

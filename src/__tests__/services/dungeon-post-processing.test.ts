@@ -118,4 +118,51 @@ describe("dungeon post-processing outbox", () => {
     }))
   })
 
+  it("continues independent optional effects and other heroes when one post-run integration fails", async () => {
+    const { grantMaterialDrops } = await import("@/lib/craft/material-drops")
+    const { updateQuestProgress } = await import("@/lib/quests/progress")
+    const { checkAchievements } = await import("@/lib/achievements/checker")
+    const { adjustRep } = await import("@/services/faction.service")
+    const { trackHeroEventProgress } = await import("@/services/event.service")
+    const { notify } = await import("@/lib/notifications/emitter")
+
+    vi.mocked(grantMaterialDrops).mockRejectedValueOnce(new Error("material store unavailable"))
+    vi.mocked(updateQuestProgress).mockClear()
+    vi.mocked(checkAchievements).mockClear()
+    vi.mocked(adjustRep).mockClear()
+    vi.mocked(trackHeroEventProgress).mockClear()
+    vi.mocked(notify).mockClear()
+
+    const result = {
+      victory: true,
+      log: [],
+      epGained: 20,
+      goldGained: 10,
+      fameGained: 2,
+      levelsCleared: 1,
+      loot: [],
+      heroesFinalState: [
+        { id: "hero-1", hp: 80, mp: 10 },
+        { id: "hero-2", hp: 70, mp: 8 },
+      ],
+    } as unknown as RunResult
+
+    await expect(processPostRun({
+      result,
+      heroesData: [{ id: "hero-1" }, { id: "hero-2" }] as HeroData[],
+      totalHeroes: 2,
+      dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
+      runId: "run-isolated-effects",
+      levelUps: [],
+      clanMemberRec: null,
+    })).rejects.toThrow("DUNGEON_POST_PROCESSING_PARTIAL_FAILURE")
+
+    expect(grantMaterialDrops).toHaveBeenCalledTimes(2)
+    expect(updateQuestProgress).toHaveBeenCalledWith("hero-1", expect.objectContaining({ type: "dungeon_complete" }))
+    expect(updateQuestProgress).toHaveBeenCalledWith("hero-2", expect.objectContaining({ type: "dungeon_complete" }))
+    expect(checkAchievements).toHaveBeenCalledTimes(2)
+    expect(trackHeroEventProgress).toHaveBeenCalledTimes(2)
+    expect(adjustRep).toHaveBeenCalledTimes(4)
+    expect(notify).toHaveBeenCalledTimes(2)
+  })
 })
