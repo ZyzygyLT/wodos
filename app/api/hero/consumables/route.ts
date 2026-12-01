@@ -3,8 +3,6 @@ import logger from "@/lib/logger"
 import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
-import { updateQuestProgress } from "@/lib/quests/progress"
-import { checkAchievements } from "@/lib/achievements/checker"
 import { assertHeroItemNotListed } from "@/services/bazar-item-guard"
 import { buildHeroData, mergeHeroAttrs } from "@/lib/dungeon-helpers"
 import { calculateEffectiveResourceMaxima } from "@/engine/core/stats/derived-stats"
@@ -148,8 +146,6 @@ export async function POST(req: NextRequest) {
 
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status })
 
-  updateQuestProgress(hero.id, { type: "craft_items" }).catch(e => logger.error("api", "Background operation failed", e))
-  checkAchievements(hero.id, { type: "craft_items" }).catch(e => logger.error("api", "Background operation failed", e))
 
   return NextResponse.json({ success: true, ...result })
 }
