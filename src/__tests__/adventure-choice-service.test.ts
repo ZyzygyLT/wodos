@@ -69,7 +69,7 @@ vi.mock("@/lib/dungeon-helpers", () => ({
 }))
 
 import { runDungeon } from "@/lib/combat-engine/dungeon-runner"
-import { executeStep, makeChoice, claimRewards } from "@/services/adventure.service"
+import { executeStep, makeChoice, claimRewards, abandonAdventure } from "@/services/adventure.service"
 import { applyLevelUpInTransaction } from "@/lib/level-up"
 
 const adventureSteps = [
@@ -552,6 +552,37 @@ describe("executeStep adventure combat branch", () => {
         }),
       }),
     }))
+  })
+})
+
+describe("abandonAdventure transaction lock order", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.transaction.mockImplementation(async callback => callback(mocks.tx))
+    mocks.tx.$queryRaw.mockResolvedValue([])
+    mocks.tx.heroAdventure.findUnique.mockResolvedValue({
+      id: "run-1",
+      heroId: "hero-1",
+      status: "active",
+      currentStep: 1,
+      result: { steps: [{ type: "narrative" }] },
+    } as never)
+    mocks.tx.heroAdventure.updateMany.mockResolvedValue({ count: 1 } as never)
+    mocks.tx.hero.update.mockResolvedValue({} as never)
+  })
+
+  it("locks the hero before the adventure and restarts the idle regeneration clock", async () => {
+    await abandonAdventure("hero-1", "run-1")
+
+    const lockStatements = mocks.tx.$queryRaw.mock.calls
+      .slice(0, 2)
+      .map(([query]) => query[0])
+    expect(lockStatements[0]).toContain('FROM "heroes"')
+    expect(lockStatements[1]).toContain('FROM "hero_adventures"')
+    expect(mocks.tx.hero.update).toHaveBeenCalledWith({
+      where: { id: "hero-1" },
+      data: { lastResourceRegenerationAt: expect.any(Date) },
+    })
   })
 })
 
