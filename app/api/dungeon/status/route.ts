@@ -54,7 +54,7 @@ export async function GET() {
   return NextResponse.json({
     status: lastRun.status,
     runId: lastRun.id,
-    result: lastRun.result,
+    result: lastRun.result ?? (lastRun.status === 'failed' ? 'execution_failed' : null),
     dungeon: lastRun.dungeon.name,
     levelsCleared: lastRun.levelsCleared,
     epGained: lastRun.epGained,

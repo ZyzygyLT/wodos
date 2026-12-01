@@ -59,6 +59,24 @@ describe('GET /api/dungeon/status', () => {
     })
   })
 
+  it('labels a failed run without a combat result as an execution failure', async () => {
+    ;(mockDb.dungeonRun.findFirst as Mock).mockResolvedValue({
+      id: 'run-failed',
+      status: 'failed',
+      result: null,
+      dungeon: { id: 4, name: 'Crypt' },
+    })
+    const { GET } = await import('@/app/api/dungeon/status/route')
+    const response = await GET()
+    const data = await response.json()
+    expect(response.status).toBe(200)
+    expect(data).toEqual(expect.objectContaining({
+      status: 'failed',
+      runId: 'run-failed',
+      result: 'execution_failed',
+    }))
+  })
+
   it('returns 401 when unauthenticated', async () => {
     ;(auth as Mock).mockResolvedValue(null)
     const { GET } = await import('@/app/api/dungeon/status/route')

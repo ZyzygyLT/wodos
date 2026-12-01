@@ -352,6 +352,8 @@ export default function DungeonPage() {
                 {!["registered", "running"].includes(runStatus.status) && (
                   runStatus.result === "cancelled" ? (
                     <p className="mt-1 text-xs text-amber-300">Inscripción cancelada antes del inicio. No hubo combate ni recompensas.</p>
+                  ) : runStatus.result === "execution_failed" ? (
+                    <p className="mt-1 text-xs text-amber-300">La ejecución no pudo completarse. No hubo resultado de combate ni recompensas.</p>
                   ) : (
                     <>
                       <p className="mt-1 text-xs text-gray-400">{runStatus.result === "victory" ? "Victoria" : runStatus.result === "defeat" ? "Derrota" : "Resultado disponible"} · {runStatus.levelsCleared ?? 0} niveles superados</p>
