@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server"
-import logger from "@/lib/logger"
 import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
