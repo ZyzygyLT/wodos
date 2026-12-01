@@ -52,7 +52,7 @@ import { resolveCombatRoundStatus } from '../../engine/core/combat/round-control
 import { executeCombatTurnQueue } from '../../engine/core/combat/turn-scheduler'
 import { dispatchCombatActorTurn } from '../../engine/core/combat/actor-turn'
 import { executeEnemyTurnPipeline, executeHeroTurnPipeline } from '../../engine/core/combat/actor-action'
-import { resolveStatusApplication } from '../../engine/core/effects/status-application'
+import { resolveStatusApplication, shouldApplyControlStatus } from '../../engine/core/effects/status-application'
 import { applyStatModifiers, applyStatModifiersToRecord, statRecordToFlatModifiers, type StatModifier } from '../../engine/core/stats/stat-modifier'
 import { applyInitiativeSkillModifiers, calculateEffectiveResourceMaxima } from '../../engine/core/stats/derived-stats'
 
@@ -1460,7 +1460,10 @@ function buildHeroAttackLogMessage(heroUnit: CombatUnit & { attrs: Record<string
 
 function applyStatusEffectFromDamage(dt: string, atkOrBase: number, target: CombatUnit, sourceName: string, ctx: CombatCtx): void {
   const se = resolveStatusApplication(dt, atkOrBase)
-  if (se) applyStatusEffect(target, se.type, se.value, se.rounds, sourceName, ctx)
+  if (!se) return
+  if ((se.type === 'stun' || se.type === 'freeze') &&
+    !shouldApplyControlStatus(nextRandom(ctx.random ?? { next: () => Math.random() }))) return
+  applyStatusEffect(target, se.type, se.value, se.rounds, sourceName, ctx)
 }
 
 function executeHeroSingleTargetAttack(
