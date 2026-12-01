@@ -3,6 +3,7 @@
 import logger from "@/lib/logger"
 
 import { useEffect, useState, useCallback } from "react"
+import { useRouter } from "next/navigation"
 
 const VALID_ATTRS = [
   { key: "st", label: "Fuerza", icon: "💪" },
@@ -27,15 +28,57 @@ const ATTR_DESC: Record<string, string> = {
 }
 
 export default function HeroAttrsPage() {
+  const router = useRouter()
   const [hero, setHero] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [spending, setSpending] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3000) }
 
+  const loadHero = useCallback(async () => {
+    const res = await fetch("/api/hero")
+    if (res.status === 401) {
+      router.push("/login")
+      return null
+    }
+    if (res.status === 404) {
+      router.push("/onboarding")
+      return null
+    }
+    const data = await res.json().catch(() => null)
+    if (!res.ok) throw new Error(data?.error || `No se pudo cargar el héroe (HTTP ${res.status})`)
+    if (!data || typeof data.name !== "string" || !data.attrs) {
+      throw new Error("El servidor devolvió datos de héroe incompletos.")
+    }
+    return data
+  }, [router])
+
   useEffect(() => {
-    fetch("/api/hero").then(r => r.json()).then(setHero).catch(e => logger.error("game", "Failed to fetch data", e))
-  }, [])
+    let active = true
+    loadHero()
+      .then(data => { if (active && data) setHero(data) })
+      .catch(error => {
+        if (!active) return
+        logger.error("game", "Failed to fetch hero attributes", error)
+        setLoadError(error instanceof Error ? error.message : "No se pudieron cargar los atributos.")
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [loadHero])
+
+  const retryLoad = useCallback(() => {
+    setLoading(true)
+    setLoadError(null)
+    void loadHero()
+      .then(data => { if (data) setHero(data) })
+      .catch(error => {
+        logger.error("game", "Failed to retry hero attributes", error)
+        setLoadError(error instanceof Error ? error.message : "No se pudieron cargar los atributos.")
+      })
+      .finally(() => setLoading(false))
+  }, [loadHero])
 
   const spendPoint = useCallback(async (attr: string) => {
     setSpending(attr)
@@ -99,7 +142,17 @@ export default function HeroAttrsPage() {
     }
   }, [])
 
-  if (!hero) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
+  if (loading) return <div role="status" className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400">Cargando atributos...</div>
+
+  if (loadError) return <main className="min-h-screen bg-gray-950 flex items-center justify-center p-6 text-gray-200">
+    <section role="alert" className="max-w-md rounded-xl border border-red-900/60 bg-gray-900 p-6 text-center">
+      <h1 className="text-lg font-bold mb-2">No se pudieron cargar los atributos</h1>
+      <p className="text-sm text-gray-400 mb-4">{loadError}</p>
+      <button type="button" onClick={retryLoad} disabled={loading} className="rounded-lg bg-yellow-700 px-4 py-2 text-sm font-semibold hover:bg-yellow-600 disabled:opacity-50">Reintentar</button>
+    </section>
+  </main>
+
+  if (!hero) return null
 
   return (
     <div className="max-w-2xl mx-auto p-6 space-y-6">

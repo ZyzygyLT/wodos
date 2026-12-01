@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { skillUpgradeCost } from "@/lib/skill-cost"
 import { useToast } from "@/hooks/useToast"
@@ -45,56 +45,85 @@ export default function SkillsPage() {
   const router = useRouter()
   const [hero, setHero] = useState<HeroResources | null>(null)
   const [skills, setSkills] = useState<SkillEntry[]>([])
+  const [loadingData, setLoadingData] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const { toast: message, show: setMessage, dismiss } = useToast()
   const [loading, setLoading] = useState<number | null>(null)
   const [actionType, setActionType] = useState<"buy" | "upgrade" | null>(null)
   const [tab, setTab] = useState<"learned" | "available">("learned")
 
+  const loadData = useCallback(async () => {
+    const [heroRes, skillsRes] = await Promise.all([
+      fetch("/api/hero"),
+      fetch("/api/hero/skills"),
+    ])
+    if (heroRes.status === 401) {
+      router.push("/login")
+      return null
+    }
+    if (heroRes.status === 404) {
+      router.push("/onboarding")
+      return null
+    }
+    const [heroData, skillsData] = await Promise.all([
+      heroRes.json().catch(() => null),
+      skillsRes.json().catch(() => null),
+    ])
+    if (!heroRes.ok || !skillsRes.ok) {
+      throw new Error(heroData?.error || skillsData?.error || "No se pudieron cargar los datos de habilidades.")
+    }
+    if (!Array.isArray(skillsData)) {
+      throw new Error("El servidor devolvió una lista de habilidades no válida.")
+    }
+    return { heroData: heroData as HeroResources, skillsData: skillsData as SkillEntry[] }
+  }, [router])
+
   useEffect(() => {
     let active = true
-    Promise.all([fetch("/api/hero"), fetch("/api/hero/skills")])
-      .then(async ([heroRes, skillsRes]) => {
-        if (heroRes.status === 401) {
-          router.push("/login")
-          return null
-        }
-        if (heroRes.status === 404) {
-          router.push("/onboarding")
-          return null
-        }
-        if (!heroRes.ok || !skillsRes.ok) throw new Error("No se pudieron cargar los datos")
-        const [heroData, skillsData] = await Promise.all([
-          heroRes.json() as Promise<HeroResources>,
-          skillsRes.json() as Promise<SkillEntry[]>,
-        ])
-        return { heroData, skillsData }
-      })
+    loadData()
       .then(data => {
         if (active && data) {
           setHero(data.heroData)
           setSkills(data.skillsData)
         }
       })
-      .catch(error => logger.error("skills", "Error fetching data", error))
+      .catch(error => {
+        if (!active) return
+        logger.error("skills", "Error fetching data", error)
+        setLoadError(error instanceof Error ? error.message : "No se pudieron cargar las habilidades.")
+      })
+      .finally(() => { if (active) setLoadingData(false) })
 
     return () => { active = false }
-  }, [router])
+  }, [loadData])
+
+  const retryLoad = useCallback(() => {
+    setLoadingData(true)
+    setLoadError(null)
+    void loadData()
+      .then(data => {
+        if (data) {
+          setHero(data.heroData)
+          setSkills(data.skillsData)
+        }
+      })
+      .catch(error => {
+        logger.error("skills", "Error retrying data load", error)
+        setLoadError(error instanceof Error ? error.message : "No se pudieron cargar las habilidades.")
+      })
+      .finally(() => setLoadingData(false))
+  }, [loadData])
 
   const refreshData = async () => {
     try {
-      const [heroRes, skillsRes] = await Promise.all([
-        fetch("/api/hero"),
-        fetch("/api/hero/skills"),
-      ])
-      if (!heroRes.ok || !skillsRes.ok) throw new Error("No se pudieron actualizar los datos")
-      const [heroData, skillsData] = await Promise.all([
-        heroRes.json() as Promise<HeroResources>,
-        skillsRes.json() as Promise<SkillEntry[]>,
-      ])
-      setHero(heroData)
-      setSkills(skillsData)
+      const data = await loadData()
+      if (data) {
+        setHero(data.heroData)
+        setSkills(data.skillsData)
+      }
     } catch (error) {
       logger.error("skills", "Error refreshing data", error)
+      setMessage("❌ No se pudieron actualizar los datos. Inténtalo de nuevo.")
     }
   }
 
@@ -166,7 +195,17 @@ export default function SkillsPage() {
   const learned = skills.filter(s => s.unlocked)
   const available = skills.filter(s => !s.unlocked)
 
-  if (!hero) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
+  if (loadingData) return <div role="status" className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400">Cargando habilidades...</div>
+
+  if (loadError) return <main className="min-h-screen bg-gray-950 flex items-center justify-center p-6 text-gray-200">
+    <section role="alert" className="max-w-md rounded-xl border border-red-900/60 bg-gray-900 p-6 text-center">
+      <h1 className="text-lg font-bold mb-2">No se pudieron cargar las habilidades</h1>
+      <p className="text-sm text-gray-400 mb-4">{loadError}</p>
+      <button type="button" onClick={retryLoad} disabled={loadingData} className="rounded-lg bg-yellow-700 px-4 py-2 text-sm font-semibold hover:bg-yellow-600 disabled:opacity-50">Reintentar</button>
+    </section>
+  </main>
+
+  if (!hero) return null
 
   return (
     <>
