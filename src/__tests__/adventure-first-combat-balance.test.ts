@@ -544,9 +544,9 @@ const bosqueSummary: string[] = []
 
 describe('Bosque Oscuro — balance con enemigos y etapas del seed de producción', () => {
   afterAll(() => {
-    process.stdout.write('\\n--- Bosque Oscuro real: 20 recorridos por clase en solitario ---\\n')
-    for (const line of bosqueSummary) process.stdout.write(line + '\\n')
-    process.stdout.write('\\n')
+    process.stdout.write('\n--- Bosque Oscuro real: 20 recorridos por clase en solitario ---\n')
+    for (const line of bosqueSummary) process.stdout.write(line + '\n')
+    process.stdout.write('\n')
   })
 
   for (const [classIndex, heroClass] of STARTER_CLASSES.entries()) {
@@ -592,9 +592,9 @@ const BOSQUE_REFERENCE_PARTY = [STARTER_CLASSES[0], STARTER_CLASSES[1], STARTER_
 
 describe('Bosque Oscuro — grupo de referencia de cinco héroes', () => {
   afterAll(() => {
-    process.stdout.write('\\n--- Bosque Oscuro real: grupo de cinco, 20 recorridos ---\\n')
-    for (const line of bosquePartySummary) process.stdout.write(line + '\\n')
-    process.stdout.write('\\n')
+    process.stdout.write('\n--- Bosque Oscuro real: grupo de cinco, 20 recorridos ---\n')
+    for (const line of bosquePartySummary) process.stdout.write(line + '\n')
+    process.stdout.write('\n')
   })
 
   it('el grupo de referencia completa las tres etapas', async () => {
@@ -630,4 +630,54 @@ describe('Bosque Oscuro — grupo de referencia de cinco héroes', () => {
     expect(firstStageWins).toBeGreaterThanOrEqual(16)
     expect(fullClears).toBeGreaterThanOrEqual(16)
   })
+})
+
+
+const bosquePartySizeSummary: string[] = []
+const BOSQUE_PARTY_CLASS_POOL = [STARTER_CLASSES[0], STARTER_CLASSES[1], STARTER_CLASSES[2], STARTER_CLASSES[5], STARTER_CLASSES[3]]
+
+describe('Bosque Oscuro — sensibilidad al tamaño del grupo', () => {
+  afterAll(() => {
+    process.stdout.write('\n--- Bosque Oscuro real: grupos de dos, tres y cuatro ---\n')
+    for (const line of bosquePartySizeSummary) process.stdout.write(line + '\n')
+    process.stdout.write('\n')
+  })
+
+  for (const partySize of [2, 3, 4]) {
+    it(`el grupo de ${partySize} héroes completa las tres etapas`, async () => {
+      const party = BOSQUE_PARTY_CLASS_POOL.slice(0, partySize).map((heroClass, index) => {
+        const hero = makeStarterHero(heroClass)
+        return { ...hero, id: `bosque-party-${partySize}-${index + 1}`, name: `${hero.name} ${index + 1}` }
+      })
+      const dungeon = makeBosqueOscuroDungeon()
+      const startingHp = party.reduce((sum, hero) => sum + hero.hpMax, 0)
+      let firstStageWins = 0
+      let fullClears = 0
+      let finalHpTotal = 0
+      let totalRounds = 0
+
+      for (let run = 0; run < RUNS_PER_MATCHUP; run += 1) {
+        const result = await runDungeon(
+          structuredClone(party),
+          structuredClone(dungeon),
+          { random: createSeededRandom(14_000_000 + partySize * 1_000 + run + 1) },
+        )
+        if (result.levelResults[0]?.victory) firstStageWins += 1
+        if (result.victory) fullClears += 1
+        finalHpTotal += result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
+        totalRounds += result.totalRounds
+        expect(result.heroesFinalState).toHaveLength(partySize)
+        expect(result.heroesFinalState.every(hero => hero.hp >= 0)).toBe(true)
+      }
+
+      const winRate = Math.round((fullClears / RUNS_PER_MATCHUP) * 100)
+      const averageHp = Math.round(finalHpTotal / RUNS_PER_MATCHUP)
+      const averageRounds = (totalRounds / RUNS_PER_MATCHUP).toFixed(1)
+      bosquePartySizeSummary.push(
+        `  Grupo ${partySize}: etapa 1 ${firstStageWins}/${RUNS_PER_MATCHUP}; recorrido ${fullClears}/${RUNS_PER_MATCHUP} (${winRate}%), HP conjunto ${averageHp}/${startingHp}, rondas ${averageRounds}`,
+      )
+      expect(firstStageWins).toBeGreaterThanOrEqual(16)
+      expect(fullClears).toBeGreaterThanOrEqual(16)
+    })
+  }
 })
