@@ -61,6 +61,52 @@ describe('POST /api/hero/consumables', () => {
     expect(mockDb.hero.update).not.toHaveBeenCalled()
   })
 
+  it('supports the seeded health potion heal stat', async () => {
+    ;(mockDb.heroItem.findFirst as Mock).mockResolvedValue({
+      id: 'health-potion',
+      item: { stats: { heal: 50 } },
+    })
+
+    const { POST } = await import('@/app/api/hero/consumables/route')
+    const response = await POST(new NextRequest('http://localhost/api/hero/consumables', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ heroItemId: 'health-potion' }),
+    }))
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data.hpCurrent).toBe(140)
+    expect(data.effects).toEqual({ healHp: 50, healMp: 0 })
+    expect(mockDb.hero.update).toHaveBeenCalledWith({
+      where: { id: 'hero-1' },
+      data: { hpCurrent: 140 },
+    })
+  })
+
+  it('supports the seeded mana potion mana stat', async () => {
+    ;(mockDb.heroItem.findFirst as Mock).mockResolvedValue({
+      id: 'mana-potion',
+      item: { stats: { mana: 30 } },
+    })
+
+    const { POST } = await import('@/app/api/hero/consumables/route')
+    const response = await POST(new NextRequest('http://localhost/api/hero/consumables', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ heroItemId: 'mana-potion' }),
+    }))
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data.mpCurrent).toBe(75)
+    expect(data.effects).toEqual({ healHp: 0, healMp: 30 })
+    expect(mockDb.hero.update).toHaveBeenCalledWith({
+      where: { id: 'hero-1' },
+      data: { mpCurrent: 75 },
+    })
+  })
+
   it('heals up to effective HP and MP maxima including equipment bonuses', async () => {
     const { POST } = await import('@/app/api/hero/consumables/route')
     const response = await POST(new NextRequest('http://localhost/api/hero/consumables', {

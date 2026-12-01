@@ -103,12 +103,16 @@ export async function POST(req: NextRequest) {
       equipmentMp: equipStats.mp ?? 0,
       skillEffects: combatHero.skills.map(skill => skill.effect),
     })
+    // Keep compatibility with the canonical starter item data (heal/mana)
+    // while accepting the explicit API names used by newer consumables.
+    const healHp = typeof stats.healHp === "number" ? stats.healHp : stats.heal
+    const healMp = typeof stats.healMp === "number" ? stats.healMp : stats.mana
     const updateData: Record<string, number> = {}
-    if (typeof stats.healHp === "number" && stats.healHp > 0 && currentHero.hpCurrent < effectiveResources.hpMax) {
-      updateData.hpCurrent = Math.min(currentHero.hpCurrent + stats.healHp, effectiveResources.hpMax)
+    if (typeof healHp === "number" && healHp > 0 && currentHero.hpCurrent < effectiveResources.hpMax) {
+      updateData.hpCurrent = Math.min(currentHero.hpCurrent + healHp, effectiveResources.hpMax)
     }
-    if (typeof stats.healMp === "number" && stats.healMp > 0 && currentHero.mpCurrent < effectiveResources.mpMax) {
-      updateData.mpCurrent = Math.min(currentHero.mpCurrent + stats.healMp, effectiveResources.mpMax)
+    if (typeof healMp === "number" && healMp > 0 && currentHero.mpCurrent < effectiveResources.mpMax) {
+      updateData.mpCurrent = Math.min(currentHero.mpCurrent + healMp, effectiveResources.mpMax)
     }
     if (Object.keys(updateData).length === 0) throw new Error("CONSUMABLE_NO_EFFECTS")
 
