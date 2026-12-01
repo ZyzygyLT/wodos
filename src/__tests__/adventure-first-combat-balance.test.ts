@@ -754,7 +754,7 @@ function makeCuevasEnemy(kind: 'bat' | 'scorpion', instanceId: number): EnemyDat
             diceCount: 0,
             flatBonus: 0,
             healPct: 20,
-            damageType: 'light',
+            damageType: 'holy',
           },
         },
       ],
@@ -852,7 +852,16 @@ function makeCuevasOlvidadasDungeon(): DungeonData {
 
 function makeMinimumEntryHero(heroClass: StarterClass): HeroData {
   const hero = makeStarterHero(heroClass)
-  const attrs = hero.attrs as HeroAttrs
+  const attrs: HeroAttrs = {
+    st: hero.attrs.st ?? 0,
+    co: hero.attrs.co ?? 0,
+    in: hero.attrs.in ?? 0,
+    dx: hero.attrs.dx ?? 0,
+    ch: hero.attrs.ch ?? 0,
+    ag: hero.attrs.ag ?? 0,
+    pe: hero.attrs.pe ?? 0,
+    wi: hero.attrs.wi ?? 0,
+  }
   const hpMax = calcHpMax(attrs, 2)
   const mpMax = calcMpMax(attrs)
   return {
@@ -921,7 +930,7 @@ describe('Cuevas Olvidadas — grupo de cinco al nivel mínimo de entrada', () =
   })
 
   it('mide la progresión del grupo de referencia', async () => {
-    const party = BOSQUE_REFERENCE_PARTY.map((heroClass, index) => makeMinimumEntryHero(heroClass))
+    const party = BOSQUE_REFERENCE_PARTY.map(heroClass => makeMinimumEntryHero(heroClass))
       .map((hero, index) => ({ ...hero, id: `caves-party-${index + 1}`, name: `${hero.name} ${index + 1}` }))
     const dungeon = makeCuevasOlvidadasDungeon()
     const startingHp = party.reduce((sum, hero) => sum + hero.hpMax, 0)
