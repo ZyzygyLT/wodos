@@ -106,6 +106,7 @@ describe('dungeon participant snapshots', () => {
   })
 
   it('excludes consumables listed after the expedition was registered', async () => {
+    vi.clearAllMocks()
     const participant = makeParticipant('hero-1')
     ;(mockDb.bazarListing.findMany as Mock).mockResolvedValue([
       { heroItemId: 'item-hero-1' },
