@@ -2208,6 +2208,9 @@ function buildNaturalResistances(faction?: string): Partial<Record<DamageType, n
 }
 
 
+// A critical-hit stun now reliably removes a future actor turn, so keep this control proc rare.
+const CRITICAL_STUN_CHANCE = 0.05
+
 function applyCritEffects(
   isCrit: boolean,
   target: CombatUnit,
@@ -2218,7 +2221,7 @@ function applyCritEffects(
   if (!isCrit || damage <= 0 || target.hp <= 0) return
   const bleedDmg = Math.max(1, Math.round(damage * 0.2))
   applyStatusEffect(target, 'bleed', bleedDmg, 2, sourceName, ctx)
-  if (nextRandom(ctx.random ?? { next: () => Math.random() }) < 0.15) {
+  if (nextRandom(ctx.random ?? { next: () => Math.random() }) < CRITICAL_STUN_CHANCE) {
     applyStatusEffect(target, 'stun', 0, 1, sourceName, ctx)
   }
 }
