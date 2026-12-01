@@ -293,6 +293,9 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
     const prevRun = await tx.dungeonRun.findFirst({
       where: { heroId: hero.id, status: 'registered' },
     })
+    // A pending registration is an explicit reservation, not a replaceable
+    // draft. The user must cancel it through the cancellation endpoint first.
+    if (prevRun) return null
 
     const runningOwnRun = await tx.dungeonRun.findFirst({
       where: { heroId: hero.id, status: 'running' },
@@ -338,13 +341,6 @@ export async function registerScheduledDungeon(params: InstantRunParams): Promis
         select: { id: true },
       })
       if (legacyActiveRun) return null
-    }
-
-    if (prevRun) {
-      await tx.dungeonRun.update({
-        where: { id: prevRun.id },
-        data: { status: 'failed', result: 'defeat' },
-      })
     }
 
     const createdRun = await tx.dungeonRun.create({

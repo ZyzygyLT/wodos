@@ -1,5 +1,18 @@
 import { describe, expect, it, vi } from "vitest"
-import { equipmentSnapshotStillMatches, lockAndValidateGroupComposition, markInstantDungeonExecutionFailed, snapshotConsumablesStillExist } from "@/services/dungeon-registration.service"
+
+const { buildHeroDataMock } = vi.hoisted(() => ({ buildHeroDataMock: vi.fn() }))
+vi.mock("@/lib/dungeon-helpers", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/dungeon-helpers")>("@/lib/dungeon-helpers")
+  return { ...actual, buildHeroData: buildHeroDataMock }
+})
+
+import {
+  equipmentSnapshotStillMatches,
+  lockAndValidateGroupComposition,
+  markInstantDungeonExecutionFailed,
+  registerScheduledDungeon,
+  snapshotConsumablesStillExist,
+} from "@/services/dungeon-registration.service"
 import { createEquipmentFingerprint } from "@/lib/dungeon-helpers"
 import type { HeroData } from "@/lib/combat-engine/dungeon-runner"
 import { mockDb } from "../setup"
@@ -211,5 +224,46 @@ describe("markInstantDungeonExecutionFailed", () => {
         lastResourceRegenerationAt: expect.any(Date),
       },
     })
+  })
+})
+
+
+describe("registerScheduledDungeon", () => {
+  it("rejects a second pending registration instead of silently turning the previous run into a defeat", async () => {
+    const hero = {
+      id: "hero-1",
+      level: 1,
+      combatProfiles: [{ id: "profile-1", dungeonLevel: null }],
+    }
+    const heroesData = [{
+      id: "hero-1",
+      level: 1,
+      hpCurrent: 100,
+      equipmentFingerprint: createEquipmentFingerprint([]),
+      consumables: [],
+    }] as unknown as HeroData[]
+
+    mockDb.hero.findFirst.mockResolvedValue(hero as never)
+    mockDb.dungeon.findUnique.mockResolvedValue({ id: 7, levelReq: 1 } as never)
+    mockDb.clanMember.findUnique.mockResolvedValue(null as never)
+    mockDb.heroItem.findMany.mockResolvedValue([] as never)
+    mockDb.dungeonRun.findFirst.mockResolvedValueOnce({ id: "existing-run" } as never)
+    buildHeroDataMock.mockResolvedValue(heroesData[0])
+
+    const result = await registerScheduledDungeon({
+      heroId: "hero-1",
+      dungeonId: 7,
+      profileId: null,
+      groupId: null,
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      error: "Uno de los héroes ya está comprometido en otra expedición",
+      status: 409,
+    })
+    expect(mockDb.dungeonRun.update).not.toHaveBeenCalled()
+    expect(mockDb.dungeonRun.create).not.toHaveBeenCalled()
+    expect(mockDb.hero.update).not.toHaveBeenCalled()
   })
 })
