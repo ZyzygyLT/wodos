@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import { auth } from '@/auth'
 import { getActiveHeroByUserId } from '@/lib/hero-utils'
@@ -10,6 +10,8 @@ vi.mock('@/lib/hero-utils', async () => {
 })
 
 describe('GET /api/dungeon/status', () => {
+  afterEach(() => vi.useRealTimers())
+
   beforeEach(() => {
     vi.clearAllMocks()
     ;(auth as Mock).mockResolvedValue({ user: { id: 'user-1' } })
@@ -24,21 +26,41 @@ describe('GET /api/dungeon/status', () => {
     expect(await response.json()).toEqual({ status: 'idle' })
   })
 
-  it('returns the run identifier and next departure for a registered expedition', async () => {
+  it('returns the departure slot assigned after the registration time', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-27T13:00:00.000Z'))
     ;(mockDb.dungeonRun.findFirst as Mock).mockResolvedValue({
       id: 'run-registered',
       status: 'registered',
-      dungeon: { id: 4, name: 'Crypt', scheduledTimes: ['23:59'] },
+      registeredAt: new Date('2026-11-27T10:30:00.000Z'),
+      dungeon: { id: 4, name: 'Crypt', scheduledTimes: ['02:00', '06:00', '10:00', '14:00', '18:00', '22:00'] },
     })
     const { GET } = await import('@/app/api/dungeon/status/route')
     const response = await GET()
     const data = await response.json()
     expect(response.status).toBe(200)
     expect(data).toEqual(expect.objectContaining({
-      status: 'registered', runId: 'run-registered', dungeon: 'Crypt',
+      status: 'registered',
+      runId: 'run-registered',
+      dungeon: 'Crypt',
+      nextRunAt: '2026-11-27T14:00:00.000Z',
     }))
-    expect(typeof data.nextRunAt).toBe('string')
-    expect([2, 6, 10, 14, 18, 22]).toContain(new Date(data.nextRunAt).getUTCHours())
+  })
+
+  it('does not move a due registered expedition to the following slot', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-27T14:05:00.000Z'))
+    ;(mockDb.dungeonRun.findFirst as Mock).mockResolvedValue({
+      id: 'run-due',
+      status: 'registered',
+      registeredAt: new Date('2026-11-27T10:30:00.000Z'),
+      dungeon: { id: 4, name: 'Crypt', scheduledTimes: ['02:00', '06:00', '10:00', '14:00', '18:00', '22:00'] },
+    })
+    const { GET } = await import('@/app/api/dungeon/status/route')
+    const response = await GET()
+    const data = await response.json()
+    expect(response.status).toBe(200)
+    expect(data.nextRunAt).toBe('2026-11-27T14:00:00.000Z')
   })
 
   it('returns the run identifier while the expedition is being resolved', async () => {

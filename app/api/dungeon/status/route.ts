@@ -32,7 +32,7 @@ export async function GET() {
 
   if (lastRun.status === 'registered') {
     const times = lastRun.dungeon.isInstant ? [] : DUNGEON_SCHEDULE_TIMES
-    const nextTime = getNextScheduledTime(times)
+    const nextTime = getNextScheduledTime(times, lastRun.registeredAt)
     return NextResponse.json({
       status: 'registered',
       dungeon: lastRun.dungeon.name,
