@@ -64,6 +64,7 @@ describe("persistRunResult", () => {
         hpCurrent: 10,
         mpCurrent: 4,
         dungeonRegisteredId: null,
+        lastResourceRegenerationAt: expect.any(Date),
       },
       {
         epTotal: { increment: 3 },
@@ -72,6 +73,7 @@ describe("persistRunResult", () => {
         hpCurrent: 8,
         mpCurrent: 3,
         dungeonRegisteredId: null,
+        lastResourceRegenerationAt: expect.any(Date),
       },
       {
         epTotal: { increment: 3 },
@@ -80,6 +82,7 @@ describe("persistRunResult", () => {
         hpCurrent: 6,
         mpCurrent: 2,
         dungeonRegisteredId: null,
+        lastResourceRegenerationAt: expect.any(Date),
       },
     ])
   })

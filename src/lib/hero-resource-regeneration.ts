@@ -38,7 +38,7 @@ export function calculateResourceRegeneration(input: ResourceRegenerationInput):
 
 /**
  * Applies lazy resource regeneration under a hero row lock. Active dungeon runs
- * freeze regeneration; settlement and stale-run recovery restart the idle clock.
+ * and adventures freeze regeneration; their settlement restarts the idle clock.
  */
 export async function regenerateHeroResources(heroId: string, now = new Date()): Promise<{
   hpCurrent: number
@@ -67,7 +67,11 @@ export async function regenerateHeroResources(heroId: string, now = new Date()):
       },
       select: { id: true },
     })
-    if (hero.dungeonRegisteredId || activeRun) {
+    const activeAdventure = await tx.heroAdventure.findFirst({
+      where: { heroId, status: "active" },
+      select: { id: true },
+    })
+    if (hero.dungeonRegisteredId || activeRun || activeAdventure) {
       return { hpCurrent: hero.hpCurrent, mpCurrent: hero.mpCurrent }
     }
 

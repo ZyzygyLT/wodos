@@ -5,6 +5,7 @@ import { getActiveHeroByUserId } from "@/lib/hero-utils"
 import { assertHeroItemNotListed } from "@/services/bazar-item-guard"
 import { buildHeroData, mergeHeroAttrs } from "@/lib/dungeon-helpers"
 import { calculateEffectiveResourceMaxima } from "@/engine/core/stats/derived-stats"
+import { regenerateHeroResources } from "@/lib/hero-resource-regeneration"
 
 export async function GET() {
   const session = await auth()
@@ -47,6 +48,10 @@ export async function POST(req: NextRequest) {
 
   const hero = await getActiveHeroByUserId(session.user.id, { select: { id: true } })
   if (!hero) return NextResponse.json({ error: "Héroe no encontrado" }, { status: 404 })
+
+  // Persist idle recovery before applying an immediate potion effect. Active
+  // dungeon runs/adventures are excluded by the shared regeneration service.
+  await regenerateHeroResources(hero.id)
 
   const result = await db.$transaction(async tx => {
     // Serialize consumable effects with combat, other consumables and resource changes.

@@ -38,9 +38,9 @@ describe('recoverStaleDungeonRuns', () => {
     expect(mockDb.hero.updateMany).toHaveBeenCalledWith({
       where: {
         id: { in: ['hero-leader', 'hero-member'] },
-        dungeonRegisteredId: 'run-stale',
+        OR: [{ dungeonRegisteredId: 'run-stale' }, { dungeonRegisteredId: null }],
       },
-      data: { dungeonRegisteredId: null },
+      data: { dungeonRegisteredId: null, lastResourceRegenerationAt: expect.any(Date) },
     })
   })
 

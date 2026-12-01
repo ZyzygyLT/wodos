@@ -199,6 +199,7 @@ export async function startAdventure(heroId: string, adventureId: number) {
       data: {
         adventureEnergy: { decrement: adventure.energyCost },
         lastEnergyRechargeAt: new Date(),
+        lastResourceRegenerationAt: new Date(),
       },
     })
     if (energyUpdate.count !== 1) throw new Error("Energía insuficiente o modificada por otra operación")
@@ -449,6 +450,7 @@ export async function executeStep(heroId: string, heroAdventureId: string, expec
             data: { status: "failed", completedAt: new Date(), result: resultData },
           })
           if (failed.count !== 1) throw new Error("AVENTURA_STEP_STALE")
+          await tx.hero.update({ where: { id: heroId }, data: { lastResourceRegenerationAt: new Date() } })
           return { completed: true, victory: false, stepResult, rewards: null, totalSteps: ha.totalSteps, heroResources }
         }
         break
@@ -499,6 +501,7 @@ export async function executeStep(heroId: string, heroAdventureId: string, expec
         },
       })
       if (completed.count !== 1) throw new Error("AVENTURA_STEP_STALE")
+      await tx.hero.update({ where: { id: heroId }, data: { lastResourceRegenerationAt: new Date() } })
 
       return { completed: true, victory: true, stepResult, rewards, totalSteps: ha.totalSteps, heroResources }
     }
@@ -717,6 +720,7 @@ export async function abandonAdventure(heroId: string, heroAdventureId: string) 
       data: { status: "failed", completedAt: new Date(), result: markAdventureAbandoned(ha.result) },
     })
     if (abandoned.count !== 1) throw new Error("AVENTURA_ABANDON_STALE")
+    await tx.hero.update({ where: { id: heroId }, data: { lastResourceRegenerationAt: new Date() } })
 
     return { abandoned: true }
   })
