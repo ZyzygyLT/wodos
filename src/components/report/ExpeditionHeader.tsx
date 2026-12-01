@@ -49,8 +49,11 @@ export function ExpeditionHeader({
           )}
         </div>
 
-        {isCancelled && <p className="mb-3 text-sm text-amber-300">La inscripción se canceló antes de comenzar. No hubo combate ni recompensas.</p>}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {isCancelled ? (
+          <p className="mb-3 text-sm text-amber-300">La inscripción se canceló antes de comenzar. No hubo combate ni recompensas.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <StatBox icon="🗺️" label="Niveles" value={levelsCleared ?? 0} />
           <StatBox icon="⚔️" label="Rondas" value={totalRounds ?? 0} />
           <StatBox icon="⭐" label={groupRun ? "PE del grupo" : "PE"} value={`+${epGained ?? 0}`} color="text-amber-400" />
@@ -62,6 +65,8 @@ export function ExpeditionHeader({
             <span>👑</span>
             <span>{groupRun ? "Total de fama del grupo" : "Fama"}: +{fameGained}</span>
           </div>
+            )}
+          </>
         )}
 
         {participants && participants.length > 1 && (

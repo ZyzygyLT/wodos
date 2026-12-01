@@ -878,6 +878,7 @@ enum RunStatus {
 enum RunResult {
   victory
   defeat
+  cancelled
 }
 
 enum ListingType {

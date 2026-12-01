@@ -338,7 +338,7 @@ export default function DungeonPage() {
           <section aria-live="polite" aria-label="Estado de la expedición" className="mb-5 rounded-xl border border-amber-800/60 bg-amber-950/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">Expedición {runStatus.status === "registered" ? "registrada" : runStatus.status === "running" ? "en curso" : "finalizada"}</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">Expedición {runStatus.status === "registered" ? "registrada" : runStatus.status === "running" ? "en curso" : runStatus.result === "cancelled" ? "cancelada" : "finalizada"}</p>
                 <p className="mt-1 text-sm font-semibold text-gray-100">{runStatus.dungeon ?? "Última expedición"}</p>
                 {runStatus.status === "registered" && runStatus.nextRunAt && (
                   <p className="mt-1 text-xs text-gray-400">Salida prevista (hora local): {new Date(runStatus.nextRunAt).toLocaleString()}</p>
@@ -347,10 +347,14 @@ export default function DungeonPage() {
                   <p className="mt-1 text-xs text-gray-400">La expedición está siendo resuelta. Este estado se actualizará automáticamente.</p>
                 )}
                 {!["registered", "running"].includes(runStatus.status) && (
-                  <>
-                    <p className="mt-1 text-xs text-gray-400">{runStatus.result === "victory" ? "Victoria" : runStatus.result === "defeat" ? "Derrota" : "Resultado disponible"} · {runStatus.levelsCleared ?? 0} niveles superados</p>
-                    <p className="mt-1 text-xs text-amber-300">Recompensas: +{runStatus.epGained ?? 0} PE · +{runStatus.goldGained ?? 0} oro · +{runStatus.fameGained ?? 0} fama</p>
-                  </>
+                  runStatus.result === "cancelled" ? (
+                    <p className="mt-1 text-xs text-amber-300">Inscripción cancelada antes del inicio. No hubo combate ni recompensas.</p>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-xs text-gray-400">{runStatus.result === "victory" ? "Victoria" : runStatus.result === "defeat" ? "Derrota" : "Resultado disponible"} · {runStatus.levelsCleared ?? 0} niveles superados</p>
+                      <p className="mt-1 text-xs text-amber-300">Recompensas: +{runStatus.epGained ?? 0} PE · +{runStatus.goldGained ?? 0} oro · +{runStatus.fameGained ?? 0} fama</p>
+                    </>
+                  )
                 )}
               </div>
               {runStatus.runId && !["registered", "running"].includes(runStatus.status) && (

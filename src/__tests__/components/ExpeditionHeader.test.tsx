@@ -28,6 +28,8 @@ describe("ExpeditionHeader result states", () => {
     expect(label.className).toContain("text-amber-400")
     expect(label.className).not.toContain("text-red-400")
     expect(screen.getByText("La inscripción se canceló antes de comenzar. No hubo combate ni recompensas.")).toBeTruthy()
+    expect(screen.queryByText("Rondas")).toBeNull()
+    expect(screen.queryByText("Niveles")).toBeNull()
   })
 
   it("uses the warning color while the result is pending", () => {
