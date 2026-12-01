@@ -47,9 +47,20 @@ export async function recoverStaleDungeonRuns() {
         },
       })
       if (finalized.count !== 1) return
+
+      // The group roster may have changed since registration. Also find any hero
+      // whose reservation still points at this run, including departed members.
+      const reservedHeroes = await tx.hero.findMany({
+        where: { dungeonRegisteredId: run.id },
+        select: { id: true },
+      }) ?? []
+      const cleanupIds = [...new Set([
+        ...participantIds,
+        ...reservedHeroes.map((hero: { id: string }) => hero.id),
+      ])]
       await tx.hero.updateMany({
         where: {
-          id: { in: participantIds },
+          id: { in: cleanupIds },
           OR: [{ dungeonRegisteredId: run.id }, { dungeonRegisteredId: null }],
         },
         data: { dungeonRegisteredId: null, lastResourceRegenerationAt: new Date() },
