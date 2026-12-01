@@ -6,10 +6,11 @@ import { getActiveHeroByUserId } from "@/lib/hero-utils"
 import { updateQuestProgress } from "@/lib/quests/progress"
 import { checkAchievements } from "@/lib/achievements/checker"
 import { assertHeroItemNotListed } from "@/services/bazar-item-guard"
+import type { Prisma } from "@/generated/prisma"
 
 type SocketEntry = { slotIndex: number; itemId: number }
 
-async function lockHeroAndCheckExpedition(tx: any, heroId: string): Promise<void> {
+async function lockHeroAndCheckExpedition(tx: Prisma.TransactionClient, heroId: string): Promise<void> {
   await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${heroId} FOR UPDATE`
   const activeRun = await tx.dungeonRun.findFirst({
     where: {
