@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mockDb } from "../setup"
 import { calculateResourceRegeneration, regenerateHeroResources } from "@/lib/hero-resource-regeneration"
 
