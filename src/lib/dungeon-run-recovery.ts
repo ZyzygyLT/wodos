@@ -37,7 +37,8 @@ export async function recoverStaleDungeonRuns() {
         },
         data: {
           status: 'failed',
-          result: 'defeat',
+          // A stale worker has no trustworthy combat outcome. Never present it as a defeat.
+          result: null,
           completesAt: new Date(),
         },
       })

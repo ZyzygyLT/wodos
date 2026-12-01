@@ -19,6 +19,9 @@ describe("ExpeditionHeader result states", () => {
     const label = screen.getByText("Ejecución fallida")
     expect(label.className).toContain("text-amber-400")
     expect(label.className).not.toContain("text-red-400")
+    expect(screen.getByText("La ejecución se interrumpió o expiró sin un resultado de combate verificable. No se registran recompensas.")).toBeTruthy()
+    expect(screen.queryByText("Rondas")).toBeNull()
+    expect(screen.queryByText("Niveles")).toBeNull()
   })
 
   it("labels a cancelled registration as cancelled with the warning color", () => {

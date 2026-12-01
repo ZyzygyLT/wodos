@@ -8,7 +8,7 @@ describe('recoverStaleDungeonRuns', () => {
     vi.clearAllMocks()
   })
 
-  it('finalizes stale runs and releases every historical participant reservation', async () => {
+  it('finalizes stale runs without inventing a combat defeat and releases every historical participant reservation', async () => {
     ;(mockDb.dungeonRun.findMany as Mock).mockResolvedValue([{
       id: 'run-stale',
       heroId: 'hero-leader',
@@ -33,7 +33,7 @@ describe('recoverStaleDungeonRuns', () => {
         id: 'run-stale',
         status: 'running',
       }),
-      data: expect.objectContaining({ status: 'failed', result: 'defeat' }),
+      data: expect.objectContaining({ status: 'failed', result: null }),
     })
     expect(mockDb.hero.updateMany).toHaveBeenCalledWith({
       where: {

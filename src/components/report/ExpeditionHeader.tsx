@@ -49,22 +49,26 @@ export function ExpeditionHeader({
           )}
         </div>
 
-        {isCancelled ? (
-          <p className="mb-3 text-sm text-amber-300">La inscripción se canceló antes de comenzar. No hubo combate ni recompensas.</p>
+        {isCancelled || isExecutionFailure ? (
+          <p className="mb-3 text-sm text-amber-300">
+            {isCancelled
+              ? "La inscripción se canceló antes de comenzar. No hubo combate ni recompensas."
+              : "La ejecución se interrumpió o expiró sin un resultado de combate verificable. No se registran recompensas."}
+          </p>
         ) : (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatBox icon="🗺️" label="Niveles" value={levelsCleared ?? 0} />
-          <StatBox icon="⚔️" label="Rondas" value={totalRounds ?? 0} />
-          <StatBox icon="⭐" label={groupRun ? "PE del grupo" : "PE"} value={`+${epGained ?? 0}`} color="text-amber-400" />
-          <StatBox icon="💰" label={groupRun ? "Oro del grupo" : "Oro"} value={`+${goldGained ?? 0}`} color="text-yellow-300" />
-        </div>
+              <StatBox icon="🗺️" label="Niveles" value={levelsCleared ?? 0} />
+              <StatBox icon="⚔️" label="Rondas" value={totalRounds ?? 0} />
+              <StatBox icon="⭐" label={groupRun ? "PE del grupo" : "PE"} value={`+${epGained ?? 0}`} color="text-amber-400" />
+              <StatBox icon="💰" label={groupRun ? "Oro del grupo" : "Oro"} value={`+${goldGained ?? 0}`} color="text-yellow-300" />
+            </div>
 
-        {fameGained != null && fameGained > 0 && (
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-violet-400">
-            <span>👑</span>
-            <span>{groupRun ? "Total de fama del grupo" : "Fama"}: +{fameGained}</span>
-          </div>
+            {fameGained != null && fameGained > 0 && (
+              <div className="mt-3 flex items-center gap-1.5 text-xs text-violet-400">
+                <span>👑</span>
+                <span>{groupRun ? "Total de fama del grupo" : "Fama"}: +{fameGained}</span>
+              </div>
             )}
           </>
         )}
