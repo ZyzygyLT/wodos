@@ -704,7 +704,8 @@ function makeCuevasEnemy(kind: 'bat' | 'scorpion', instanceId: number): EnemyDat
       level: 2,
       baseLevel: 2,
       growthFactor: 1.2,
-      position: 'center',
+      // Cuevas Olvidadas overrides this enemy's base position to front in every stage.
+      position: 'front',
       damageType: 'physical',
       ai: { type: 'weakest' },
       skills: [
