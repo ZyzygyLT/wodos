@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { calcHpMax, calcMpMax, type HeroAttrs, type SkillFormula } from '@/lib/combat-engine/formulas'
 import { mergeHeroAttrs, normalizeLegacyCombatFormula } from '@/lib/dungeon-helpers'
-import { runDungeon, type DungeonData, type HeroData } from '@/lib/combat-engine/dungeon-runner'
+import { runDungeon, type DungeonData, type EnemyData, type HeroData } from '@/lib/combat-engine/dungeon-runner'
 import { createSeededRandom } from '@/engine/core/random/random-source'
 import { createAdventureCombatDungeon } from '@/lib/adventures/combat-adapter'
 import type { AdventureStepEnemy } from '@/lib/adventures/types'
@@ -421,4 +421,213 @@ describe('Campo de Entrenamiento — solo con héroes iniciales', () => {
       expect(fullClears).toBeGreaterThanOrEqual(16)
     })
   }
+})
+
+
+/**
+ * Production seed fixture for Bosque Oscuro.
+ * Keep these values aligned with prisma/seed.ts:
+ * - Lobo Hambriento (enemy 1), including Organización.
+ * - Oso Menor (enemy 2), including Escupir Veneno.
+ * - Three real dungeon stages and their seeded enemy counts.
+ */
+function makeBosqueEnemy(kind: 'wolf' | 'bear', instanceId: number): EnemyData {
+  if (kind === 'wolf') {
+    return {
+      id: instanceId,
+      name: 'Lobo Hambriento',
+      icon: '🐺',
+      hp: 30,
+      mp: 0,
+      atk: 8,
+      def: 4,
+      dx: 12,
+      ag: 10,
+      pe: 8,
+      level: 1,
+      baseLevel: 1,
+      growthFactor: 1.2,
+      position: 'front',
+      damageType: 'physical',
+      ai: { type: 'weakest' },
+      skills: [{
+        skillId: 9001,
+        name: 'Organización',
+        icon: '🧭',
+        type: 'passive',
+        effect: 'speed_up',
+        multiplier: 1,
+        manaCost: 0,
+      }],
+    }
+  }
+
+  return {
+    id: instanceId,
+    name: 'Oso Menor',
+    icon: '🐻',
+    hp: 50,
+    mp: 0,
+    atk: 10,
+    def: 6,
+    dx: 6,
+    ag: 4,
+    pe: 4,
+    level: 2,
+    baseLevel: 2,
+    growthFactor: 1.3,
+    position: 'front',
+    damageType: 'physical',
+    ai: { type: 'strongest' },
+    skills: [{
+      skillId: 9002,
+      name: 'Escupir Veneno',
+      icon: '💚',
+      type: 'active',
+      effect: 'attack',
+      multiplier: 1.2,
+      manaCost: 0,
+      cooldownRounds: 0,
+      damageType: 'poison',
+      attackCategory: 'ranged',
+      formula: {
+        attrCoeffs: {},
+        skillRankCoeff: 0,
+        diceSides: 6,
+        diceCount: 1,
+        diceDivisor: 2,
+        flatBonus: 0,
+        damageType: 'poison',
+      },
+    }],
+  }
+}
+
+function makeBosqueOscuroDungeon(): DungeonData {
+  const stage = (
+    number: number,
+    wolfCount: number,
+    bearCount: number,
+    locationName: string,
+    epReward: number,
+    goldReward: number,
+  ) => {
+    let instanceId = number * 100
+    const enemies: EnemyData[] = []
+    for (let index = 0; index < wolfCount; index += 1) {
+      enemies.push(makeBosqueEnemy('wolf', instanceId++))
+    }
+    for (let index = 0; index < bearCount; index += 1) {
+      enemies.push(makeBosqueEnemy('bear', instanceId++))
+    }
+    return { number, locationName, enemies, epReward, goldReward }
+  }
+
+  return {
+    id: 9001,
+    name: 'Bosque Oscuro',
+    recommendedLevel: 2,
+    difficulty: 1,
+    epReward: 20,
+    goldReward: 50,
+    fameReward: 2,
+    lootTable: [],
+    levels: [
+      stage(1, 2, 1, 'Entrada del Bosque', 5, 15),
+      stage(2, 2, 1, 'Claro del Bosque', 7, 20),
+      stage(3, 0, 2, 'Guardia del Bosque', 8, 15),
+    ],
+  }
+}
+
+const bosqueSummary: string[] = []
+
+describe('Bosque Oscuro — balance con enemigos y etapas del seed de producción', () => {
+  afterAll(() => {
+    process.stdout.write('\\n--- Bosque Oscuro real: 20 recorridos por clase en solitario ---\\n')
+    for (const line of bosqueSummary) process.stdout.write(line + '\\n')
+    process.stdout.write('\\n')
+  })
+
+  for (const [classIndex, heroClass] of STARTER_CLASSES.entries()) {
+    it(`${heroClass.name} completa las tres etapas en solitario`, async () => {
+      const hero = makeStarterHero(heroClass)
+      const dungeon = makeBosqueOscuroDungeon()
+      const startingHp = hero.hpMax
+      let firstStageWins = 0
+      let fullClears = 0
+      let finalHpTotal = 0
+      let finalMpTotal = 0
+      let totalRounds = 0
+
+      for (let run = 0; run < RUNS_PER_MATCHUP; run += 1) {
+        const seed = 12_000_000 + (classIndex + 1) * 1_000 + run + 1
+        const result = await runDungeon(
+          [structuredClone(hero)],
+          structuredClone(dungeon),
+          { random: createSeededRandom(seed) },
+        )
+        if (result.levelResults[0]?.victory) firstStageWins += 1
+        if (result.victory) fullClears += 1
+        finalHpTotal += result.heroesFinalState[0]?.hp ?? 0
+        finalMpTotal += result.heroesFinalState[0]?.mp ?? 0
+        totalRounds += result.totalRounds
+      }
+
+      const winRate = Math.round((fullClears / RUNS_PER_MATCHUP) * 100)
+      const averageHp = Math.round(finalHpTotal / RUNS_PER_MATCHUP)
+      const averageMp = Math.round(finalMpTotal / RUNS_PER_MATCHUP)
+      const averageRounds = (totalRounds / RUNS_PER_MATCHUP).toFixed(1)
+      bosqueSummary.push(
+        `  ${heroClass.name.padEnd(9)}: etapa 1 ${firstStageWins}/${RUNS_PER_MATCHUP}; recorrido ${fullClears}/${RUNS_PER_MATCHUP} (${winRate}%), HP ${averageHp}/${startingHp}, MP medio ${averageMp}, rondas ${averageRounds}`,
+      )
+      expect(firstStageWins).toBeGreaterThanOrEqual(16)
+      expect(fullClears).toBeGreaterThanOrEqual(16)
+    })
+  }
+})
+
+const bosquePartySummary: string[] = []
+const BOSQUE_REFERENCE_PARTY = [STARTER_CLASSES[0], STARTER_CLASSES[1], STARTER_CLASSES[2], STARTER_CLASSES[5], STARTER_CLASSES[3]]
+
+describe('Bosque Oscuro — grupo de referencia de cinco héroes', () => {
+  afterAll(() => {
+    process.stdout.write('\\n--- Bosque Oscuro real: grupo de cinco, 20 recorridos ---\\n')
+    for (const line of bosquePartySummary) process.stdout.write(line + '\\n')
+    process.stdout.write('\\n')
+  })
+
+  it('el grupo de referencia completa las tres etapas', async () => {
+    const party = BOSQUE_REFERENCE_PARTY.map((heroClass, index) => {
+      const hero = makeStarterHero(heroClass)
+      return { ...hero, id: `bosque-party-${index + 1}`, name: `${hero.name} ${index + 1}` }
+    })
+    const dungeon = makeBosqueOscuroDungeon()
+    const startingHp = party.reduce((sum, hero) => sum + hero.hpMax, 0)
+    let firstStageWins = 0
+    let fullClears = 0
+    let finalHpTotal = 0
+    let totalRounds = 0
+
+    for (let run = 0; run < RUNS_PER_MATCHUP; run += 1) {
+      const result = await runDungeon(
+        structuredClone(party),
+        structuredClone(dungeon),
+        { random: createSeededRandom(13_000_000 + run + 1) },
+      )
+      if (result.levelResults[0]?.victory) firstStageWins += 1
+      if (result.victory) fullClears += 1
+      finalHpTotal += result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
+      totalRounds += result.totalRounds
+    }
+
+    const winRate = Math.round((fullClears / RUNS_PER_MATCHUP) * 100)
+    const averageHp = Math.round(finalHpTotal / RUNS_PER_MATCHUP)
+    const averageRounds = (totalRounds / RUNS_PER_MATCHUP).toFixed(1)
+    bosquePartySummary.push(
+      `  Grupo 5: etapa 1 ${firstStageWins}/${RUNS_PER_MATCHUP}; recorrido ${fullClears}/${RUNS_PER_MATCHUP} (${winRate}%), HP conjunto ${averageHp}/${startingHp}, rondas ${averageRounds}`,
+    )
+    expect(firstStageWins).toBeGreaterThanOrEqual(16)
+    expect(fullClears).toBeGreaterThanOrEqual(16)
+  })
 })
