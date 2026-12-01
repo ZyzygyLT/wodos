@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 
-const { mergeAttrs, getActiveHeroByUserId, setActiveHeroForUser } = await import('@/lib/hero-utils')
+const { mergeAttrs, createHero, getActiveHeroByUserId, setActiveHeroForUser } = await import('@/lib/hero-utils')
 const { default: db } = await import('@/lib/db')
 const prisma = db as unknown as {
   user: { findUnique: Mock; updateMany: Mock; update: Mock }
@@ -131,5 +131,58 @@ describe('setActiveHeroForUser', () => {
 
     await expect(setActiveHeroForUser('user-1', 'foreign-hero')).resolves.toBe(false)
     expect(prisma.user.update).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('createHero starter loadout', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('grants the generic potion skill together with class starter skills', async () => {
+    const starterAttack = {
+      id: 101,
+      type: 'active',
+      effect: 'attack',
+      tier: 1,
+      manaCost: 0,
+      goldCost: 0,
+      tags: ['melee'],
+    }
+    const potionSkill = { id: 909, effect: 'use_potion', slug: 'tomar-pocion' }
+    const createdHero = { id: 'hero-created' }
+
+    ;(db as any).class.findUnique.mockResolvedValue({
+      id: 1,
+      slug: 'guerrero',
+      position: 'front',
+      primaryAttr: 'st',
+      baseAttrs: { st: 10, co: 8, in: 4, dx: 6, ch: 3, ag: 4, pe: 4, wi: 3 },
+      skills: [starterAttack],
+    })
+    ;(db as any).race.findUnique.mockResolvedValue({
+      id: 1,
+      attrMods: { st: 1, co: 1, in: 1, dx: 1, ch: 1, ag: 1, pe: 1, wi: 1 },
+    })
+    ;(db as any).user.findUnique.mockResolvedValue({ currentHeroId: null, maxHeroes: 1 })
+    ;(db as any).hero.count.mockResolvedValue(0)
+    ;(db as any).skill.findMany.mockResolvedValue([])
+    ;(db as any).skill.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(potionSkill)
+    ;(db as any).hero.create.mockResolvedValue(createdHero)
+    ;(db as any).hero.findFirst.mockResolvedValue(createdHero)
+    ;(db as any).item.findMany.mockResolvedValue([])
+    ;(db as any).heroSkill.createMany.mockResolvedValue({ count: 2 })
+
+    await createHero('user-1', 'Test Hero', 1, 1)
+
+    const initialSkills = (db as any).heroSkill.createMany.mock.calls[0][0].data
+    expect(initialSkills).toEqual([
+      { heroId: 'hero-created', skillId: 101 },
+      { heroId: 'hero-created', skillId: 909 },
+    ])
+    expect((db as any).skill.findFirst).toHaveBeenNthCalledWith(2, {
+      where: { classId: null, slug: 'tomar-pocion' },
+    })
   })
 })

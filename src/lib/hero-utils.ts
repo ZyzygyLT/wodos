@@ -98,6 +98,11 @@ export async function createHero(userId: string, name: string, classId: number, 
     const classDefense = await tx.skill.findFirst({
       where: { classId, defenseCategory: { not: null } }
     })
+    // Every new hero receives a starter health potion; grant the generic skill
+    // required by the combat engine to consume it.
+    const potionSkill = await tx.skill.findFirst({
+      where: { classId: null, slug: "tomar-pocion" }
+    })
 
     const starterSkills = cls.skills.filter(s => s.tier <= 1 || s.goldCost === 0)
     const attackCandidates = starterSkills
@@ -144,9 +149,13 @@ export async function createHero(userId: string, name: string, classId: number, 
         }
       }
     })
-    if (starterSkills.length > 0) {
+    const initialSkillIds = [
+      ...starterSkills.map(s => s.id),
+      ...(potionSkill ? [potionSkill.id] : []),
+    ]
+    if (initialSkillIds.length > 0) {
       await tx.heroSkill.createMany({
-        data: starterSkills.map(s => ({ heroId: hero.id, skillId: s.id }))
+        data: initialSkillIds.map(skillId => ({ heroId: hero.id, skillId }))
       })
     }
 
