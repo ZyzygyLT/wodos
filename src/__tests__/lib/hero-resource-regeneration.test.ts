@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest"
-import { calculateResourceRegeneration } from "@/lib/hero-resource-regeneration"
+import { beforeEach, describe, expect, it } from "vitest"
+import { mockDb } from "../setup"
+import { calculateResourceRegeneration, regenerateHeroResources } from "@/lib/hero-resource-regeneration"
 
 describe("calculateResourceRegeneration", () => {
   const lastRegenerationAt = new Date("2026-12-01T12:00:00.000Z")
@@ -62,5 +63,52 @@ describe("calculateResourceRegeneration", () => {
       mpCurrent: 5,
       lastRegenerationAt,
     })
+  })
+})
+
+describe("regenerateHeroResources activity guards", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockDb.hero.findUnique.mockResolvedValue({
+      id: "hero-1",
+      dungeonRegisteredId: null,
+      hpCurrent: 17,
+      mpCurrent: 6,
+      lastResourceRegenerationAt: new Date("2026-12-01T12:00:00.000Z"),
+    } as never)
+    mockDb.dungeonRun.findFirst.mockResolvedValue(null as never)
+    mockDb.heroAdventure.findFirst.mockResolvedValue(null as never)
+  })
+
+  it("does not regenerate a hero participating in a registered or running dungeon", async () => {
+    mockDb.dungeonRun.findFirst.mockResolvedValue({ id: "run-1" } as never)
+
+    await expect(regenerateHeroResources("hero-1", new Date("2026-12-01T12:30:00.000Z")))
+      .resolves.toEqual({ hpCurrent: 17, mpCurrent: 6 })
+
+    expect(mockDb.dungeonRun.findFirst).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { heroId: "hero-1" },
+          { participants: { some: { heroId: "hero-1" } } },
+        ],
+        status: { in: ["registered", "running"] },
+      },
+      select: { id: true },
+    })
+    expect(mockDb.hero.update).not.toHaveBeenCalled()
+  })
+
+  it("does not regenerate a hero while an adventure is active", async () => {
+    mockDb.heroAdventure.findFirst.mockResolvedValue({ id: "adventure-1" } as never)
+
+    await expect(regenerateHeroResources("hero-1", new Date("2026-12-01T12:30:00.000Z")))
+      .resolves.toEqual({ hpCurrent: 17, mpCurrent: 6 })
+
+    expect(mockDb.heroAdventure.findFirst).toHaveBeenCalledWith({
+      where: { heroId: "hero-1", status: "active" },
+      select: { id: true },
+    })
+    expect(mockDb.hero.update).not.toHaveBeenCalled()
   })
 })
