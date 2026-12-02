@@ -627,18 +627,12 @@ describe('production late-game dungeon balance diagnostics', () => {
           .reduce((sum, hero) => sum + hero.maxHp, 0) ?? 0
         expect(initialHp).toBeGreaterThan(0)
         const actions = result.levelReports.flatMap(floor => floor.rounds.flatMap(round => round.actions))
-        const damageReceived = actions.reduce((sum, action) => {
-          if (heroIds.has(action.actorId)) return sum
-          if (action.targetResults?.length) {
-            return sum + action.targetResults
-              .filter(target => heroIds.has(target.targetId))
-              .reduce((targetSum, target) => targetSum + (target.damageBreakdown ?? [])
-                .reduce((damageSum, damage) => damageSum + damage.value, 0), 0)
-          }
-          if (action.targetId && heroIds.has(action.targetId)) {
-            return sum + (action.damageBreakdown ?? []).reduce((damageSum, damage) => damageSum + damage.value, 0)
-          }
-          return sum
+        // Use the combat event journal: on_damage records HP actually removed,
+        // unlike action damage breakdowns, which can include lethal overkill.
+        const damageReceived = result.eventJournal.events.reduce((sum, envelope) => {
+          const event = envelope.event
+          if (event.type !== 'on_damage' || !heroIds.has(event.targetId) || heroIds.has(event.sourceId)) return sum
+          return sum + (event.damage ?? 0)
         }, 0)
         const healingDone = actions.reduce((sum, action) => {
           if (action.healingResults) {
