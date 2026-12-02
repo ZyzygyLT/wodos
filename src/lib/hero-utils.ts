@@ -33,7 +33,6 @@ type DefaultAttackCandidate = {
   tags?: unknown
 }
 
-/** Prefer the attack family associated with the class's primary attribute, then conserve mana. */
 /** Selects class skills granted by createHero without duplicating the starter rule in diagnostics. */
 export function selectStarterClassSkills<T extends { tier: number; goldCost: number }>(
   skills: readonly T[],
@@ -41,6 +40,7 @@ export function selectStarterClassSkills<T extends { tier: number; goldCost: num
   return skills.filter(skill => skill.tier <= 1 || skill.goldCost === 0)
 }
 
+/** Prefer the attack family associated with the class's primary attribute, then conserve mana. */
 export function selectDefaultAttackSkill<T extends DefaultAttackCandidate>(
   skills: readonly T[],
   primaryAttr: string,

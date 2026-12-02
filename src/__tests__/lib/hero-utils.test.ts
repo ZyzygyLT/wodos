@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 
 const { mergeAttrs, getActiveHeroByUserId, setActiveHeroForUser, selectStarterClassSkills } = await import('@/lib/hero-utils')
+const { HERO_STARTER_LOADOUTS } = await import('@/lib/game-data/character-seed')
 const { default: db } = await import('@/lib/db')
 const { createHero } = await vi.importActual<typeof import('@/lib/hero-utils')>('@/lib/hero-utils')
 type MockModel = {
@@ -168,6 +169,46 @@ describe('setActiveHeroForUser', () => {
 
 describe('createHero starter loadout', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it.each(Object.entries(HERO_STARTER_LOADOUTS))(
+    'requests the canonical starter equipment for %s',
+    async (classSlug, loadout) => {
+      const starterAttack = {
+        id: 101,
+        type: 'active',
+        effect: 'attack',
+        tier: 1,
+        manaCost: 0,
+        goldCost: 0,
+        tags: ['melee'],
+      }
+      prisma.class.findUnique.mockResolvedValue({
+        id: 1,
+        slug: classSlug,
+        position: 'front',
+        primaryAttr: 'st',
+        baseAttrs: { st: 10, co: 8, in: 4, dx: 6, ch: 3, ag: 4, pe: 4, wi: 3 },
+        skills: [starterAttack],
+      })
+      prisma.race.findUnique.mockResolvedValue({
+        id: 1,
+        attrMods: { st: 1, co: 1, in: 1, dx: 1, ch: 1, ag: 1, pe: 1, wi: 1 },
+      })
+      prisma.user.findUnique.mockResolvedValue({ currentHeroId: null, maxHeroes: 3 })
+      prisma.hero.count.mockResolvedValue(0)
+      prisma.skill.findMany.mockResolvedValue([])
+      prisma.skill.findFirst.mockResolvedValue(null)
+      prisma.hero.create.mockResolvedValue({ id: 'hero-created' })
+      prisma.item.findMany.mockResolvedValue([])
+      prisma.heroSkill.createMany.mockResolvedValue({ count: 1 })
+
+      await createHero('user-1', 'Test Hero', 1, 1)
+
+      expect(prisma.item.findMany).toHaveBeenCalledWith({
+        where: { slug: { in: [loadout.weaponSlug, loadout.armorSlug, 'pocion-vida'] } },
+      })
+    },
+  )
 
   it('grants generic initiative and potion skills together with class starter skills', async () => {
     const starterAttack = {
