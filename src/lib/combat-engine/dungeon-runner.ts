@@ -579,6 +579,7 @@ export function calculateEnemyStatMultiplier(
 }
 
 function scaleEnemy(enemy: EnemyData, effectiveLevel: number, difficultyMod: number, dungeonGrowth?: number): EnemyData {
+  const baseLevel = enemy.baseLevel ?? enemy.level ?? 1
   const clamped = calculateEnemyStatMultiplier(enemy, effectiveLevel, difficultyMod, dungeonGrowth)
   return {
     ...enemy,
