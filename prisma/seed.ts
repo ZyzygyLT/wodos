@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '../src/generated/prisma'
 import { BOSQUE_OSCURO_SEED, STARTER_ENEMY_SEEDS } from '../src/lib/game-data/starter-dungeon-seed'
+import { ENEMY_SKILL_LOADOUTS, ENEMY_DEFENSE_SKILL_CLASS, getEnemySkillLoadout } from '../src/lib/game-data/enemy-skill-loadouts'
 import { getAdventureStepGraphErrors } from '../src/lib/adventures/step-graph'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
@@ -33,7 +34,7 @@ async function main() {
   const classMap = await seedSkills()
   await seedDefenseSkills(classMap)
   await seedEnemySkills()
-  const { skillBySlug, raceMap2 } = await seedShopItems(classMap)
+  await seedShopItems(classMap)
   const itemSlugMap = await seedItemConfig()
   const _i = (slug: string) => itemSlugMap[slug] ?? 999
   await seedRuneItems()
@@ -41,8 +42,7 @@ async function main() {
   await seedInitialEnemies()
   await seedLateGameEnemies()
   await seedTrapEnemies()
-  await assignEnemyDefenseSkills2(skillBySlug)
-  await assignEnemyOffensiveSkills(skillBySlug)
+  await assignEnemySkills(classMap)
   await seedMoreDungeons(itemSlugMap)
   await seedMaterials()
   await seedCraftableItems()
@@ -552,29 +552,75 @@ async function seedTrapEnemies() {
   }
 }
 
-async function assignEnemyDefenseSkills2(_skillBySlug: Record<string, number>) {
-  const defOverrides: Record<number, string[]> = {
-    4: ['esquivar'],
-    5: ['bloquear'],
-    6: ['escudo-magico'],
-    7: ['resistir'],
-    8: ['esquivar'],
-    9: ['bloquear', 'resistir'],
-    10: ['escudo-magico', 'bendicion'],
-    11: ['resistir', 'interponer'],
-    12: ['bloquear', 'interponer'],
+async function assignEnemySkills(classMap: Record<string, number>) {
+  const expectedEnemyNames = Object.keys(ENEMY_SKILL_LOADOUTS)
+  const enemies = await db.enemy.findMany({
+    where: { name: { in: expectedEnemyNames } },
+  })
+  const actualEnemyNames = new Set(enemies.map(enemy => enemy.name))
+  const missingEnemyNames = expectedEnemyNames.filter(name => !actualEnemyNames.has(name))
+  if (missingEnemyNames.length > 0 || enemies.length !== expectedEnemyNames.length) {
+    throw new Error(
+      `Seeded enemy identity mismatch. Missing: ${missingEnemyNames.join(', ') || 'none'}; expected ${expectedEnemyNames.length} unique enemies, found ${enemies.length}.`
+    )
   }
-  const posMap: Record<string, string> = { front: 'bloquear', center: 'esquivar', rear: 'escudo-magico' }
-  const initiativeEnemies = new Set([1, 3, 8])
-  const allEnemies = await db.enemy.findMany()
-  for (const e of allEnemies) {
-    const override = defOverrides[e.id] ?? []
-    const defSlugs = e.level >= 3 ? (override.length > 0 ? override : [posMap[e.position] ?? 'esquivar']) : []
-    const defIds = defSlugs.map(slug => _skillBySlug[slug]).filter(Boolean)
-    const initiativeId = initiativeEnemies.has(e.id) ? _skillBySlug.organization : undefined
-    const combined = [...new Set([...(e.skillIds ?? []), ...defIds, ...(initiativeId ? [initiativeId] : [])])]
-    if (combined.length !== (e.skillIds ?? []).length) {
-      await db.enemy.update({ where: { id: e.id }, data: { skillIds: combined } })
+
+  const loadouts = enemies.map(enemy => ({
+    enemy,
+    loadout: getEnemySkillLoadout(enemy.name, enemy.level, enemy.position),
+  }))
+
+  const defenseSlugs = [...new Set(loadouts.flatMap(({ loadout }) => loadout.defensiveSkillSlugs))]
+  const offensiveSlugs = [...new Set(loadouts.flatMap(({ loadout }) => loadout.offensiveSkillSlugs))]
+  const defenseClassNames = defenseSlugs.map(slug => {
+    const className = ENEMY_DEFENSE_SKILL_CLASS[slug]
+    if (!className || !classMap[className]) {
+      throw new Error(`No class mapping configured for defensive enemy skill "${slug}"`)
+    }
+    return className
+  })
+  const defenseClassIds = [...new Set(defenseClassNames.map(className => classMap[className]))]
+  const defenseRows = defenseSlugs.length > 0
+    ? await db.skill.findMany({
+        where: { slug: { in: defenseSlugs }, classId: { in: defenseClassIds } },
+      })
+    : []
+  const enemySlugs = [...new Set([...offensiveSlugs, 'organization'])]
+  const enemyRows = await db.skill.findMany({
+    where: { classId: null, slug: { in: enemySlugs } },
+  })
+
+  const defenseIds = new Map<string, number>()
+  for (const slug of defenseSlugs) {
+    const className = ENEMY_DEFENSE_SKILL_CLASS[slug]
+    const classId = classMap[className]
+    const skill = defenseRows.find(row => row.slug === slug && row.classId === classId)
+    if (!skill) throw new Error(`Missing defensive enemy skill "${slug}" for class "${className}"`)
+    defenseIds.set(slug, skill.id)
+  }
+
+  const enemyIds = new Map(enemyRows.map(skill => [skill.slug, skill.id]))
+  for (const slug of enemySlugs) {
+    if (!enemyIds.has(slug)) throw new Error(`Missing class-independent enemy skill "${slug}"`)
+  }
+
+  const initiativeId = enemyIds.get('organization')!
+  for (const { enemy, loadout } of loadouts) {
+    const skillIds = [
+      ...loadout.defensiveSkillSlugs.map(slug => defenseIds.get(slug)!),
+      ...(loadout.hasInitiativeSkill ? [initiativeId] : []),
+      ...loadout.offensiveSkillSlugs.map(slug => enemyIds.get(slug)!),
+    ]
+    const uniqueSkillIds = [...new Set(skillIds)]
+    const currentSkillIds = enemy.skillIds ?? []
+    if (
+      uniqueSkillIds.length !== currentSkillIds.length ||
+      uniqueSkillIds.some((id, index) => id !== currentSkillIds[index])
+    ) {
+      await db.enemy.update({
+        where: { id: enemy.id },
+        data: { skillIds: uniqueSkillIds },
+      })
     }
   }
 }
