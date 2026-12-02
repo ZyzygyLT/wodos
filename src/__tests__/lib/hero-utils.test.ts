@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 
-const { mergeAttrs, getActiveHeroByUserId, setActiveHeroForUser } = await import('@/lib/hero-utils')
+const { mergeAttrs, getActiveHeroByUserId, setActiveHeroForUser, selectStarterClassSkills } = await import('@/lib/hero-utils')
 const { default: db } = await import('@/lib/db')
 const { createHero } = await vi.importActual<typeof import('@/lib/hero-utils')>('@/lib/hero-utils')
 type MockModel = {
@@ -53,6 +53,21 @@ describe('mergeAttrs', () => {
   it('always has exactly 8 keys', () => {
     const result = mergeAttrs({}, {})
     expect(Object.keys(result).length).toBe(8)
+  })
+})
+
+describe('selectStarterClassSkills', () => {
+  it('includes tier-one and zero-gold skills but excludes paid higher tiers', () => {
+    const skills = [
+      { slug: 'tier-one', tier: 1, goldCost: 25 },
+      { slug: 'free-tier-two', tier: 2, goldCost: 0 },
+      { slug: 'paid-tier-two', tier: 2, goldCost: 50 },
+      { slug: 'paid-tier-three', tier: 3, goldCost: 150 },
+    ]
+
+    expect(selectStarterClassSkills(skills).map(skill => skill.slug)).toEqual([
+      'tier-one', 'free-tier-two',
+    ])
   })
 })
 
