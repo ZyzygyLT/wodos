@@ -15,6 +15,7 @@ import {
   type HeroData,
 } from '@/lib/combat-engine/dungeon-runner'
 import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
+import { HERO_CLASS_STARTER_SKILLS } from '@/lib/game-data/class-skill-seed'
 import {
   HERO_CLASS_SEEDS,
   HERO_RACE_SEEDS,
@@ -39,6 +40,18 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(Object.keys(HERO_STARTER_LOADOUTS).sort())
       .toEqual(HERO_CLASS_SEEDS.map(heroClass => heroClass.slug).sort())
     expect(HERO_STARTER_GENERIC_SKILL_SLUGS).toEqual(['organization', 'tomar-pocion'])
+  })
+
+  it('uses the canonical level-one combat skills granted to every class', () => {
+    for (const heroClass of HERO_CLASS_SEEDS) {
+      const starterSkills = HERO_CLASS_STARTER_SKILLS.filter(skill => skill.classSlug === heroClass.slug)
+      expect(starterSkills.length).toBeGreaterThan(0)
+      expect(starterSkills.every(skill => skill.tier === 1)).toBe(true)
+      expect(starterSkills.some(skill => skill.effect === 'attack' || skill.effect === 'aoe_attack')).toBe(true)
+      expect(starterSkills.some(skill => skill.effect === 'defense')).toBe(true)
+    }
+
+    expect(HERO_CLASS_STARTER_SKILLS).toHaveLength(32)
   })
 
   it('uses the canonical character creation classes and races as the diagnostic source', () => {
