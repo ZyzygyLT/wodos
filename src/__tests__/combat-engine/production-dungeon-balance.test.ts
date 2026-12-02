@@ -32,7 +32,11 @@ import { mergeAttrs, selectDefaultAttackSkill, selectStarterClassSkills } from '
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
 const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
 const PARTY_SIZES = [1, 4, 5, 10]
-
+const STARTER_PARTY_COMPOSITIONS = [
+  { size: 4, classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
+  { size: 5, classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
+  { size: 10, classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
+] as const
 
 function buildCanonicalStarterEnemy(enemySeed: (typeof STARTER_ENEMY_SEEDS)[number]): EnemyData {
   const loadout = getEnemySkillLoadout(enemySeed.name, enemySeed.level, enemySeed.position)
@@ -82,6 +86,9 @@ function buildCanonicalStarterEnemy(enemySeed: (typeof STARTER_ENEMY_SEEDS)[numb
     growthFactor: enemySeed.growthFactor,
     position: enemySeed.position,
     damageType: enemySeed.damageType,
+    skillName: enemySeed.name,
+    skillIcon: enemySeed.icon,
+    armorName: '',
     ai: { type: enemySeed.ai.type },
     faction: enemySeed.faction ?? undefined,
     skills,
@@ -112,7 +119,7 @@ function buildCanonicalStarterDungeon(): DungeonData {
     difficulty: BOSQUE_OSCURO_SEED.difficulty,
   }
 }
-async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[number]): Promise<HeroData> {
+async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[number], instance = 1): Promise<HeroData> {
   const humanRace = HERO_RACE_SEEDS.find(race => race.slug === 'humano')!
   const attrs = mergeAttrs(heroClass.baseAttrs, humanRace.attrMods) as unknown as Parameters<typeof calcHpMax>[0]
   const hpMax = calcHpMax(attrs, 1)
@@ -153,7 +160,7 @@ async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[nu
   const items = starterItemSeeds.map((item, index) => {
     const slot = 'slot' in item.data ? item.data.slot : null
     return {
-      id: `${heroClass.slug}-item-${index + 1}`,
+      id: `${heroClass.slug}-${instance}-item-${index + 1}`,
       itemId: index + 1,
       equipped: slot !== null,
       slot,
@@ -183,7 +190,7 @@ async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[nu
     },
   }))
   const profile = {
-    id: `profile-${heroClass.slug}`,
+    id: `profile-${heroClass.slug}-${instance}`,
     dungeonLevel: null,
     position: heroClass.position,
     initiativeSkill: 'organization',
@@ -192,7 +199,7 @@ async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[nu
     defenseSkills,
   }
   const hero = {
-    id: `diagnostic-${heroClass.slug}`,
+    id: `diagnostic-${heroClass.slug}-${instance}`,
     name: heroClass.name,
     level: 1,
     attrs,
@@ -266,17 +273,23 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(hero.skills.find(skill => skill.skillId === configuredAttackId)?.effect).toBe('attack')
   })
 
-  it('runs the starter dungeon with a complementary party of canonical level-one heroes', async () => {
-    const partySlugs = ['guerrero', 'clerigo', 'mago', 'arquero']
-    const party = await Promise.all(partySlugs.map(async (slug) => {
+  it.each(STARTER_PARTY_COMPOSITIONS)('clears Bosque Oscuro with a $size-hero complementary party', async ({ classSlugs }) => {
+    const party = await Promise.all(classSlugs.map(async (slug, index) => {
       const heroClass = HERO_CLASS_SEEDS.find(candidate => candidate.slug === slug)
       if (!heroClass) throw new Error(`Missing canonical hero class ${slug}`)
-      return buildCanonicalStarterHero(heroClass)
+      return buildCanonicalStarterHero(heroClass, index + 1)
     }))
     const result = await runDungeon(party, buildCanonicalStarterDungeon(), {
       random: { next: () => 0.5 },
     })
+    const diagnostic = {
+      levelsCleared: result.levelsCleared,
+      totalRounds: result.totalRounds,
+      heroesFinalState: result.heroesFinalState,
+      levelResults: result.levelResults,
+    }
 
+    expect(result.victory, JSON.stringify(diagnostic)).toBe(true)
     expect(result.levelReports).toHaveLength(BOSQUE_OSCURO_SEED.levels.length)
     expect(result.totalRounds).toBeGreaterThan(0)
     expect(result.heroesFinalState).toHaveLength(party.length)
