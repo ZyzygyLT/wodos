@@ -2,6 +2,7 @@ import { Prisma, PrismaClient } from '../src/generated/prisma'
 import { BOSQUE_OSCURO_SEED, STARTER_ENEMY_SEEDS } from '../src/lib/game-data/starter-dungeon-seed'
 import { EARLY_ENEMY_SEEDS, LATE_GAME_ENEMY_SEEDS, LATE_GAME_DUNGEON_SEEDS } from '../src/lib/game-data/late-game-dungeon-seed'
 import { ENEMY_SKILL_LOADOUTS, ENEMY_DEFENSE_SKILL_CLASS, getEnemySkillLoadout } from '../src/lib/game-data/enemy-skill-loadouts'
+import { ENEMY_SKILL_SEEDS } from '../src/lib/game-data/enemy-skill-seed'
 import { getAdventureStepGraphErrors } from '../src/lib/adventures/step-graph'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
@@ -362,26 +363,15 @@ async function seedDefenseSkills(classMap: Record<string, number>) {
 }
 
 async function seedEnemySkills() {
-  const enemySkills = [
-    { slug: 'escupir-veneno', name: 'Escupir Veneno', icon: '💚', type: 'active' as const, timing: 'round' as const, tier: 1, description: 'Ataque venenoso.', effect: 'attack', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.2, cooldownRounds: 0, tags: ['ranged', 'poison'], attackCategory: 'ranged', maxRank: 1, requiresSkills: [], formula: { damageType: 'poison', diceCount: 1, diceSides: 6, diceDivisor: 2 } },
-    { slug: 'vendaje-rapido', name: 'Vendaje Rápido', icon: '🩹', type: 'active' as const, timing: 'round' as const, tier: 1, description: 'Cura sus heridas.', effect: 'heal', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.0, cooldownRounds: 2, tags: ['heal'], attackCategory: null, maxRank: 1, requiresSkills: [], formula: { damageType: 'light', healPct: 20 } },
-    { slug: 'toque-espectral', name: 'Toque Espectral', icon: '👻', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Ataque fantasmal que drena vida.', effect: 'attack', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.5, cooldownRounds: 1, tags: ['magic', 'dark'], attackCategory: 'magic', maxRank: 1, requiresSkills: [], formula: { damageType: 'dark', diceCount: 2, diceSides: 6, diceDivisor: 3 } },
-    { slug: 'garras-afiladas', name: 'Garras Afiladas', icon: '🐾', type: 'active' as const, timing: 'round' as const, tier: 1, description: 'Ataque con garras.', effect: 'attack', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.1, cooldownRounds: 0, tags: ['melee'], attackCategory: 'melee', maxRank: 1, requiresSkills: [], formula: { damageType: 'physical', diceCount: 1, diceSides: 6, diceDivisor: 2 } },
-    { slug: 'mordisco', name: 'Mordisco', icon: '🦷', type: 'active' as const, timing: 'round' as const, tier: 1, description: 'Mordisco poderoso.', effect: 'attack', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.3, cooldownRounds: 0, tags: ['melee'], attackCategory: 'melee', maxRank: 1, requiresSkills: [], formula: { damageType: 'physical', diceCount: 1, diceSides: 8, diceDivisor: 2 } },
-    { slug: 'ala-vengativa', name: 'Ala Vengativa', icon: '🦅', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Ataque aéreo.', effect: 'attack', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.6, cooldownRounds: 1, tags: ['ranged'], attackCategory: 'ranged', maxRank: 1, requiresSkills: [], formula: { damageType: 'physical', diceCount: 2, diceSides: 6, diceDivisor: 3 } },
-    { slug: 'golpe-tormenta', name: 'Golpe de Tormenta', icon: '🌩️', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Ataque eléctrico de área.', effect: 'aoe_attack', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.6, cooldownRounds: 3, tags: ['magic', 'aoe'], attackCategory: 'magic', maxRank: 1, requiresSkills: [], formula: { damageType: 'lightning', diceCount: 3, diceSides: 6, diceDivisor: 3 } },
-    { slug: 'aliento-dragon', name: 'Aliento de Dragón', icon: '🐉', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Poderoso aliento de fuego.', effect: 'aoe_attack', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 2.0, cooldownRounds: 4, tags: ['magic', 'aoe', 'fire'], attackCategory: 'magic', maxRank: 1, requiresSkills: [], formula: { damageType: 'fire', diceCount: 4, diceSides: 6, diceDivisor: 3 } },
-  ]
-  for (const s of enemySkills) {
-    const existing = await db.skill.findFirst({ where: { classId: null, slug: s.slug } })
+  for (const skill of ENEMY_SKILL_SEEDS) {
+    const existing = await db.skill.findFirst({ where: { classId: null, slug: skill.slug } })
     if (existing) {
-      await db.skill.update({ where: { id: existing.id }, data: stripNulls(s) as any })
+      await db.skill.update({ where: { id: existing.id }, data: stripNulls(skill) as any })
     } else {
-      await db.skill.create({ data: stripNulls(s) as any })
+      await db.skill.create({ data: stripNulls(skill) as any })
     }
   }
 }
-
 async function seedShopItems(classMap: Record<string, number>): Promise<{ skillBySlug: Record<string, number>; raceMap2: Record<string, number> }> {
   const skillBySlug: Record<string, number> = {}
   const allSkills = await db.skill.findMany()

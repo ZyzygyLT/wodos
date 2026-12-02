@@ -7,7 +7,7 @@ import {
   resolveWodosUpgradeBonus,
   type PersistedHeroItem,
 } from '@/engine/adapters'
-import { HeroData, DungeonData, EnemySkillRef } from '@/lib/combat-engine/dungeon-runner'
+import { buildEnemyCombatAttributes, type HeroData, type DungeonData, type EnemySkillRef, type EnemyData } from '@/lib/combat-engine/dungeon-runner'
 import { getDefaultCombatSkillId } from '@/engine/core/skills/skill-availability'
 import { calculateEffectiveResourceMaxima } from '@/engine/core/stats/derived-stats'
 import type { SkillFormula } from '@/lib/combat-engine/formulas'
@@ -94,6 +94,19 @@ export function normalizeLegacyCombatFormula(
     skillRankCoeff: typeof raw.skillRankCoeff === 'number' ? raw.skillRankCoeff : 0,
     flatBonus: typeof raw.flatBonus === 'number' ? raw.flatBonus : 0,
   } as unknown as SkillFormula
+}
+
+export function normalizeEnemyCombatSkillFormula(
+  enemy: Pick<EnemyData, 'level' | 'atk' | 'def' | 'dx' | 'ag' | 'hp' | 'attrs'>,
+  skill: { formula: unknown; effect: string; tags?: readonly string[] | null; multiplier: number },
+): SkillFormula | undefined {
+  return normalizeLegacyCombatFormula(
+    skill.formula,
+    skill.effect,
+    skill.tags,
+    skill.multiplier,
+    buildEnemyCombatAttributes(enemy),
+  )
 }
 
 /** Maps both current and legacy item-stat names into combat-engine consumable fields. */
@@ -450,7 +463,7 @@ export async function enrichDungeonLevels(dungeon: any): Promise<DungeonData> {
           multiplier: s.multiplier,
           manaCost: s.manaCost,
           cooldownRounds: s.cooldownRounds,
-          formula: s.formula as any,
+          formula: normalizeEnemyCombatSkillFormula(dbE, s) as any,
           damageType: (s.formula as any)?.damageType ?? dbE.damageType ?? 'physical',
           attackCategory: s.attackCategory ?? undefined,
           defenseCategory: s.defenseCategory ?? undefined,

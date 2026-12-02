@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildHeroData, normalizeConsumableStats, normalizeLegacyCombatFormula } from '@/lib/dungeon-helpers'
+import { buildHeroData, normalizeConsumableStats, normalizeLegacyCombatFormula, normalizeEnemyCombatSkillFormula } from '@/lib/dungeon-helpers'
+import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
+import { LATE_GAME_ENEMY_SEEDS } from '@/lib/game-data/late-game-dungeon-seed'
+import { evaluateFormula } from '@/lib/combat-engine/formulas'
+import { buildEnemyCombatAttributes } from '@/lib/combat-engine/dungeon-runner'
 
 const legacyFormula = {
   damageType: 'physical',
@@ -79,6 +83,43 @@ describe('normalizeLegacyCombatFormula', () => {
     expect(
       normalizeLegacyCombatFormula(healFormula, 'heal', ['heal'], 1, { in: 10, wi: 10 }),
     ).toBe(healFormula)
+  })
+})
+
+
+describe('normalizeEnemyCombatSkillFormula for production-seeded enemies', () => {
+  it('builds a non-zero attribute formula for the Dragon Young AoE skill', () => {
+    const dragon = LATE_GAME_ENEMY_SEEDS.find(enemy => enemy.name === 'Dragón Joven')!
+    const breath = ENEMY_SKILL_SEEDS.find(skill => skill.slug === 'aliento-dragon')!
+    const formula = normalizeEnemyCombatSkillFormula(dragon, breath)
+    const attributes = buildEnemyCombatAttributes(dragon)
+
+    expect(attributes).toMatchObject({ in: 25, wi: 23 })
+    expect(formula?.attrCoeffs).toEqual({ in: 2.4, wi: 1.2 })
+    expect(evaluateFormula(formula, attributes, 1, { next: () => 0.5 }).base).toBeGreaterThan(0)
+  })
+
+  it('normalizes the seeded melee and ranged enemy abilities from their actual combat attributes', () => {
+    const troll = LATE_GAME_ENEMY_SEEDS.find(enemy => enemy.name === 'Troll del Pantano')!
+    const bite = ENEMY_SKILL_SEEDS.find(skill => skill.slug === 'mordisco')!
+    const biteFormula = normalizeEnemyCombatSkillFormula(troll, bite)
+    expect(biteFormula?.attrCoeffs).toEqual({ st: 1.56, dx: 0.78 })
+
+    const spider = LATE_GAME_ENEMY_SEEDS.find(enemy => enemy.name === 'Araña Sombría')!
+    const poison = ENEMY_SKILL_SEEDS.find(skill => skill.slug === 'escupir-veneno')!
+    const poisonFormula = normalizeEnemyCombatSkillFormula(spider, poison)
+    expect(poisonFormula?.attrCoeffs).toEqual({ dx: 1.44, pe: 0.72 })
+  })
+
+  it('keeps explicitly authored formula coefficients unchanged', () => {
+    const dragon = LATE_GAME_ENEMY_SEEDS.find(enemy => enemy.name === 'Dragón Joven')!
+    const explicitSkill = {
+      effect: 'attack',
+      multiplier: 1,
+      tags: ['magic'],
+      formula: { attrCoeffs: { in: 3 }, skillRankCoeff: 0, diceSides: 0, diceCount: 0, flatBonus: 7 },
+    }
+    expect(normalizeEnemyCombatSkillFormula(dragon, explicitSkill)).toBe(explicitSkill.formula)
   })
 })
 

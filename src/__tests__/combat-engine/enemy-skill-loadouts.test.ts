@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
+import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
 import {
   ENEMY_SKILL_LOADOUTS,
   getEnemySkillLoadout,
@@ -26,6 +27,15 @@ describe('seeded enemy skill loadouts', () => {
     ].sort()
 
     expect(Object.keys(ENEMY_SKILL_LOADOUTS).sort()).toEqual(seededNames)
+  })
+
+  it('references only offensive skills present in the class-independent enemy skill seed', () => {
+    const seededSkillSlugs = new Set(ENEMY_SKILL_SEEDS.map(skill => skill.slug))
+    for (const loadout of Object.values(ENEMY_SKILL_LOADOUTS)) {
+      for (const slug of loadout.offensiveSkillSlugs) {
+        expect(seededSkillSlugs.has(slug)).toBe(true)
+      }
+    }
   })
 
   it('uses enemy-specific abilities for matching creature identities', () => {

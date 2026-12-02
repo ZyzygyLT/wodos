@@ -1995,6 +1995,26 @@ function applyCounterAttack(target: CombatUnit, enemyUnit: CombatUnit, finalDmg:
   if (enemyUnit.hp <= 0) processUnitDefeat(enemyUnit, target, heroUnits, enemyUnits, ctx)
 }
 
+export function buildEnemyCombatAttributes(
+  enemy: Pick<EnemyData, 'level' | 'atk' | 'def' | 'dx' | 'ag' | 'hp' | 'attrs'>
+): Record<string, number> {
+  const level = enemy.level
+  return {
+    atk: enemy.atk,
+    def: enemy.def,
+    dx: enemy.dx,
+    ag: enemy.ag,
+    level,
+    st: Math.round(level * 2 + enemy.dx * 0.5),
+    co: Math.round((enemy.hp ?? 50) / 10),
+    in: Math.round(level * 1.5 + enemy.dx * 0.3),
+    ch: Math.round(level * 0.8),
+    pe: Math.round(enemy.dx * 0.5 + enemy.ag * 0.5),
+    wi: Math.round(level * 1.2 + enemy.def * 0.3),
+    ...(enemy.attrs ?? {}),
+  }
+}
+
 function executeEnemyAction(
   enemy: EnemyData,
   enemyUnit: CombatUnit,
@@ -2005,17 +2025,7 @@ function executeEnemyAction(
   totalActions: number
 ): DetailedAction | null {
   const state = ctx.state!
-  const lvl = enemy.level
-  const enemyAttrs = {
-    atk: enemy.atk, def: enemy.def, dx: enemy.dx, ag: enemy.ag, level: lvl,
-    st: Math.round(lvl * 2 + enemy.dx * 0.5),
-    co: Math.round((enemy.hp ?? 50) / 10),
-    in: Math.round(lvl * 1.5 + enemy.dx * 0.3),
-    ch: Math.round(lvl * 0.8),
-    pe: Math.round(enemy.dx * 0.5 + enemy.ag * 0.5),
-    wi: Math.round(lvl * 1.2 + enemy.def * 0.3),
-    ...(enemy.attrs ?? {}),
-  }
+  const enemyAttrs = buildEnemyCombatAttributes(enemy)
 
   let chosenSkill = pickEnemySkill(enemy, enemyUnit, state, ctx.round)
   if (chosenSkill && !isSupportedSkillEffect(chosenSkill.effect)) {
