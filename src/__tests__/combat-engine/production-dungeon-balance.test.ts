@@ -571,7 +571,10 @@ describe('production late-game dungeon balance diagnostics', () => {
         label: `homogeneous-warrior-${size}`,
         classSlugs: Array.from({ length: size }, () => 'guerrero'),
       })),
-      { label: 'solo-druid', classSlugs: ['druida'] },
+      ...HERO_CLASS_SEEDS.filter(heroClass => heroClass.slug !== 'guerrero').map(heroClass => ({
+        label: `solo-${heroClass.slug}`,
+        classSlugs: [heroClass.slug],
+      })),
       { label: 'complementary-4', classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-5', classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-10', classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
@@ -612,6 +615,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         deaths: number
         hpRemainingPct: number
         damageReceived: number
+        damageReceivedPct: number
         healingDone: number
         actionsByClass: Record<string, number>
         roundsByLevel: Array<{ level: number; rounds: number; victory: boolean }>
@@ -660,6 +664,7 @@ describe('production late-game dungeon balance diagnostics', () => {
           deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
           hpRemainingPct: initialHp > 0 ? (finalHp / initialHp) * 100 : 0,
           damageReceived,
+          damageReceivedPct: initialHp > 0 ? (damageReceived / initialHp) * 100 : 0,
           healingDone,
           actionsByClass,
           roundsByLevel: result.levelResults.map(floor => ({
@@ -693,6 +698,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         averageHpRemainingPct: mean(runs.map(run => run.hpRemainingPct)),
         minHpRemainingPct: Math.min(...runs.map(run => run.hpRemainingPct)),
         averageDamageReceived: mean(runs.map(run => run.damageReceived)),
+        averageDamageReceivedPct: mean(runs.map(run => run.damageReceivedPct)),
         averageHealingDone: mean(runs.map(run => run.healingDone)),
         averageActionsByClass: Object.fromEntries([...new Set(composition.classSlugs)].map(classSlug => [
           classSlug,
