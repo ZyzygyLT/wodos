@@ -34,6 +34,17 @@ export interface DefenseCalculationResult {
   readonly breakdown: Readonly<Record<string, readonly string[]>>
 }
 
+/** Selects the primary attribute for the kind of defense being resolved. */
+export function getDefenseBaseValue(attributes: Readonly<Record<string, number>>, category: string): number {
+  const attribute = category === 'ranged'
+    ? 'ag'
+    : category === 'magic'
+      ? 'wi'
+      : 'dx'
+  const value = attributes[attribute] ?? attributes.dx ?? 5
+  return Math.max(1, Math.round(value * 2))
+}
+
 /** Pure expected defense calculation; combat-only random dice modifiers are applied during attack resolution. */
 export function calculateDefense(input: DefenseCalculationInput): DefenseCalculationResult {
   const categories = input.categories ?? ['melee', 'ranged', 'magic']
@@ -71,9 +82,9 @@ export function calculateDefense(input: DefenseCalculationInput): DefenseCalcula
       // The profile exposes the neutral (average-roll) base instead of rolling dice at page load.
       values[category] = Math.max(1, Math.round(Math.max(0, base)))
     } else {
-      const dexterity = input.attributes.dx ?? 5
-      const fallback = dexterity * 2
-      lines.push(`dx=${input.attributes.dx} × 2 = ${fallback}`)
+      const attribute = category === 'ranged' ? 'ag' : category === 'magic' ? 'wi' : 'dx'
+      const fallback = getDefenseBaseValue(input.attributes, category)
+      lines.push(`${attribute}=${input.attributes[attribute] ?? input.attributes.dx ?? 5} × 2 = ${fallback}`)
       values[category] = fallback
     }
 
