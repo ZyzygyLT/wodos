@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useRef, useState, useMemo } from "react"
 
 interface DungeonNode {
   id: number; slug: string; name: string; icon: string
@@ -24,7 +24,7 @@ interface Props {
   heroHp: number
   selectedProfiles: Record<number, string>
   onSelectProfile: (dungeonId: number, profileId: string) => void
-  onRegister: (dungeonId: number, isInstant: boolean, groupId?: string | null) => void
+  onRegister: (dungeonId: number, isInstant: boolean, groupId?: string | null) => void | Promise<void>
   clanUpgrades?: { upgradeId: string; tier: number }[]
   groups?: { id: string; name: string; members: { heroId: string; name: string }[]; groupMembers?: { heroId: string; name: string }[] }[]
   selectedGroupId?: string
@@ -143,6 +143,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
   const [profileDropdown, setProfileDropdown] = useState<number | null>(null)
   const [groupDropdown, setGroupDropdown] = useState(false)
   const [enterLoading, setEnterLoading] = useState<number | null>(null)
+  const enterInProgressRef = useRef(false)
   const [diffFilter, setDiffFilter] = useState("all")
   const [levelMin, setLevelMin] = useState("")
   const [levelMax, setLevelMax] = useState("")
@@ -168,9 +169,15 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
   }, [dungeons, diffFilter, levelMin, levelMax])
 
   async function handleEnter(d: DungeonNode & { profiles: Profile[] }) {
+    if (enterInProgressRef.current) return
+    enterInProgressRef.current = true
     setEnterLoading(d.id)
-    onRegister(d.id, d.isInstant, selectedGroupId ?? null)
-    setEnterLoading(null)
+    try {
+      await onRegister(d.id, d.isInstant, selectedGroupId ?? null)
+    } finally {
+      enterInProgressRef.current = false
+      setEnterLoading(null)
+    }
   }
 
   const selectedDungeon = selected ? dungeonMap.get(selected.id) : null
@@ -480,7 +487,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
               </p>
             )}
             <button onClick={() => handleEnter(selected)}
-              disabled={heroHp <= 0 || selected.levelReq > heroLevel || selected.isRegistered || (selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id) || enterLoading === selected.id || !filteredSlugs.has(selected.slug)}
+              disabled={heroHp <= 0 || selected.levelReq > heroLevel || selected.isRegistered || (selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id) || enterLoading !== null || !filteredSlugs.has(selected.slug)}
               className="w-full py-2 rounded-lg text-sm font-medium transition bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-40 disabled:cursor-not-allowed">
               {buttonLabel(enterLoading === selected.id, selected.isInstant, selected.isRegistered, selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id, selected.levelReq > heroLevel)}
             </button>

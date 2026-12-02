@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import DungeonMap from '@/components/game/DungeonMap'
 
 const mockDungeons = [
@@ -298,4 +298,36 @@ describe('DungeonMap', () => {
     const lines = container.querySelectorAll('line')
     expect(lines.length).toBeGreaterThan(0)
   })
+  it('keeps entry disabled until registration finishes and ignores repeated clicks', async () => {
+    let finishRegistration!: () => void
+    const onRegister = vi.fn(() => new Promise<void>(resolve => {
+      finishRegistration = resolve
+    }))
+    render(
+      <DungeonMap
+        dungeons={mockDungeons}
+        heroLevel={5}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={onRegister}
+      />
+    )
+    fireEvent.click(screen.getByText('🕷️'))
+    const button = screen.getByRole('button', { name: 'Entrar ahora' })
+
+    fireEvent.click(button)
+
+    expect(onRegister).toHaveBeenCalledTimes(1)
+    expect(button.hasAttribute('disabled')).toBe(true)
+    expect(button.textContent).toBe('...')
+
+    fireEvent.click(button)
+    expect(onRegister).toHaveBeenCalledTimes(1)
+
+    finishRegistration()
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false))
+    expect(button.textContent).toBe('Entrar ahora')
+  })
+
 })
