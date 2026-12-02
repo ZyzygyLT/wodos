@@ -605,7 +605,18 @@ describe('production late-game dungeon balance diagnostics', () => {
       const heroIds = new Set(party.map(hero => hero.id))
       const heroClassById = new Map(party.map((hero, index) => [hero.id, composition.classSlugs[index]]))
       const initialHp = builds.reduce((sum, build) => sum + build.hero.hpMax, 0)
-      const runs = []
+      const runs: Array<{
+        seed: number
+        victory: boolean
+        levelsCleared: number
+        totalRounds: number
+        deaths: number
+        hpRemainingPct: number
+        damageReceived: number
+        healingDone: number
+        actionsByClass: Record<string, number>
+        roundsByLevel: Array<{ level: number; rounds: number; victory: boolean }>
+      }> = []
 
       for (const seed of randomSeeds) {
         const result = await runDungeon(party, dungeon, { random: createSeededRandom(seed) })
