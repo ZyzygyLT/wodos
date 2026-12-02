@@ -43,7 +43,7 @@ import { createCombatActionResult, type CombatActionKind, type CombatActionOutco
 import { markUnitDefeated } from '../../engine/core/combat/defeat'
 import { resolveIncomingDamage } from '../../engine/core/combat/incoming-damage'
 import { resolveAttackHit, resolveCritical } from '../../engine/core/combat/attack-resolution'
-import { getDefenseBaseValue } from '../../engine/core/combat/defense'
+import { getDefenseBaseValue, getDefenseReaction } from '../../engine/core/combat/defense'
 import { resolveEnemyFallbackDamage } from '../../engine/core/combat/damage-resolution'
 import { nextRandom, randomIntInclusive, type RandomSource } from '../../engine/core/random/random-source'
 import { advanceSkillCooldowns, getDefaultCombatSkillId, isBasicSkill, isSkillOnCooldown, normalizeSkillCooldown, resolveSkillMana, setSkillCooldown } from '../../engine/core/skills/skill-availability'
@@ -646,7 +646,7 @@ function buildHeroDefenseValues(ds: Record<string, number | null>, skills: HeroS
     defenseValues[cat] = formulaValue + flatBonus
     if (heroSkill) {
       defenseSkillNames[cat] = heroSkill.name ?? ''
-      defenseEffects[cat] = heroSkill.effect ?? ''
+      defenseEffects[cat] = getDefenseReaction(heroSkill.effect, cat) ?? ''
     }
   }
   return { defenseValues, defenseSkillNames, defenseEffects }
