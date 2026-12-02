@@ -321,7 +321,6 @@ describe("scheduled group participant reservations", () => {
     mockDb.clanGroup.findUnique.mockResolvedValue({ id: "group-1", clanId: null } as never)
     mockDb.heroAdventure.findFirst.mockResolvedValue(null as never)
     mockDb.dungeonRun.findFirst.mockResolvedValue(null as never)
-    mockDb.dungeonRunParticipant.findFirst.mockResolvedValue(null as never)
     mockDb.dungeonRun.create.mockResolvedValue({ id: "scheduled-run" } as never)
     mockDb.hero.updateMany.mockResolvedValue({ count: 2 } as never)
     buildHeroDataMock
