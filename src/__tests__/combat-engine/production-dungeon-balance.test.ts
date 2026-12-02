@@ -33,9 +33,9 @@ const PARTY_SIZES = [1, 4, 5, 10]
 
 async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[number]): Promise<HeroData> {
   const humanRace = HERO_RACE_SEEDS.find(race => race.slug === 'humano')!
-  const attrs = mergeAttrs(heroClass.baseAttrs, humanRace.attrMods)
-  const hpMax = calcHpMax(attrs as Parameters<typeof calcHpMax>[0], 1)
-  const mpMax = calcMpMax(attrs as Parameters<typeof calcMpMax>[0])
+  const attrs = mergeAttrs(heroClass.baseAttrs, humanRace.attrMods) as unknown as Parameters<typeof calcHpMax>[0]
+  const hpMax = calcHpMax(attrs, 1)
+  const mpMax = calcMpMax(attrs)
   const classSkillRows = HERO_CLASS_STARTER_SKILLS
     .filter(skill => skill.classSlug === heroClass.slug)
     .map((skill, index) => ({ ...skill, id: index + 1 }))
@@ -82,7 +82,7 @@ async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[nu
     }
   })
   const allSkillRows = [
-    ...starterClassSkills.map(skill => ({ id: skill.id, ...skill })),
+    ...starterClassSkills,
     ...HERO_STARTER_GENERIC_SKILL_SEEDS.map((skill, index) => ({ id: 1000 + index, ...skill })),
   ]
   const heroSkills = allSkillRows.map(skill => ({
