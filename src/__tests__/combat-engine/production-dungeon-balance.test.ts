@@ -616,6 +616,8 @@ describe('production late-game dungeon balance diagnostics', () => {
         hpRemainingPct: number
         damageReceived: number
         damageReceivedPct: number
+        incomingAttackAttempts: number
+        incomingAttackHits: number
         healingDone: number
         actionsByClass: Record<string, number>
         roundsByLevel: Array<{ level: number; rounds: number; victory: boolean }>
@@ -633,6 +635,22 @@ describe('production late-game dungeon balance diagnostics', () => {
           const event = envelope.event
           if (event.type !== 'on_damage' || !heroIds.has(event.targetId) || heroIds.has(event.sourceId)) return sum
           return sum + (event.damage ?? 0)
+        }, 0)
+        const incomingAttackAttempts = actions.reduce((sum, action) => {
+          if (heroIds.has(action.actorId)) return sum
+          if (action.targetResults?.length) {
+            return sum + action.targetResults.filter(target => heroIds.has(target.targetId)).length
+          }
+          return sum + (action.targetId && heroIds.has(action.targetId) ? 1 : 0)
+        }, 0)
+        const incomingAttackHits = actions.reduce((sum, action) => {
+          if (heroIds.has(action.actorId)) return sum
+          if (action.targetResults?.length) {
+            return sum + action.targetResults.filter(target =>
+              heroIds.has(target.targetId) && target.resultType !== 'failed'
+            ).length
+          }
+          return sum + (action.targetId && heroIds.has(action.targetId) && action.resultType !== 'failed' ? 1 : 0)
         }, 0)
         const healingDone = actions.reduce((sum, action) => {
           if (action.healingResults) {
@@ -659,6 +677,8 @@ describe('production late-game dungeon balance diagnostics', () => {
           hpRemainingPct: initialHp > 0 ? (finalHp / initialHp) * 100 : 0,
           damageReceived,
           damageReceivedPct: initialHp > 0 ? (damageReceived / initialHp) * 100 : 0,
+          incomingAttackAttempts,
+          incomingAttackHits,
           healingDone,
           actionsByClass,
           roundsByLevel: result.levelResults.map(floor => ({
@@ -693,6 +713,8 @@ describe('production late-game dungeon balance diagnostics', () => {
         minHpRemainingPct: Math.min(...runs.map(run => run.hpRemainingPct)),
         averageDamageReceived: mean(runs.map(run => run.damageReceived)),
         averageDamageReceivedPct: mean(runs.map(run => run.damageReceivedPct)),
+        averageIncomingAttackAttempts: mean(runs.map(run => run.incomingAttackAttempts)),
+        averageIncomingAttackHits: mean(runs.map(run => run.incomingAttackHits)),
         averageHealingDone: mean(runs.map(run => run.healingDone)),
         averageActionsByClass: Object.fromEntries([...new Set(composition.classSlugs)].map(classSlug => [
           classSlug,
