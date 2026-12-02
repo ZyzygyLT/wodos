@@ -32,6 +32,7 @@ import { calcHpMax, calcMpMax } from '@/lib/combat-engine/formulas'
 import { mergeAttrs, selectDefaultAttackSkill, selectStarterClassSkills } from '@/lib/hero-utils'
 import { totalEpForLevel } from '@/lib/level-up'
 import { createSeededRandom } from '@/engine/core/random/random-source'
+import { getDefenseBaseValue } from '@/engine/core/combat/defense'
 
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
 const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
@@ -433,6 +434,15 @@ function buildCanonicalProductionDungeon(
 }
 
 describe('production late-game dungeon balance diagnostics', () => {
+  it('uses category-relevant attributes for the untrained defense baseline', () => {
+    const attributes = { dx: 10, ag: 6, wi: 4 }
+
+    expect(getDefenseBaseValue(attributes, 'melee')).toBe(20)
+    expect(getDefenseBaseValue(attributes, 'ranged')).toBe(12)
+    expect(getDefenseBaseValue(attributes, 'magic')).toBe(8)
+    expect(getDefenseBaseValue({ dx: 7 }, 'ranged')).toBe(14)
+  })
+
   it('uses a canonical starter weapon, armor, and generic skill set for every class', () => {
     for (const heroClass of HERO_CLASS_SEEDS) {
       expect(HERO_STARTER_LOADOUTS[heroClass.slug]).toMatchObject({
