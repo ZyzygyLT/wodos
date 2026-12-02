@@ -104,7 +104,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       baseLevel: dragonSeed.baseLevel ?? undefined,
       growthFactor: dragonSeed.growthFactor ?? undefined,
       position: dragonSeed.position,
-      isBoss: dragonSeed.isBoss ?? undefined,
+      isBoss: true,
       damageType: dragonSeed.damageType as EnemyData['damageType'],
       skills: [{
         skillId: 9901,
