@@ -50,6 +50,7 @@ const mockDb = {
   dungeon: createMock(),
   enemy: createMock(),
   dungeonRun: createMock(),
+  dungeonRunParticipant: createMock(),
   dungeonRunPostProcessing: createMock(),
   dungeonRunRewardGrant: createMock(),
   combatProfile: createMock(),
