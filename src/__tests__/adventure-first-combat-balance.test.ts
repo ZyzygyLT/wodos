@@ -902,3 +902,55 @@ describe('Cuevas Olvidadas — grupo de cinco al nivel mínimo de entrada', () =
     )
   })
 })
+
+
+const maximumPartySummary: string[] = []
+
+describe('Cuevas Olvidadas — grupo máximo de diez al nivel mínimo de entrada', () => {
+  afterAll(() => {
+    process.stdout.write('\\n--- Cuevas Olvidadas: grupo máximo de diez, nivel 2 ---\\n')
+    for (const line of maximumPartySummary) process.stdout.write(line + '\\n')
+    process.stdout.write('\\n')
+  })
+
+  it('mide el recorrido completo con diez héroes al nivel 2', async () => {
+    const party = Array.from({ length: 10 }, (_, index) => {
+      const heroClass = STARTER_CLASSES[index % STARTER_CLASSES.length]
+      const hero = makeMinimumEntryHero(heroClass)
+      return {
+        ...hero,
+        id: `caves-max-party-${index + 1}`,
+        name: `${hero.name} ${index + 1}`,
+      }
+    })
+    const dungeon = makeCuevasOlvidadasDungeon()
+    const startingHp = party.reduce((sum, hero) => sum + hero.hpMax, 0)
+    let firstStageWins = 0
+    let fullClears = 0
+    let finalHpTotal = 0
+    let totalRounds = 0
+
+    for (let run = 0; run < RUNS_PER_MATCHUP; run += 1) {
+      const result = await runDungeon(
+        structuredClone(party),
+        structuredClone(dungeon),
+        { random: createSeededRandom(17_000_000 + run + 1) },
+      )
+      if (result.levelResults[0]?.victory) firstStageWins += 1
+      if (result.victory) fullClears += 1
+      finalHpTotal += result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
+      totalRounds += result.totalRounds
+      expect(result.heroesFinalState).toHaveLength(10)
+      expect(result.heroesFinalState.every(hero =>
+        Number.isFinite(hero.hp) && Number.isFinite(hero.mp) && hero.hp >= 0,
+      )).toBe(true)
+    }
+
+    const winRate = Math.round((fullClears / RUNS_PER_MATCHUP) * 100)
+    const averageHp = Math.round(finalHpTotal / RUNS_PER_MATCHUP)
+    const averageRounds = (totalRounds / RUNS_PER_MATCHUP).toFixed(1)
+    maximumPartySummary.push(
+      `  Grupo 10: etapa 1 ${firstStageWins}/${RUNS_PER_MATCHUP}; recorrido ${fullClears}/${RUNS_PER_MATCHUP} (${winRate}%), HP conjunto ${averageHp}/${startingHp}, rondas ${averageRounds}`,
+    )
+  })
+})
