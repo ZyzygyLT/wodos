@@ -561,12 +561,25 @@ const POSITION_ORDER: Record<string, number> = {
   front: 0, left_flank: 1, right_flank: 2, center: 3, rear: 4,
 }
 
-function scaleEnemy(enemy: EnemyData, effectiveLevel: number, difficultyMod: number, dungeonGrowth?: number): EnemyData {
+export function calculateDungeonDifficultyMultiplier(difficulty: number): number {
+  return Math.max(0.5, 1 + (difficulty - 3) * 0.15)
+}
+
+export function calculateEnemyStatMultiplier(
+  enemy: Pick<EnemyData, 'baseLevel' | 'level' | 'growthFactor'>,
+  effectiveLevel: number,
+  difficultyMod: number,
+  dungeonGrowth?: number
+): number {
   const baseLevel = enemy.baseLevel ?? enemy.level ?? 1
   const growth = enemy.growthFactor ?? dungeonGrowth ?? 6
-  const diff = effectiveLevel - baseLevel
-  const scale = 1 + diff * growth / 100
-  const clamped = Math.max(0.3, Math.min(3, scale)) * difficultyMod
+  const rawScale = 1 + (effectiveLevel - baseLevel) * growth / 100
+  const clampedScale = Math.max(0.3, Math.min(3, rawScale))
+  return clampedScale * difficultyMod
+}
+
+function scaleEnemy(enemy: EnemyData, effectiveLevel: number, difficultyMod: number, dungeonGrowth?: number): EnemyData {
+  const clamped = calculateEnemyStatMultiplier(enemy, effectiveLevel, difficultyMod, dungeonGrowth)
   return {
     ...enemy,
     hp: Math.round(enemy.hp * clamped),
@@ -2516,16 +2529,23 @@ function applyClanBonuses(heroes: HeroData[], clan: Record<string, number>): voi
   }
 }
 
+export function calculatePartyEffectiveLevel(recommendedLevel: number, heroLevels: number[]): number {
+  const heroCount = heroLevels.length
+  if (heroCount === 0) return recommendedLevel
+  const actualTotal = heroLevels.reduce((sum, level) => sum + level, 0)
+  const baselineTotal = recommendedLevel * 5
+  return actualTotal > 0 && baselineTotal > 0
+    ? recommendedLevel * (actualTotal / baselineTotal)
+    : recommendedLevel
+}
+
 function scaleEnemiesToParty(dungeon: DungeonData, heroes: HeroData[]): void {
   if (dungeon.recommendedLevel == null || dungeon.difficulty == null) return
-  const heroCount = heroes.length
-  const avgLevel = heroes.reduce((sum, h) => sum + h.level, 0) / heroCount
-  const baselineTotal = dungeon.recommendedLevel * 5
-  const actualTotal = avgLevel * heroCount
-  const effectiveLevel = actualTotal > 0 && baselineTotal > 0
-    ? dungeon.recommendedLevel * (actualTotal / baselineTotal)
-    : dungeon.recommendedLevel
-  const difficultyMod = Math.max(0.5, 1 + (dungeon.difficulty - 3) * 0.15)
+  const effectiveLevel = calculatePartyEffectiveLevel(
+    dungeon.recommendedLevel,
+    heroes.map(hero => hero.level)
+  )
+  const difficultyMod = calculateDungeonDifficultyMultiplier(dungeon.difficulty)
   for (const lvl of dungeon.levels) {
     lvl.enemies = lvl.enemies.map(e => scaleEnemy(e, effectiveLevel, difficultyMod, dungeon.growthFactor))
   }
