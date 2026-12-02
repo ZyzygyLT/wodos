@@ -646,7 +646,7 @@ function buildHeroDefenseValues(ds: Record<string, number | null>, skills: HeroS
     defenseValues[cat] = formulaValue + flatBonus
     if (heroSkill) {
       defenseSkillNames[cat] = heroSkill.name ?? ''
-      defenseEffects[cat] = getDefenseReaction(heroSkill.effect, cat) ?? ''
+      defenseEffects[cat] = getDefenseReaction(heroSkill.effect, heroSkill.slug) ?? ''
     }
   }
   return { defenseValues, defenseSkillNames, defenseEffects }
