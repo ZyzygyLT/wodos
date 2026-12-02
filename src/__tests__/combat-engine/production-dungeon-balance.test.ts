@@ -31,6 +31,7 @@ import { normalizeEnemyCombatSkillFormula, buildHeroData } from '@/lib/dungeon-h
 import { calcHpMax, calcMpMax } from '@/lib/combat-engine/formulas'
 import { mergeAttrs, selectDefaultAttackSkill, selectStarterClassSkills } from '@/lib/hero-utils'
 import { totalEpForLevel } from '@/lib/level-up'
+import { createSeededRandom } from '@/engine/core/random/random-source'
 
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
 const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
@@ -562,15 +563,26 @@ describe('production late-game dungeon balance diagnostics', () => {
   it.each([
     { slug: 'torre-mago', level: 8 },
     { slug: 'montana-dragon', level: 15 },
-  ] as const)('measures real progression builds in $slug at level $level', async ({ slug, level }) => {
+  ] as const)('measures seeded production progression runs in $slug at level $level', async ({ slug, level }) => {
     const dungeonSeed = LATE_GAME_DUNGEON_SEEDS.find(candidate => candidate.slug === slug)
     expect(dungeonSeed).toBeDefined()
     const compositions = [
-      { size: 1, classSlugs: ['druida'] },
-      { size: 4, classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
-      { size: 5, classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
-      { size: 10, classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
+      ...PARTY_SIZES.map(size => ({
+        label: `homogeneous-warrior-${size}`,
+        classSlugs: Array.from({ length: size }, () => 'guerrero'),
+      })),
+      { label: 'solo-druid', classSlugs: ['druida'] },
+      { label: 'complementary-4', classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
+      { label: 'complementary-5', classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
+      { label: 'complementary-10', classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
     ] as const
+    const randomSeeds = [11, 29, 47, 83, 101]
+    const dungeon = buildCanonicalProductionDungeon(dungeonSeed!)
+    const enemyRoster = dungeon.levels.map(floor => ({
+      level: floor.number,
+      enemyCount: floor.enemies.length,
+      enemyIds: [...new Set(floor.enemies.map(enemy => enemy.id))],
+    }))
 
     for (const composition of compositions) {
       const builds = await Promise.all(composition.classSlugs.map(async (classSlug, index) => {
@@ -590,35 +602,97 @@ describe('production late-game dungeon balance diagnostics', () => {
         })
       }))
       const party = builds.map(build => build.hero)
-      const result = await runDungeon(party, buildCanonicalProductionDungeon(dungeonSeed!), {
-        random: { next: () => 0.5 },
-      })
-      const hpRemaining = result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
-      const mpRemaining = result.heroesFinalState.reduce((sum, hero) => sum + hero.mp, 0)
+      const heroIds = new Set(party.map(hero => hero.id))
+      const heroClassById = new Map(party.map((hero, index) => [hero.id, composition.classSlugs[index]]))
+      const initialHp = builds.reduce((sum, build) => sum + build.hero.hpMax, 0)
+      const runs = []
+
+      for (const seed of randomSeeds) {
+        const result = await runDungeon(party, dungeon, { random: createSeededRandom(seed) })
+        const actions = result.levelReports.flatMap(floor => floor.rounds.flatMap(round => round.actions))
+        const damageReceived = actions.reduce((sum, action) => {
+          if (heroIds.has(action.actorId)) return sum
+          if (action.targetResults?.length) {
+            return sum + action.targetResults
+              .filter(target => heroIds.has(target.targetId))
+              .reduce((targetSum, target) => targetSum + (target.damageBreakdown ?? [])
+                .reduce((damageSum, damage) => damageSum + damage.value, 0), 0)
+          }
+          if (action.targetId && heroIds.has(action.targetId)) {
+            return sum + (action.damageBreakdown ?? []).reduce((damageSum, damage) => damageSum + damage.value, 0)
+          }
+          return sum
+        }, 0)
+        const healingDone = actions.reduce((sum, action) => {
+          const groupHealing = (action.healingResults ?? [])
+            .filter(target => heroIds.has(target.targetId))
+            .reduce((targetSum, target) => targetSum + target.amount, 0)
+          const directHealing = action.targetId && heroIds.has(action.targetId) ? action.healAmount ?? 0 : 0
+          return sum + groupHealing + directHealing
+        }, 0)
+        const finalHp = result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
+        const actionsByClass: Record<string, number> = {}
+        for (const action of actions) {
+          const classSlug = heroClassById.get(action.actorId)
+          if (classSlug) actionsByClass[classSlug] = (actionsByClass[classSlug] ?? 0) + 1
+        }
+
+        runs.push({
+          seed,
+          victory: result.victory,
+          levelsCleared: result.levelsCleared,
+          totalRounds: result.totalRounds,
+          deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
+          hpRemainingPct: initialHp > 0 ? (finalHp / initialHp) * 100 : 0,
+          damageReceived,
+          healingDone,
+          actionsByClass,
+          roundsByLevel: result.levelResults.map(floor => ({
+            level: floor.level,
+            rounds: floor.rounds,
+            victory: floor.victory,
+          })),
+        })
+
+        expect(result.totalRounds).toBeGreaterThan(0)
+        expect(result.heroesFinalState).toHaveLength(composition.classSlugs.length)
+        expect(result.heroesFinalState.every(hero =>
+          Number.isFinite(hero.hp) && Number.isFinite(hero.mp) && hero.hp >= 0 && hero.mp >= 0
+        )).toBe(true)
+        expect(result.levelResults.length).toBeGreaterThan(0)
+      }
+
+      const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
       const diagnostic = {
         dungeon: slug,
         level,
-        partySize: composition.size,
-        victory: result.victory,
-        levelsCleared: result.levelsCleared,
-        totalRounds: result.totalRounds,
-        deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
-        hpRemaining,
-        mpRemaining,
+        composition: composition.label,
+        partySize: composition.classSlugs.length,
+        randomSeeds,
+        victoryCount: runs.filter(run => run.victory).length,
+        runCount: runs.length,
+        averageRounds: mean(runs.map(run => run.totalRounds)),
+        minRounds: Math.min(...runs.map(run => run.totalRounds)),
+        maxRounds: Math.max(...runs.map(run => run.totalRounds)),
+        averageDeaths: mean(runs.map(run => run.deaths)),
+        averageHpRemainingPct: mean(runs.map(run => run.hpRemainingPct)),
+        minHpRemainingPct: Math.min(...runs.map(run => run.hpRemainingPct)),
+        averageDamageReceived: mean(runs.map(run => run.damageReceived)),
+        averageHealingDone: mean(runs.map(run => run.healingDone)),
+        actionsByClass: runs.reduce<Record<string, number>>((totals, run) => {
+          for (const [classSlug, count] of Object.entries(run.actionsByClass)) {
+            totals[classSlug] = (totals[classSlug] ?? 0) + count
+          }
+          return totals
+        }, {}),
+        roundsByLevel: runs[0].roundsByLevel,
+        enemyRoster,
         goldSpent: builds.reduce((sum, build) => sum + build.progression.goldSpent, 0),
         epSpent: builds.reduce((sum, build) => sum + build.progression.epSpent, 0),
       }
       process.stdout.write(`[wodos-progression-diagnostic] ${JSON.stringify(diagnostic)}\n`)
-
-      expect(result.totalRounds).toBeGreaterThan(0)
-      expect(result.heroesFinalState).toHaveLength(composition.size)
-      expect(result.heroesFinalState.every(hero =>
-        Number.isFinite(hero.hp) && Number.isFinite(hero.mp) && hero.hp >= 0 && hero.mp >= 0
-      )).toBe(true)
-      expect(result.levelResults.length).toBeGreaterThan(0)
     }
   })
-
   it('uses the canonical character creation classes and races as the diagnostic source', () => {
     expect(HERO_CLASS_SEEDS.map(heroClass => heroClass.slug)).toEqual([
       'guerrero', 'mago', 'arquero', 'paladin', 'asesino', 'clerigo', 'barbaro', 'druida',
