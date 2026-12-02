@@ -9,7 +9,13 @@ import {
   calculateDungeonDifficultyMultiplier,
   calculateEnemyStatMultiplier,
   calculatePartyEffectiveLevel,
+  runDungeon,
+  type DungeonData,
+  type EnemyData,
+  type HeroData,
 } from '@/lib/combat-engine/dungeon-runner'
+import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
+import { normalizeEnemyCombatSkillFormula } from '@/lib/dungeon-helpers'
 
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
 const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
@@ -78,6 +84,91 @@ describe('production late-game dungeon balance diagnostics', () => {
     for (const partySize of PARTY_SIZES) {
       expect(partySize).toBeGreaterThanOrEqual(finalStageEnemyCount)
     }
+  })
+
+  it('executes the production Dragon Young AoE against every living party member', async () => {
+    const dragonSeed = LATE_GAME_ENEMY_SEEDS.find(enemy => enemy.name === 'Dragón Joven')!
+    const breathSeed = ENEMY_SKILL_SEEDS.find(skill => skill.slug === 'aliento-dragon')!
+    const dragon: EnemyData = {
+      ...dragonSeed,
+      skills: [{
+        skillId: 9901,
+        name: breathSeed.name,
+        icon: breathSeed.icon,
+        type: breathSeed.type,
+        effect: breathSeed.effect,
+        multiplier: breathSeed.multiplier,
+        manaCost: breathSeed.manaCost,
+        cooldownRounds: breathSeed.cooldownRounds,
+        formula: normalizeEnemyCombatSkillFormula(dragonSeed, breathSeed),
+        damageType: breathSeed.formula.damageType,
+        attackCategory: breathSeed.attackCategory,
+      }],
+    }
+    const dungeon: DungeonData = {
+      id: 9901,
+      name: 'Dragon AoE diagnostic',
+      levels: [{ number: 1, enemies: [dragon], epReward: 0, goldReward: 0 }],
+      epReward: 0,
+      goldReward: 0,
+      fameReward: 0,
+      lootTable: [],
+      recommendedLevel: 15,
+      difficulty: 5,
+    }
+    const heroes: HeroData[] = Array.from({ length: 5 }, (_, index) => ({
+      id: `diagnostic-hero-${index + 1}`,
+      name: `Diagnostic Hero ${index + 1}`,
+      level: 15,
+      attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 1, pe: 1, wi: 10 },
+      hpMax: 1000,
+      mpMax: 100,
+      hpCurrent: 1000,
+      mpCurrent: 100,
+      gold: 0,
+      combatProfile: {
+        position: 'front',
+        initiativeSkill: 'organization',
+        prelimRules: [],
+        roundRules: [{
+          priority: 1,
+          condition: { type: 'always' },
+          action: { skillId: 1, targetPos: 'front', targetType: 'weakest' },
+        }],
+        defenseSkills: {},
+      },
+      skills: [{
+        skillId: 1,
+        slug: 'diagnostic-strike',
+        type: 'active',
+        name: 'Diagnostic Strike',
+        multiplier: 1,
+        manaCost: 0,
+        effect: 'attack',
+        rank: 1,
+        formula: {
+          attrCoeffs: { st: 2, dx: 1 },
+          skillRankCoeff: 0,
+          diceSides: 0,
+          diceCount: 0,
+          flatBonus: 0,
+        },
+        tags: ['melee'],
+        cooldownRounds: 0,
+      }],
+      equipStats: {},
+    }))
+
+    const result = await runDungeon(heroes, dungeon, { random: { next: () => 0.5 } })
+    const actions = result.levelReports.flatMap(level => level.rounds.flatMap(round => round.actions))
+    const breathAction = actions.find(action => action.actorName === 'Dragón Joven' && action.skillName === 'Aliento de Dragón')
+
+    expect(breathAction).toBeDefined()
+    expect(breathAction?.targetResults).toHaveLength(5)
+    expect(breathAction?.targetResults?.every(target =>
+      target.resultType !== 'failed' &&
+      (target.damageBreakdown ?? []).some(damage => damage.value > 0)
+    )).toBe(true)
   })
 
   it('uses the recommended-level party as the five-hero scaling reference', () => {
