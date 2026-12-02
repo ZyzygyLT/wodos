@@ -6,6 +6,8 @@ import { ENEMY_SKILL_SEEDS } from '../src/lib/game-data/enemy-skill-seed'
 import { HERO_CLASS_SEEDS, HERO_RACE_SEEDS } from '../src/lib/game-data/character-seed'
 import { HERO_CLASS_STARTER_SKILLS, HERO_STARTER_GENERIC_SKILL_SEEDS } from '../src/lib/game-data/class-skill-seed'
 import { HERO_STARTER_ITEM_SEEDS } from '../src/lib/game-data/starter-item-seed'
+import { HERO_CLASS_PROGRESSION_SKILLS } from '../src/lib/game-data/progression-skill-seed'
+import { HERO_PROGRESSION_ITEM_SEEDS } from '../src/lib/game-data/progression-item-seed'
 import { getAdventureStepGraphErrors } from '../src/lib/adventures/step-graph'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
@@ -170,100 +172,18 @@ async function seedSkills(): Promise<Record<string, number>> {
   const skills: any[] = [
     ...HERO_CLASS_STARTER_SKILLS.map(({ classSlug, ...skill }) => ({ ...skill, classId: classMap[classSlug] })),
     { classId: null, ...HERO_STARTER_GENERIC_SKILL_SEEDS[0] },
-    // ═══════════ GUERRERO (clase 1) ═══════════
-    // Path DPS: Golpe Básico → Golpe Poderoso → Tajo Profundo
-    { classId: classMap.guerrero, slug: 'golpe-poderoso', name: 'Golpe Poderoso', icon: '💥', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Ataque devastador que ignora armadura.', effect: 'attack', epCost: 10, goldCost: 50, manaCost: 8, multiplier: 2.0, cooldownRounds: 2, tags: ['melee'], formula: { damageType: 'physical', diceCount: 2, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['golpe-basico'] },
-    { classId: classMap.guerrero, slug: 'tajo-profundo', name: 'Tajo Profundo', icon: '⚡', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Corte profundo que perfora armaduras.', effect: 'armor_penetration', epCost: 25, goldCost: 150, manaCost: 15, multiplier: 2.5, cooldownRounds: 3, tags: ['melee'], formula: { damageType: 'physical', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['golpe-poderoso'] },
-    // Path Tank: Postura Defensiva → Provocar → Defensa Total
-    { classId: classMap.guerrero, slug: 'provocar', name: 'Provocar', icon: '👊', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Obliga al enemigo a atacarte.', effect: 'taunt', epCost: 10, goldCost: 50, manaCost: 5, multiplier: 1.0, cooldownRounds: 2, tags: ['buff'], formula: null, requiresSlugs: ['postura-defensiva'] },
-    { classId: classMap.guerrero, slug: 'defensa-total', name: 'Defensa Total', icon: '🔰', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Aumenta la defensa de todo el grupo.', effect: 'defense_up', epCost: 20, goldCost: 100, manaCost: 15, multiplier: 1.5, cooldownRounds: 3, tags: ['buff'], formula: null, requiresSlugs: ['provocar'] },
-    // Path Support: Grito de Guerra → Orden de Carga → Liderazgo
-    { classId: classMap.guerrero, slug: 'orden-carga', name: 'Orden de Carga', icon: '🏃', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Aumenta el ataque y la velocidad del grupo.', effect: 'party_attack_up', epCost: 15, goldCost: 75, manaCost: 10, multiplier: 1.4, cooldownRounds: 3, tags: ['buff'], formula: null, requiresSlugs: ['grito-guerra'] },
-    { classId: classMap.guerrero, slug: 'liderazgo', name: 'Liderazgo', icon: '⭐', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Inspira al grupo mejorando todas sus habilidades.', effect: 'buff', epCost: 25, goldCost: 150, manaCost: 20, multiplier: 1.5, cooldownRounds: 4, tags: ['buff'], formula: null, requiresSlugs: ['orden-carga'] },
-    { classId: classMap.guerrero, slug: 'golpe-tierra', name: 'Golpe de Tierra', icon: '🌍', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Golpe que aturde al enemigo (solo Enanos).', effect: 'attack', epCost: 12, goldCost: 60, manaCost: 10, multiplier: 1.6, cooldownRounds: 2, tags: ['melee'], formula: { damageType: 'physical', diceCount: 2, diceSides: 4, diceDivisor: 2 }, raceReq: [raceMap.enano] },
-
-    // ═══════════ MAGO (clase 2) ═══════════
-    // Path Fire: Bola de Fuego → Llama Ardiente → Meteoro
-    { classId: classMap.mago, slug: 'llama-ardiente', name: 'Llama Ardiente', icon: '🔥', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Poderosa llamada que quema al enemigo.', effect: 'attack', epCost: 15, goldCost: 75, manaCost: 20, multiplier: 2.0, cooldownRounds: 1, tags: ['magic', 'fire'], formula: { damageType: 'fire', diceCount: 2, diceSides: 8, diceDivisor: 3 }, requiresSlugs: ['bola-fuego'] },
-    { classId: classMap.mago, slug: 'meteoro', name: 'Meteoro', icon: '☄️', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Invoca un meteoro que daña a todos los enemigos.', effect: 'aoe_attack', epCost: 30, goldCost: 200, manaCost: 35, multiplier: 1.8, cooldownRounds: 4, tags: ['magic', 'fire', 'aoe'], formula: { damageType: 'fire', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['llama-ardiente'] },
-    // Path Lightning: Rayo → Cadena de Rayos → Tormenta Eléctrica
-    { classId: classMap.mago, slug: 'cadena-rayos', name: 'Cadena de Rayos', icon: '🌩️', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Rayo que salta entre enemigos.', effect: 'attack', epCost: 18, goldCost: 90, manaCost: 22, multiplier: 1.6, cooldownRounds: 2, tags: ['magic', 'lightning', 'aoe'], formula: { damageType: 'lightning', diceCount: 2, diceSides: 6, diceDivisor: 2 }, requiresSlugs: ['rayo'] },
-    { classId: classMap.mago, slug: 'tormenta-electrica', name: 'Tormenta Eléctrica', icon: '⚡', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Tormenta de rayos que golpea a todos los enemigos.', effect: 'aoe_attack', epCost: 30, goldCost: 200, manaCost: 35, multiplier: 2.0, cooldownRounds: 4, tags: ['magic', 'lightning', 'aoe'], formula: { damageType: 'lightning', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['cadena-rayos'] },
-    // Path Arcane: Misil Arcano → Toque de Maná → Poder Arcano
-    { classId: classMap.mago, slug: 'toque-mana', name: 'Toque de Maná', icon: '💜', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Absorbe maná del enemigo.', effect: 'mana_drain', epCost: 10, goldCost: 50, manaCost: 0, multiplier: 1.0, cooldownRounds: 2, tags: ['magic'], formula: { damageType: 'arcane', diceCount: 1, diceSides: 4, diceDivisor: 2 }, requiresSlugs: ['misil-arcano'] },
-    { classId: classMap.mago, slug: 'poder-arcano', name: 'Poder Arcano', icon: '💫', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Potencia tu magia drásticamente por un turno.', effect: 'buff', epCost: 20, goldCost: 100, manaCost: 15, multiplier: 1.0, cooldownRounds: 4, tags: ['buff'], formula: null, requiresSlugs: ['toque-mana'] },
-    { classId: classMap.mago, slug: 'explosion-arcana', name: 'Explosión Arcanam', icon: '💫', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Explosión arcana de corto alcance (solo Gnomos).', effect: 'attack', epCost: 12, goldCost: 60, manaCost: 15, multiplier: 1.8, cooldownRounds: 1, tags: ['magic', 'aoe'], formula: { damageType: 'arcane', diceCount: 2, diceSides: 4, diceDivisor: 2 }, raceReq: [raceMap.gnomo] },
-
-    // ═══════════ ARQUERO (clase 3) ═══════════
-    // Path Precision: Disparo Rápido → Disparo Preciso → Tiro Certero
-    { classId: classMap.arquero, slug: 'disparo-precioso', name: 'Disparo Preciso', icon: '🎯', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Disparo que perfora armaduras.', effect: 'armor_penetration', epCost: 15, goldCost: 75, manaCost: 10, multiplier: 2.0, cooldownRounds: 2, tags: ['ranged'], formula: { damageType: 'physical', diceCount: 2, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['disparo-rapido'] },
-    { classId: classMap.arquero, slug: 'tiro-certero', name: 'Tiro Certero', icon: '🎯', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Disparo mortífero de máxima precisión.', effect: 'critical_attack', epCost: 30, goldCost: 200, manaCost: 20, multiplier: 3.0, cooldownRounds: 3, tags: ['ranged'], formula: { damageType: 'physical', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['disparo-precioso'] },
-    // Path Volley: Lluvia de Flechas → Ráfaga → Barrida
-    { classId: classMap.arquero, slug: 'rafaga', name: 'Ráfaga', icon: '💨', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Ráfaga de flechas que golpea múltiples veces.', effect: 'attack', epCost: 18, goldCost: 90, manaCost: 12, multiplier: 1.5, cooldownRounds: 2, tags: ['ranged', 'aoe'], formula: { damageType: 'physical', diceCount: 2, diceSides: 6, diceDivisor: 2 }, requiresSlugs: ['lluvia-flechas'] },
-    { classId: classMap.arquero, slug: 'barrida', name: 'Barrida', icon: '🌪️', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Andanada de flechas que arrasa a todos los enemigos.', effect: 'aoe_attack', epCost: 30, goldCost: 200, manaCost: 25, multiplier: 1.6, cooldownRounds: 4, tags: ['ranged', 'aoe'], formula: { damageType: 'physical', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['rafaga'] },
-    // Path Tactical: Marcación → Flecha de Distracción → Ojo de Águila
-    { classId: classMap.arquero, slug: 'flecha-distraccion', name: 'Flecha de Distracción', icon: '🌀', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Reduce el ataque del enemigo.', effect: 'debuff', epCost: 12, goldCost: 60, manaCost: 8, multiplier: 1.0, cooldownRounds: 2, tags: ['ranged'], formula: null, requiresSlugs: ['marcacion'] },
-    { classId: classMap.arquero, slug: 'ojo-aguila', name: 'Ojo de Águila', icon: '🦅', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Aumenta la precisión de todo el grupo.', effect: 'buff', epCost: 20, goldCost: 100, manaCost: 15, multiplier: 1.3, cooldownRounds: 3, tags: ['buff'], formula: null, requiresSlugs: ['flecha-distraccion'] },
-    { classId: classMap.arquero, slug: 'flecha-lunar', name: 'Flecha Lunar', icon: '🌙', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Flecha imbuida de luz lunar (solo Elfos).', effect: 'attack', epCost: 14, goldCost: 70, manaCost: 12, multiplier: 2.0, cooldownRounds: 2, tags: ['ranged', 'magic'], formula: { damageType: 'light', diceCount: 1, diceSides: 8, diceDivisor: 2 }, raceReq: [raceMap.elfo] },
-
-    // ═══════════ PALADIN (clase 4) ═══════════
-    // Path Holy Warrior: Golpe Sagrado → Martillo de Justicia → Castigo Divino
-    { classId: classMap.paladin, slug: 'martillo-justicia', name: 'Martillo de Justicia', icon: '🔨', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Poderoso martillo sagrado.', effect: 'attack', epCost: 15, goldCost: 75, manaCost: 12, multiplier: 2.0, cooldownRounds: 2, tags: ['melee', 'magic'], formula: { damageType: 'light', diceCount: 2, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['golpe-sagrado'] },
-    { classId: classMap.paladin, slug: 'castigo-divino', name: 'Castigo Divino', icon: '⚡', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Poderoso ataque sagrado de área.', effect: 'aoe_attack', epCost: 30, goldCost: 200, manaCost: 30, multiplier: 1.8, cooldownRounds: 4, tags: ['magic', 'aoe'], formula: { damageType: 'light', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['martillo-justicia'] },
-    // Path Protector: Escudo de Fe → Protección Divina → Sacrificio
-    { classId: classMap.paladin, slug: 'proteccion-divina', name: 'Protección Divina', icon: '🌟', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Escudo sagrado que protege a todos los aliados.', effect: 'defense_up', epCost: 15, goldCost: 75, manaCost: 12, multiplier: 1.4, cooldownRounds: 3, tags: ['buff'], formula: null, requiresSlugs: ['escudo-fe'] },
-    { classId: classMap.paladin, slug: 'sacrificio', name: 'Sacrificio', icon: '❤️', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Redirige el daño de un aliado hacia ti.', effect: 'taunt', epCost: 20, goldCost: 100, manaCost: 10, multiplier: 1.0, cooldownRounds: 4, tags: ['buff'], formula: null, requiresSlugs: ['proteccion-divina'] },
-    // Path Retribution: Sello de Justicia → Venganza → Ira Vengativa
-    { classId: classMap.paladin, slug: 'venganza', name: 'Venganza', icon: '🔥', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Aumenta tu ataque drásticamente por un turno.', effect: 'buff', epCost: 12, goldCost: 60, manaCost: 8, multiplier: 1.0, cooldownRounds: 3, tags: ['buff'], formula: null, requiresSlugs: ['sello-justicia'] },
-    { classId: classMap.paladin, slug: 'ira-vengativa', name: 'Ira Vengativa', icon: '💢', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Descarga toda tu ira en un ataque devastador.', effect: 'critical_attack', epCost: 30, goldCost: 200, manaCost: 25, multiplier: 2.5, cooldownRounds: 4, tags: ['melee', 'magic'], formula: { damageType: 'light', diceCount: 3, diceSides: 8, diceDivisor: 3 }, requiresSlugs: ['venganza'] },
-    { classId: classMap.paladin, slug: 'aura-fe', name: 'Aura de Fé', icon: '🌟', type: 'passive' as const, timing: 'passive' as const, tier: 2, description: 'Aura que protege al grupo (solo Semielfos).', effect: 'defense_up', epCost: 18, goldCost: 90, manaCost: 0, multiplier: 1.3, cooldownRounds: 0, tags: ['buff'], formula: null, raceReq: [raceMap.semielfo] },
-
-    // ═══════════ ASESINO (clase 5) ═══════════
-    // Path Dagger: Navajazo → Golpe desde las Sombras → Puñalada Letal
-    { classId: classMap.asesino, slug: 'golpe-sombras', name: 'Golpe desde las Sombras', icon: '🌑', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Golpe crítico que hace daño masivo.', effect: 'critical_attack', epCost: 20, goldCost: 100, manaCost: 15, multiplier: 2.8, cooldownRounds: 3, tags: ['melee'], formula: { damageType: 'physical', diceCount: 2, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['navajazo'] },
-    { classId: classMap.asesino, slug: 'punalada-letal', name: 'Puñalada Letal', icon: '💀', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Ataque letal que apunta a los puntos débiles.', effect: 'critical_attack', epCost: 30, goldCost: 200, manaCost: 25, multiplier: 3.5, cooldownRounds: 4, tags: ['melee'], formula: { damageType: 'physical', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['golpe-sombras'] },
-    // Path Poison: Hoja Envenenada → Nube Tóxica → Veneno Mortal
-    { classId: classMap.asesino, slug: 'nube-toxica', name: 'Nube Tóxica', icon: '💨', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Nube venenosa que daña a todos los enemigos.', effect: 'aoe_attack', epCost: 18, goldCost: 90, manaCost: 15, multiplier: 1.4, cooldownRounds: 2, tags: ['aoe'], formula: { damageType: 'poison', diceCount: 2, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['veneno'] },
-    { classId: classMap.asesino, slug: 'veneno-mortal', name: 'Veneno Mortal', icon: '🧪', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Veneno letal que drena la vida del objetivo.', effect: 'attack', epCost: 25, goldCost: 150, manaCost: 20, multiplier: 2.0, cooldownRounds: 3, tags: ['melee'], formula: { damageType: 'poison', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['nube-toxica'] },
-    // Path Shadow: Paso Sombrío → Cortina de Humo → Danza de Sombras
-    { classId: classMap.asesino, slug: 'cortina-humo', name: 'Cortina de Humo', icon: '🌫️', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Aumenta la evasión de todo el grupo.', effect: 'buff', epCost: 14, goldCost: 70, manaCost: 10, multiplier: 1.0, cooldownRounds: 3, tags: ['buff'], formula: null, requiresSlugs: ['paso-sombrio'] },
-    { classId: classMap.asesino, slug: 'danza-sombras', name: 'Danza de Sombras', icon: '🌀', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Evasión sobrehumana que protege de todo.', effect: 'buff', epCost: 22, goldCost: 120, manaCost: 15, multiplier: 1.0, cooldownRounds: 4, tags: ['buff'], formula: null, requiresSlugs: ['cortina-humo'] },
-    { classId: classMap.asesino, slug: 'cuchilla-sombria', name: 'Cuchilla Sombría', icon: '🔪', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Ataque con energía infernal (solo Tieflings).', effect: 'attack', epCost: 16, goldCost: 80, manaCost: 10, multiplier: 2.2, cooldownRounds: 2, tags: ['melee', 'dark'], formula: { damageType: 'dark', diceCount: 2, diceSides: 4, diceDivisor: 2 }, raceReq: [raceMap.tiefling] },
-
-    // ═══════════ CLERIGO (clase 6) ═══════════
-    // Path Healer: Toque Curativo → Renovación → Cura Grupal
-    { classId: classMap.clerigo, slug: 'renovacion', name: 'Renovación', icon: '🌱', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Cura regenerativa que perdura en el tiempo.', effect: 'heal', epCost: 12, goldCost: 60, manaCost: 12, multiplier: 1.0, cooldownRounds: 2, tags: ['heal'], formula: { damageType: 'light', healPct: 30 }, requiresSlugs: ['toque-curativo'] },
-    { classId: classMap.clerigo, slug: 'cura-grupo', name: 'Cura Grupal', icon: '💝', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Cura a todo el grupo.', effect: 'heal', epCost: 30, goldCost: 200, manaCost: 35, multiplier: 1.0, cooldownRounds: 4, tags: ['heal', 'aoe'], formula: { damageType: 'light', healPct: 20 }, requiresSlugs: ['renovacion'] },
-    // Path Holy: Castigo Sagrado → Luz Purificadora → Juicio Final
-    { classId: classMap.clerigo, slug: 'luz-purificadora', name: 'Luz Purificadora', icon: '🌟', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Ataque sagrado que daña a los enemigos.', effect: 'attack', epCost: 12, goldCost: 60, manaCost: 15, multiplier: 1.6, cooldownRounds: 1, tags: ['magic'], formula: { damageType: 'light', diceCount: 2, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['castigo-sagrado'] },
-    { classId: classMap.clerigo, slug: 'juicio-final', name: 'Juicio Final', icon: '🔥', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Poder divino que daña a todos los enemigos.', effect: 'aoe_attack', epCost: 28, goldCost: 180, manaCost: 30, multiplier: 1.6, cooldownRounds: 4, tags: ['magic', 'aoe'], formula: { damageType: 'light', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['luz-purificadora'] },
-    // Path Protection: Oración Protectora → Escudo Divino → Protección Total
-    { classId: classMap.clerigo, slug: 'escudo-divino', name: 'Escudo Divino', icon: '🛡️', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Escudo sagrado que protege a todos los aliados.', effect: 'defense_up', epCost: 14, goldCost: 70, manaCost: 12, multiplier: 1.3, cooldownRounds: 3, tags: ['buff'], formula: null, requiresSlugs: ['oracion-protectora'] },
-    { classId: classMap.clerigo, slug: 'proteccion-total', name: 'Protección Total', icon: '🔰', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Poderosa protección divina para todo el grupo.', effect: 'defense_up', epCost: 25, goldCost: 150, manaCost: 20, multiplier: 1.6, cooldownRounds: 4, tags: ['buff'], formula: null, requiresSlugs: ['escudo-divino'] },
-    { classId: classMap.clerigo, slug: 'bendicion-suerte', name: 'Bendición de la Suerte', icon: '🍀', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Aumenta la suerte del grupo (solo Medianos).', effect: 'buff', epCost: 10, goldCost: 50, manaCost: 8, multiplier: 1.2, cooldownRounds: 3, tags: ['buff'], formula: null, raceReq: [raceMap.mediano] },
-
-    // ═══════════ BARBARO (clase 7) ═══════════
-    // Path Berserker: Hachazo → Furia → Torbellino
-    { classId: classMap.barbaro, slug: 'furia', name: 'Furia', icon: '💢', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Aumenta el ataque drásticamente.', effect: 'attack', epCost: 15, goldCost: 75, manaCost: 5, multiplier: 2.5, cooldownRounds: 3, tags: ['melee'], formula: { damageType: 'physical', diceCount: 2, diceSides: 8, diceDivisor: 3 }, requiresSlugs: ['hachazo'] },
-    { classId: classMap.barbaro, slug: 'torbellino', name: 'Torbellino', icon: '🌀', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Ataque giratorio que golpea a todos.', effect: 'aoe_attack', epCost: 25, goldCost: 150, manaCost: 15, multiplier: 1.5, cooldownRounds: 3, tags: ['melee', 'aoe'], formula: { damageType: 'physical', diceCount: 2, diceSides: 6, diceDivisor: 2 }, requiresSlugs: ['furia'] },
-    // Path Juggernaut: Resistencia → Pisotón → Inquebrantable
-    { classId: classMap.barbaro, slug: 'pisoton', name: 'Pisotón', icon: '👢', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Golpe de tierra que aturde a los enemigos.', effect: 'attack', epCost: 12, goldCost: 60, manaCost: 5, multiplier: 1.4, cooldownRounds: 2, tags: ['melee', 'aoe'], formula: { damageType: 'physical', diceCount: 1, diceSides: 8, diceDivisor: 2 }, requiresSlugs: ['resistencia'] },
-    { classId: classMap.barbaro, slug: 'inquebrantable', name: 'Inquebrantable', icon: '⛰️', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Defensa absoluta que reduce enormemente el daño recibido.', effect: 'defense_up', epCost: 20, goldCost: 100, manaCost: 10, multiplier: 2.0, cooldownRounds: 4, tags: ['buff'], formula: null, requiresSlugs: ['pisoton'] },
-    // Path Blood: Sed de Sangre → Grito de Batalla → Frenesí
-    { classId: classMap.barbaro, slug: 'grito-batalla', name: 'Grito de Batalla', icon: '📣', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Aumenta el ataque de todo el grupo.', effect: 'party_attack_up', epCost: 14, goldCost: 70, manaCost: 8, multiplier: 1.3, cooldownRounds: 3, tags: ['buff'], formula: null, requiresSlugs: ['sed-sangre'] },
-    { classId: classMap.barbaro, slug: 'frenesi', name: 'Frenesí', icon: '🔥', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Aumenta drásticamente el ataque y la velocidad.', effect: 'attack', epCost: 28, goldCost: 180, manaCost: 15, multiplier: 3.0, cooldownRounds: 4, tags: ['melee'], formula: { damageType: 'physical', diceCount: 3, diceSides: 8, diceDivisor: 3 }, requiresSlugs: ['grito-batalla'] },
-    { classId: classMap.barbaro, slug: 'embestida-orca', name: 'Embestida Orca', icon: '🐗', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Embestida feroz que derriba enemigos (solo Orcos).', effect: 'attack', epCost: 14, goldCost: 70, manaCost: 6, multiplier: 2.0, cooldownRounds: 2, tags: ['melee'], formula: { damageType: 'physical', diceCount: 2, diceSides: 6, diceDivisor: 2 }, raceReq: [raceMap.orco] },
-
-    // ═══════════ DRUIDA (clase 8) ═══════════
-    // Path Nature: Fragmento de Hielo → Viento Helado → Tormenta Natural
-    { classId: classMap.druida, slug: 'viento-helado', name: 'Viento Helado', icon: '🌬️', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Viento gélido que daña a todos los enemigos.', effect: 'aoe_attack', epCost: 16, goldCost: 80, manaCost: 15, multiplier: 1.4, cooldownRounds: 2, tags: ['magic', 'ice', 'aoe'], formula: { damageType: 'ice', diceCount: 2, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['fragmento-hielo'] },
-    { classId: classMap.druida, slug: 'tormenta', name: 'Tormenta Natural', icon: '🌪️', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Tormenta que daña a todos los enemigos.', effect: 'aoe_attack', epCost: 30, goldCost: 200, manaCost: 30, multiplier: 1.6, cooldownRounds: 4, tags: ['magic', 'aoe'], formula: { damageType: 'ice', diceCount: 3, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['viento-helado'] },
-    // Path Restoration: Cura Natural → Regeneración → Tranquilidad
-    { classId: classMap.druida, slug: 'regeneracion', name: 'Regeneración', icon: '💚', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Cura regenerativa que perdura en el tiempo.', effect: 'heal', epCost: 14, goldCost: 70, manaCost: 12, multiplier: 1.0, cooldownRounds: 2, tags: ['heal'], formula: { damageType: 'light', healPct: 28 }, requiresSlugs: ['cura-natural'] },
-    { classId: classMap.druida, slug: 'tranquilidad', name: 'Tranquilidad', icon: '🍃', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Cura a todo el grupo con poder natural.', effect: 'heal', epCost: 28, goldCost: 180, manaCost: 30, multiplier: 1.0, cooldownRounds: 4, tags: ['heal', 'aoe'], formula: { damageType: 'light', healPct: 22 }, requiresSlugs: ['regeneracion'] },
-    // Path Shapeshifter: Zarpa → Piel de Corteza → Forma Salvaje
-    { classId: classMap.druida, slug: 'piel-corteza-activa', name: 'Piel de Corteza', icon: '🌳', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Endurece tu piel para aumentar la defensa.', effect: 'defense_up', epCost: 10, goldCost: 50, manaCost: 6, multiplier: 1.3, cooldownRounds: 2, tags: ['buff'], formula: null, requiresSlugs: ['zarpa'] },
-    { classId: classMap.druida, slug: 'forma-salvaje', name: 'Forma Salvaje', icon: '🐺', type: 'active' as const, timing: 'round' as const, tier: 3, description: 'Te transformas mejorando ataque y defensa.', effect: 'buff', epCost: 24, goldCost: 140, manaCost: 18, multiplier: 1.0, cooldownRounds: 4, tags: ['buff'], formula: null, requiresSlugs: ['piel-corteza-activa'] },
+    ...HERO_CLASS_PROGRESSION_SKILLS.map(skill => {
+      const row = { ...skill } as unknown as Record<string, unknown>
+      const classSlug = row.classSlug as string
+      const raceReqSlugs = row.raceReqSlugs as string[] | undefined
+      delete row.classSlug
+      delete row.raceReqSlugs
+      return {
+        ...row,
+        classId: classMap[classSlug],
+        ...(raceReqSlugs ? { raceReq: raceReqSlugs.map(slug => raceMap[slug]) } : {}),
+      }
+    }),
   ]
 
   // Resolve requiresSlugs → IDs and create skills
@@ -334,15 +254,18 @@ async function seedShopItems(classMap: Record<string, number>): Promise<{ skillB
       slug,
       data: { ...data, classReq: classReqSlugs.map(classSlug => classMap[classSlug]) },
     })),
-    { slug: 'mazo-guerra', data: { name: 'Mazo de Guerra', icon: '🔨', category: 'weapon' as const, rarity: 'uncommon' as const, description: 'Mazo pesado de guerra.', stats: { st: 5, atk: 7 }, classReq: [classMap.guerrero, classMap.barbaro], levelReq: 3, price: 150, slot: 'mainHand' as const, twoHanded: true } },
-    { slug: 'cota-malla', data: { name: 'Cota de Malla', icon: '🛡️', category: 'armor' as const, rarity: 'uncommon' as const, description: 'Armadura de anillos de acero.', stats: { co: 4, armor: 10 }, levelReq: 3, price: 150, slot: 'chest' as const } },
-    { slug: 'collar-huesos', data: { name: 'Collar de Huesos', icon: '📿', category: 'accessory' as const, rarity: 'common' as const, description: 'Collar tribal.', stats: { wi: 2 }, levelReq: 1, price: 30, slot: 'neck' as const } },
-    { slug: 'anillo-poder', data: { name: 'Anillo de Poder', icon: '💍', category: 'accessory' as const, rarity: 'rare' as const, description: 'Anillo imbuido de poder.', stats: { in: 4, wi: 2 }, levelReq: 5, price: 300, slot: 'neck' as const } },
-    { slug: 'cinturon-cuero', data: { name: 'Cinturón de Cuero', icon: '🔗', category: 'armor' as const, rarity: 'common' as const, description: 'Cinturón resistente.', stats: { co: 1 }, levelReq: 1, price: 20, slot: 'belt' as const } },
-    { slug: 'brazales-cuero', data: { name: 'Brazales de Cuero', icon: '🦾', category: 'armor' as const, rarity: 'common' as const, description: 'Protección para los brazos.', stats: { armor: 2 }, levelReq: 1, price: 25, slot: 'arms' as const } },
-    { slug: 'yelmo-acero', data: { name: 'Yelmo de Acero', icon: '⛑️', category: 'armor' as const, rarity: 'uncommon' as const, description: 'Casco de acero forjado.', stats: { co: 2, armor: 3 }, levelReq: 3, price: 100, slot: 'head' as const } },
-    { slug: 'escudo-roble', data: { name: 'Escudo de Roble', icon: '🛡️', category: 'armor' as const, rarity: 'common' as const, description: 'Escudo de madera de roble.', stats: { co: 3, armor: 5 }, classReq: [classMap.guerrero, classMap.paladin], levelReq: 1, price: 40, slot: 'offHand' as const } },
-    { slug: 'pocion-mana', data: { name: 'Poción de Maná', icon: '💜', category: 'consumable' as const, rarity: 'common' as const, description: 'Recupera 30 MP.', stats: { mana: 30 }, levelReq: 1, price: 30 } },
+    ...HERO_PROGRESSION_ITEM_SEEDS.map(item => {
+      const data = { ...item.data } as unknown as Record<string, unknown>
+      const classReqSlugs = data.classReqSlugs as string[] | undefined
+      delete data.classReqSlugs
+      return {
+        slug: item.slug,
+        data: {
+          ...data,
+          ...(classReqSlugs ? { classReq: classReqSlugs.map(classSlug => classMap[classSlug]) } : {}),
+        },
+      }
+    }),
   ]
   for (const item of items) {
     await db.item.upsert({
