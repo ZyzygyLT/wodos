@@ -45,6 +45,15 @@ export function getDefenseBaseValue(attributes: Readonly<Record<string, number>>
   return Math.max(1, Math.round(value * 2))
 }
 
+/** Maps a generic class defense passive to the reaction supported by the damage resolver. */
+export function getDefenseReaction(effect: string | undefined, category: string): string | undefined {
+  if (effect !== 'defense') return effect
+  if (category === 'ranged') return 'dodge'
+  if (category === 'magic') return 'barrier'
+  if (category === 'melee') return 'block'
+  return undefined
+}
+
 /** Pure expected defense calculation; combat-only random dice modifiers are applied during attack resolution. */
 export function calculateDefense(input: DefenseCalculationInput): DefenseCalculationResult {
   const categories = input.categories ?? ['melee', 'ranged', 'magic']
