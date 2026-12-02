@@ -297,8 +297,15 @@ describe("scheduled group participant reservations", () => {
     ] as unknown as HeroData[]
     const groupHero = (id: string) => ({
       id,
+      name: id === "hero-leader" ? "Leader" : "Member",
       level: 1,
-      combatProfiles: [{ id: `profile-${id}`, dungeonLevel: null }],
+      hpCurrent: 100,
+      hpMax: 100,
+      mpCurrent: 50,
+      mpMax: 50,
+      gold: 0,
+      attrs: {},
+      combatProfiles: [{ id: `profile-${id}`, dungeonLevel: null, position: "front" }],
       skills: [],
       items: [],
     })
