@@ -307,3 +307,87 @@ describe('Seed dungeon balance — 4 héroes al nivel recomendado', () => {
     })
   }
 })
+
+// Advanced-dungeon party-size diagnostics. These are observations, not balance
+// thresholds: solo play should become materially harder in late-game content,
+// while complementary groups should benefit from role coverage.
+const ADVANCED_PARTY_RUNS = 12
+const ADVANCED_PARTY_SIZES = [1, 4, 5, 10] as const
+const ADVANCED_DUNGEON_SLUGS = new Set(['corazon-del-volcan', 'trono-del-vacio'])
+const advancedPartySummary: string[] = []
+
+function makeDiagnosticParty(level: number, size: number): HeroData[] {
+  const roles: Array<{ role: 'front' | 'heal' | 'ranged'; pos: string }> = [
+    { role: 'front', pos: 'front' },
+    { role: 'heal', pos: 'rear' },
+    { role: 'front', pos: 'front' },
+    { role: 'ranged', pos: 'center' },
+    { role: 'front', pos: 'left_flank' },
+    { role: 'heal', pos: 'rear' },
+    { role: 'ranged', pos: 'right_flank' },
+    { role: 'front', pos: 'front' },
+    { role: 'heal', pos: 'rear' },
+    { role: 'ranged', pos: 'center' },
+  ]
+  return Array.from({ length: size }, (_, index) => {
+    const assignment = roles[index]!
+    const hero = makeHeroAtLevel(
+      level,
+      `advanced-${size}-${index + 1}`,
+      `Héroe ${index + 1}`,
+      assignment.pos,
+      assignment.role,
+    )
+    if (size === 1) {
+      hero.combatProfile.roundRules = [{
+        priority: 1,
+        condition: { type: 'always' },
+        action: { skillId: 10, targetPos: 'auto', targetType: 'weakest' },
+      }]
+    }
+    return hero
+  })
+}
+
+describe('Advanced dungeon party-size diagnostics — solo vs complementary groups', () => {
+  afterAll(() => {
+    process.stdout.write('\\n--- Mazmorras avanzadas: comparación de tamaño de grupo ---\\n')
+    for (const line of advancedPartySummary) process.stdout.write(line + '\\n')
+    process.stdout.write('\\n')
+  })
+
+  for (const dungeonSeed of SEED_DUNGEONS.filter(dungeon => ADVANCED_DUNGEON_SLUGS.has(dungeon.slug))) {
+    for (const partySize of ADVANCED_PARTY_SIZES) {
+      it(`${dungeonSeed.name}: ${partySize} héroe(s) al nivel recomendado`, async () => {
+        const party = makeDiagnosticParty(dungeonSeed.recommendedLevel, partySize)
+        const dungeon = toDungeonData(dungeonSeed)
+        const startingHp = party.reduce((sum, hero) => sum + hero.hpMax, 0)
+        let victories = 0
+        let remainingHp = 0
+        let totalRounds = 0
+
+        for (let run = 0; run < ADVANCED_PARTY_RUNS; run += 1) {
+          const result = await runDungeon(
+            structuredClone(party),
+            structuredClone(dungeon),
+            { random: createSeededRandom(30_000_000 + SEED_DUNGEONS.indexOf(dungeonSeed) * 100_000 + partySize * 1_000 + run + 1) },
+          )
+          if (result.victory) victories += 1
+          remainingHp += result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
+          totalRounds += result.totalRounds
+          expect(result.heroesFinalState).toHaveLength(partySize)
+          expect(result.heroesFinalState.every(hero =>
+            Number.isFinite(hero.hp) && Number.isFinite(hero.mp) && hero.hp >= 0,
+          )).toBe(true)
+        }
+
+        const winRate = Math.round(victories / ADVANCED_PARTY_RUNS * 100)
+        const hpRate = Math.round(remainingHp / (startingHp * ADVANCED_PARTY_RUNS) * 100)
+        const averageRounds = (totalRounds / ADVANCED_PARTY_RUNS).toFixed(1)
+        advancedPartySummary.push(
+          `  ${dungeonSeed.name.padEnd(20)} | grupo ${String(partySize).padStart(2)}: ${victories}/${ADVANCED_PARTY_RUNS} (${winRate}%), HP ${hpRate}% medio, ${averageRounds} rondas`,
+        )
+      })
+    }
+  }
+})
