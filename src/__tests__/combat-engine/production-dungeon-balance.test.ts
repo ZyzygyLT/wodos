@@ -32,7 +32,7 @@ import { calcHpMax, calcMpMax } from '@/lib/combat-engine/formulas'
 import { mergeAttrs, selectDefaultAttackSkill, selectStarterClassSkills } from '@/lib/hero-utils'
 import { totalEpForLevel } from '@/lib/level-up'
 import { createSeededRandom } from '@/engine/core/random/random-source'
-import { calculateDefense, getDefenseBaseValue } from '@/engine/core/combat/defense'
+import { calculateDefense, getDefenseBaseValue, getDefenseReaction } from '@/engine/core/combat/defense'
 
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
 const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
@@ -441,6 +441,10 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(getDefenseBaseValue(attributes, 'ranged')).toBe(12)
     expect(getDefenseBaseValue(attributes, 'magic')).toBe(8)
     expect(getDefenseBaseValue({ dx: 7 }, 'ranged')).toBe(14)
+    expect(getDefenseReaction('defense', 'melee')).toBe('block')
+    expect(getDefenseReaction('defense', 'ranged')).toBe('dodge')
+    expect(getDefenseReaction('defense', 'magic')).toBe('barrier')
+    expect(getDefenseReaction('custom', 'magic')).toBe('custom')
     expect(calculateDefense({ attributes }).values).toEqual({
       melee: 20,
       ranged: 12,
