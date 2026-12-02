@@ -46,12 +46,23 @@ export function getDefenseBaseValue(attributes: Readonly<Record<string, number>>
 }
 
 /** Maps a generic class defense passive to the reaction supported by the damage resolver. */
-export function getDefenseReaction(effect: string | undefined, category: string): string | undefined {
+export function getDefenseReaction(effect: string | undefined, skillSlug: string | undefined): string | undefined {
   if (effect !== 'defense') return effect
-  if (category === 'ranged') return 'dodge'
-  if (category === 'magic') return 'barrier'
-  if (category === 'melee') return 'block'
-  return undefined
+  switch (skillSlug) {
+    case 'bloquear':
+    case 'resistir':
+    case 'piel-corteza':
+      return 'block'
+    case 'esquivar':
+    case 'esquivar-sombras':
+      return 'dodge'
+    case 'escudo-magico':
+    case 'bendicion':
+      return 'barrier'
+    // Interponerse is ally protection; it needs target redirection rather than self-blocking.
+    default:
+      return undefined
+  }
 }
 
 /** Pure expected defense calculation; combat-only random dice modifiers are applied during attack resolution. */
