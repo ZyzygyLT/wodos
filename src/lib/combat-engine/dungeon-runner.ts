@@ -43,6 +43,7 @@ import { createCombatActionResult, type CombatActionKind, type CombatActionOutco
 import { markUnitDefeated } from '../../engine/core/combat/defeat'
 import { resolveIncomingDamage } from '../../engine/core/combat/incoming-damage'
 import { resolveAttackHit, resolveCritical } from '../../engine/core/combat/attack-resolution'
+import { getDefenseBaseValue } from '../../engine/core/combat/defense'
 import { resolveEnemyFallbackDamage } from '../../engine/core/combat/damage-resolution'
 import { nextRandom, randomIntInclusive, type RandomSource } from '../../engine/core/random/random-source'
 import { advanceSkillCooldowns, getDefaultCombatSkillId, isBasicSkill, isSkillOnCooldown, normalizeSkillCooldown, resolveSkillMana, setSkillCooldown } from '../../engine/core/skills/skill-availability'
@@ -640,7 +641,7 @@ function buildHeroDefenseValues(ds: Record<string, number | null>, skills: HeroS
     const heroSkill = skillId ? skills.find(s => s.skillId === skillId) : null
     const formulaValue = heroSkill?.formula
       ? evalDefenseFormula(heroSkill.formula, merged, heroSkill.rank ?? 1, random)
-      : (merged.dx ?? 5) * 2
+      : getDefenseBaseValue(merged, cat)
     // Flat defense bonuses apply regardless of whether the category uses a skill formula or the DX fallback.
     defenseValues[cat] = formulaValue + flatBonus
     if (heroSkill) {
