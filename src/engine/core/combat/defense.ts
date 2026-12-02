@@ -1,4 +1,3 @@
-
 export interface CombatSkillFormula {
   readonly attrCoeffs?: Readonly<Record<string, number>>
   readonly skillRankCoeff?: number
@@ -41,7 +40,14 @@ export function getDefenseBaseValue(attributes: Readonly<Record<string, number>>
     : category === 'magic'
       ? 'wi'
       : 'dx'
-  const value = attributes[attribute] ?? attributes.dx ?? 5
+  // Some adapters materialize absent attributes as zero. Treat those as
+  // unavailable so a hero with no AG/WI value falls back to their DX baseline.
+  const categoryValue = attributes[attribute]
+  const value = categoryValue !== undefined && categoryValue > 0
+    ? categoryValue
+    : attributes.dx > 0
+      ? attributes.dx
+      : 5
   return Math.max(1, Math.round(value * 2))
 }
 
@@ -104,7 +110,10 @@ export function calculateDefense(input: DefenseCalculationInput): DefenseCalcula
     } else {
       const attribute = category === 'ranged' ? 'ag' : category === 'magic' ? 'wi' : 'dx'
       const fallback = getDefenseBaseValue(input.attributes, category)
-      lines.push(`${attribute}=${input.attributes[attribute] ?? input.attributes.dx ?? 5} × 2 = ${fallback}`)
+      const displayedAttribute = input.attributes[attribute] !== undefined && input.attributes[attribute] > 0
+        ? input.attributes[attribute]
+        : input.attributes.dx ?? 5
+      lines.push(`${attribute}=${displayedAttribute} × 2 = ${fallback}`)
       values[category] = fallback
     }
 
