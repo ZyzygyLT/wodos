@@ -86,7 +86,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     }
   })
 
-  it('executes the production Dragon Young AoE against every living party member', async () => {
+  it.each([1, 4, 5, 10])('executes the production Dragon Young AoE against all %i party members', async (partySize) => {
     const dragonSeed = LATE_GAME_ENEMY_SEEDS.find(enemy => enemy.name === 'Dragón Joven')!
     const breathSeed = ENEMY_SKILL_SEEDS.find(skill => skill.slug === 'aliento-dragon')!
     const dragon: EnemyData = {
@@ -131,7 +131,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       recommendedLevel: 15,
       difficulty: 5,
     }
-    const heroes: HeroData[] = Array.from({ length: 5 }, (_, index) => ({
+    const heroes: HeroData[] = Array.from({ length: partySize }, (_, index) => ({
       id: `diagnostic-hero-${index + 1}`,
       name: `Diagnostic Hero ${index + 1}`,
       level: 15,
@@ -179,7 +179,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     const breathAction = actions.find(action => action.actorName === 'Dragón Joven' && action.skillName === 'Aliento de Dragón')
 
     expect(breathAction).toBeDefined()
-    expect(breathAction?.targetResults).toHaveLength(5)
+    expect(breathAction?.targetResults).toHaveLength(partySize)
     expect(breathAction?.targetResults?.every(target =>
       target.resultType !== 'failed' &&
       (target.damageBreakdown ?? []).some(damage => damage.value > 0)
