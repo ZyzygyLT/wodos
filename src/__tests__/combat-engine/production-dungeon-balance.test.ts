@@ -19,6 +19,8 @@ import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
 import { BOSQUE_OSCURO_SEED, STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
 import { HERO_CLASS_STARTER_SKILLS, HERO_STARTER_GENERIC_SKILL_SEEDS } from '@/lib/game-data/class-skill-seed'
 import { HERO_STARTER_ITEM_SEEDS } from '@/lib/game-data/starter-item-seed'
+import { HERO_CLASS_PROGRESSION_SKILLS } from '@/lib/game-data/progression-skill-seed'
+import { HERO_PROGRESSION_ITEM_SEEDS } from '@/lib/game-data/progression-item-seed'
 import {
   HERO_CLASS_SEEDS,
   HERO_RACE_SEEDS,
@@ -28,10 +30,31 @@ import {
 import { normalizeEnemyCombatSkillFormula, buildHeroData } from '@/lib/dungeon-helpers'
 import { calcHpMax, calcMpMax } from '@/lib/combat-engine/formulas'
 import { mergeAttrs, selectDefaultAttackSkill, selectStarterClassSkills } from '@/lib/hero-utils'
+import { totalEpForLevel } from '@/lib/level-up'
 
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
 const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
 const PARTY_SIZES = [1, 4, 5, 10]
+const CLASS_PROGRESSION_SKILL_PATHS: Record<string, readonly string[]> = {
+  guerrero: ['golpe-poderoso', 'tajo-profundo'],
+  mago: ['llama-ardiente', 'meteoro'],
+  arquero: ['disparo-precioso', 'tiro-certero'],
+  paladin: ['martillo-justicia', 'castigo-divino'],
+  asesino: ['golpe-sombras', 'punalada-letal'],
+  clerigo: ['renovacion', 'cura-grupo'],
+  barbaro: ['furia', 'torbellino'],
+  druida: ['regeneracion', 'tranquilidad'],
+}
+const CLASS_PROGRESSION_ITEM_LOADOUTS: Record<string, readonly string[]> = {
+  guerrero: ['mazo-guerra', 'cota-malla', 'yelmo-acero', 'cinturon-cuero', 'brazales-cuero'],
+  mago: ['anillo-poder', 'cinturon-cuero', 'brazales-cuero', 'yelmo-acero'],
+  arquero: ['collar-huesos', 'cinturon-cuero', 'brazales-cuero', 'yelmo-acero'],
+  paladin: ['cota-malla', 'yelmo-acero', 'cinturon-cuero', 'brazales-cuero', 'escudo-roble'],
+  asesino: ['collar-huesos', 'cinturon-cuero', 'brazales-cuero', 'yelmo-acero'],
+  clerigo: ['anillo-poder', 'cinturon-cuero', 'brazales-cuero', 'yelmo-acero'],
+  barbaro: ['mazo-guerra', 'cota-malla', 'yelmo-acero', 'cinturon-cuero', 'brazales-cuero'],
+  druida: ['anillo-poder', 'cinturon-cuero', 'brazales-cuero', 'yelmo-acero'],
+}
 const STARTER_PARTY_COMPOSITIONS = [
   { size: 4, classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
   { size: 5, classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
@@ -119,15 +142,107 @@ function buildCanonicalStarterDungeon(): DungeonData {
     difficulty: BOSQUE_OSCURO_SEED.difficulty,
   }
 }
-async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[number], instance = 1): Promise<HeroData> {
+type DiagnosticBuildOptions = {
+  level?: number
+  skillSlugs?: readonly string[]
+  itemSlugs?: readonly string[]
+  attributeAllocation?: Record<string, number>
+  goldBudget?: number
+}
+
+type DiagnosticBuildResult = {
+  hero: HeroData
+  progression: {
+    level: number
+    epTotal: number
+    epSpent: number
+    epRemaining: number
+    goldSpent: number
+    goldBudget: number
+    goldRemaining: number
+    freeAttrPointsSpent: number
+    freeAttrPointsRemaining: number
+    skillSlugs: string[]
+    itemSlugs: string[]
+  }
+}
+
+async function buildCanonicalHero(
+  heroClass: (typeof HERO_CLASS_SEEDS)[number],
+  instance = 1,
+  options: DiagnosticBuildOptions = {},
+): Promise<DiagnosticBuildResult> {
+  const level = options.level ?? 1
+  const skillSlugs = [...(options.skillSlugs ?? [])]
+  const itemSlugs = [...(options.itemSlugs ?? [])]
+  const attributeAllocation = options.attributeAllocation ?? {}
+  const freeAttrPoints = level * 5
+  const freeAttrPointsSpent = Object.values(attributeAllocation).reduce((sum, points) => sum + points, 0)
+  if (freeAttrPointsSpent > freeAttrPoints) {
+    throw new Error(`Diagnostic build spends ${freeAttrPointsSpent} free points at level ${level}`)
+  }
+
   const humanRace = HERO_RACE_SEEDS.find(race => race.slug === 'humano')!
-  const attrs = mergeAttrs(heroClass.baseAttrs, humanRace.attrMods) as unknown as Parameters<typeof calcHpMax>[0]
-  const hpMax = calcHpMax(attrs, 1)
-  const mpMax = calcMpMax(attrs)
+  const attrs = mergeAttrs(heroClass.baseAttrs, humanRace.attrMods)
+  for (const [attribute, points] of Object.entries(attributeAllocation)) {
+    if (!Number.isInteger(points) || points < 0) throw new Error(`Invalid allocation for ${attribute}`)
+    attrs[attribute] = (attrs[attribute] ?? 0) + points
+  }
+  const typedAttrs = attrs as unknown as Parameters<typeof calcHpMax>[0]
+  const hpMax = calcHpMax(typedAttrs, level)
+  const mpMax = calcMpMax(typedAttrs)
+
   const classSkillRows = HERO_CLASS_STARTER_SKILLS
     .filter(skill => skill.classSlug === heroClass.slug)
     .map((skill, index) => ({ ...skill, id: index + 1 }))
   const starterClassSkills = selectStarterClassSkills(classSkillRows)
+  const unlockedSlugs = new Set([
+    ...starterClassSkills.map(skill => skill.slug),
+    ...HERO_STARTER_GENERIC_SKILL_SEEDS.map(skill => skill.slug),
+  ])
+  const progressionSkillRows = skillSlugs.map(slug => {
+    const index = HERO_CLASS_PROGRESSION_SKILLS.findIndex(skill => skill.slug === slug)
+    const seed = HERO_CLASS_PROGRESSION_SKILLS[index]
+    if (!seed) throw new Error(`Missing canonical progression skill ${slug}`)
+    if (seed.classSlug !== heroClass.slug) throw new Error(`Skill ${slug} does not belong to ${heroClass.slug}`)
+    const requiredSlugs = 'requiresSlugs' in seed ? seed.requiresSlugs : []
+    if (!requiredSlugs.every(requiredSlug => unlockedSlugs.has(requiredSlug))) {
+      throw new Error(`Missing prerequisites for ${slug}`)
+    }
+    const raceReqSlugs = 'raceReqSlugs' in seed ? seed.raceReqSlugs as readonly string[] : []
+    if (raceReqSlugs.length > 0 && !raceReqSlugs.includes(humanRace.slug)) {
+      throw new Error(`Race restriction blocks ${slug} for ${humanRace.slug}`)
+    }
+    unlockedSlugs.add(seed.slug)
+    return { ...seed, id: 2000 + index }
+  })
+  if (new Set(skillSlugs).size !== skillSlugs.length) throw new Error('Duplicate progression skill purchase')
+
+  const progressionItemRows = itemSlugs.map(slug => {
+    const seed = HERO_PROGRESSION_ITEM_SEEDS.find(item => item.slug === slug)
+    if (!seed) throw new Error(`Missing canonical progression item ${slug}`)
+    const data = { ...seed.data } as unknown as Record<string, unknown>
+    const classReqSlugs = data.classReqSlugs as readonly string[] | undefined
+    delete data.classReqSlugs
+    const levelReq = typeof data.levelReq === 'number' ? data.levelReq : 1
+    const price = typeof data.price === 'number' ? data.price : 0
+    if (levelReq > level) throw new Error(`Level ${level} cannot equip ${slug}`)
+    if (classReqSlugs && !classReqSlugs.includes(heroClass.slug)) {
+      throw new Error(`Class restriction blocks ${slug} for ${heroClass.slug}`)
+    }
+    if (price <= 0) throw new Error(`Progression item ${slug} has no purchase price`)
+    return {
+      slug,
+      data,
+      price,
+      slot: typeof data.slot === 'string' ? data.slot : null,
+    }
+  })
+  const progressionSlots = progressionItemRows.map(item => item.slot).filter((slot): slot is string => slot !== null)
+  if (new Set(progressionSlots).size !== progressionSlots.length) {
+    throw new Error('Diagnostic loadout contains duplicate equipment slots')
+  }
+
   const attackCandidates = starterClassSkills.filter(skill =>
     skill.type === 'active' && skill.effect === 'attack' && skill.tier === 1 && skill.manaCost <= mpMax
   )
@@ -136,41 +251,71 @@ async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[nu
   const defaultHealSkill = starterClassSkills.find(skill =>
     skill.type === 'active' && skill.effect === 'heal' && skill.tier === 1 && skill.manaCost <= mpMax
   )
-  const classDefenseSkill = starterClassSkills.find(skill => 'defenseCategory' in skill)
+  const progressionAttackSkill = [...progressionSkillRows].reverse().find(skill =>
+    ['attack', 'aoe_attack', 'critical_attack', 'armor_penetration'].includes(skill.effect)
+  )
+  const progressionHealSkill = [...progressionSkillRows].reverse().find(skill =>
+    skill.effect === 'heal' && skill.manaCost <= mpMax
+  )
+  const configuredHealSkill = progressionHealSkill ?? defaultHealSkill
+  const configuredAttackSkill = progressionAttackSkill ?? defaultAttackSkill
   const roundRules = [
-    ...(defaultHealSkill ? [{
+    ...(configuredHealSkill ? [{
       priority: 1,
       condition: { type: 'hp_ally_lt', value: 30 },
-      action: { skillId: defaultHealSkill.id, targetPos: 'auto', targetType: 'most_injured_ally' as const },
+      action: { skillId: configuredHealSkill.id, targetPos: 'auto', targetType: 'most_injured_ally' as const },
     }] : []),
     {
-      priority: defaultHealSkill ? 2 : 1,
+      priority: configuredHealSkill ? 2 : 1,
       condition: { type: 'always' },
-      action: { skillId: defaultAttackSkill.id, targetPos: 'front', targetType: 'weakest' },
+      action: { skillId: configuredAttackSkill.id, targetPos: 'front', targetType: 'weakest' },
     },
   ]
+  const classDefenseSkill = starterClassSkills.find(skill => 'defenseCategory' in skill)
   const defenseSkills: Record<string, number | null> = { melee: null, ranged: null, magic: null }
   if (classDefenseSkill && 'defenseCategory' in classDefenseSkill && typeof classDefenseSkill.defenseCategory === 'string') {
     defenseSkills[classDefenseSkill.defenseCategory] = classDefenseSkill.id
   }
+
   const loadout = HERO_STARTER_LOADOUTS[heroClass.slug]
   const starterItemSeeds = HERO_STARTER_ITEM_SEEDS.filter(item =>
     [loadout.weaponSlug, loadout.armorSlug, 'pocion-vida'].includes(item.slug)
   )
-  const items = starterItemSeeds.map((item, index) => {
+  const purchasedSlots = new Set(progressionSlots)
+  const retainedStarterItems = starterItemSeeds.filter(item => {
     const slot = 'slot' in item.data ? item.data.slot : null
-    return {
-      id: `${heroClass.slug}-${instance}-item-${index + 1}`,
-      itemId: index + 1,
-      equipped: slot !== null,
-      slot,
-      upgradeLevel: null,
-      runesIn: null,
-      item: { id: index + 1, stats: item.data.stats, category: item.data.category },
-    }
+    return typeof slot !== 'string' || !purchasedSlots.has(slot)
   })
+  const items = [
+    ...retainedStarterItems.map((item, index) => {
+      const slot = 'slot' in item.data ? item.data.slot : null
+      return {
+        id: `${heroClass.slug}-${instance}-starter-item-${index + 1}`,
+        itemId: index + 1,
+        equipped: slot != null,
+        slot,
+        upgradeLevel: null,
+        runesIn: null,
+        item: { id: index + 1, stats: item.data.stats, category: item.data.category },
+      }
+    }),
+    ...progressionItemRows.map((item, index) => {
+      const itemId = 100 + index
+      return {
+        id: `${heroClass.slug}-${instance}-progression-item-${index + 1}`,
+        itemId,
+        equipped: item.slot !== null,
+        slot: item.slot,
+        upgradeLevel: null,
+        runesIn: null,
+        item: { id: itemId, stats: item.data.stats, category: item.data.category },
+      }
+    }),
+  ]
+
   const allSkillRows = [
     ...starterClassSkills,
+    ...progressionSkillRows,
     ...HERO_STARTER_GENERIC_SKILL_SEEDS.map((skill, index) => ({ id: 1000 + index, ...skill })),
   ]
   const heroSkills = allSkillRows.map(skill => ({
@@ -190,7 +335,7 @@ async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[nu
     },
   }))
   const profile = {
-    id: `profile-${heroClass.slug}-${instance}`,
+    id: `profile-${heroClass.slug}-${level}-${instance}`,
     dungeonLevel: null,
     position: heroClass.position,
     initiativeSkill: 'organization',
@@ -199,9 +344,9 @@ async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[nu
     defenseSkills,
   }
   const hero = {
-    id: `diagnostic-${heroClass.slug}-${instance}`,
+    id: `diagnostic-${heroClass.slug}-${level}-${instance}`,
     name: heroClass.name,
-    level: 1,
+    level,
     attrs,
     hpMax,
     mpMax,
@@ -212,7 +357,159 @@ async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[nu
     skills: heroSkills,
     items,
   }
-  return buildHeroData(hero, profile, { fullHealth: true })
+  const epTotal = totalEpForLevel(level)
+  const epSpent = progressionSkillRows.reduce((sum, skill) => sum + skill.epCost, 0)
+  const goldSpent = progressionSkillRows.reduce((sum, skill) => sum + skill.goldCost, 0)
+    + progressionItemRows.reduce((sum, item) => sum + item.price, 0)
+  const goldBudget = options.goldBudget ?? goldSpent
+  if (epSpent > epTotal) throw new Error(`Insufficient EP budget for ${heroClass.slug} at level ${level}`)
+  if (goldSpent > goldBudget) throw new Error(`Insufficient gold budget for ${heroClass.slug} at level ${level}`)
+
+  return {
+    hero: await buildHeroData(hero, profile, { fullHealth: true }),
+    progression: {
+      level,
+      epTotal,
+      epSpent,
+      epRemaining: epTotal - epSpent,
+      goldSpent,
+      goldBudget,
+      goldRemaining: goldBudget - goldSpent,
+      freeAttrPointsSpent,
+      freeAttrPointsRemaining: freeAttrPoints - freeAttrPointsSpent,
+      skillSlugs,
+      itemSlugs,
+    },
+  }
+}
+
+async function buildCanonicalStarterHero(
+  heroClass: (typeof HERO_CLASS_SEEDS)[number],
+  instance = 1,
+): Promise<HeroData> {
+  return (await buildCanonicalHero(heroClass, instance)).hero
+}
+
+function buildCanonicalEnemy(
+  enemySeed: (typeof STARTER_ENEMY_SEEDS)[number] | (typeof PRODUCTION_ENEMIES)[number],
+): EnemyData {
+  const loadout = getEnemySkillLoadout(enemySeed.name, enemySeed.level, enemySeed.position)
+  const skills: EnemySkillRef[] = loadout.offensiveSkillSlugs.map((slug, index) => {
+    const skill = ENEMY_SKILL_SEEDS.find(candidate => candidate.slug === slug)
+    if (!skill) throw new Error(`Missing canonical enemy skill ${slug}`)
+    const formula = skill.formula as { damageType?: string } | null
+    return {
+      skillId: 2000 + index,
+      name: skill.name,
+      icon: skill.icon,
+      type: skill.type,
+      effect: skill.effect,
+      multiplier: skill.multiplier,
+      manaCost: skill.manaCost,
+      cooldownRounds: skill.cooldownRounds,
+      formula: normalizeEnemyCombatSkillFormula(enemySeed, skill),
+      damageType: formula?.damageType ?? enemySeed.damageType,
+      attackCategory: skill.attackCategory ?? undefined,
+    }
+  })
+  if (loadout.hasInitiativeSkill) {
+    const initiativeSkill = HERO_STARTER_GENERIC_SKILL_SEEDS[0]
+    skills.unshift({
+      skillId: 1999,
+      name: initiativeSkill.name,
+      icon: initiativeSkill.icon,
+      type: initiativeSkill.type,
+      effect: initiativeSkill.effect,
+      multiplier: initiativeSkill.multiplier,
+      manaCost: initiativeSkill.manaCost,
+    })
+  }
+  return {
+    id: enemySeed.id,
+    name: enemySeed.name,
+    icon: enemySeed.icon,
+    hp: enemySeed.hp,
+    mp: enemySeed.mp,
+    atk: enemySeed.atk,
+    def: enemySeed.def,
+    dx: enemySeed.dx,
+    ag: enemySeed.ag,
+    pe: enemySeed.pe,
+    level: enemySeed.level,
+    baseLevel: enemySeed.baseLevel,
+    growthFactor: enemySeed.growthFactor,
+    position: enemySeed.position,
+    damageType: enemySeed.damageType,
+    skillName: enemySeed.name,
+    skillIcon: enemySeed.icon,
+    armorName: '',
+    ai: { type: enemySeed.ai.type },
+    faction: enemySeed.faction ?? undefined,
+    skills,
+  }
+}
+
+function buildCanonicalStarterDungeon(): DungeonData {
+  const enemyById = new Map(STARTER_ENEMY_SEEDS.map(enemy => [enemy.id, enemy]))
+  return {
+    id: 1,
+    name: BOSQUE_OSCURO_SEED.name,
+    levels: BOSQUE_OSCURO_SEED.levels.map(level => ({
+      number: level.number,
+      enemies: level.enemies.flatMap(encounter => {
+        const enemySeed = enemyById.get(encounter.id)
+        if (!enemySeed) throw new Error(`Missing canonical starter enemy ${encounter.id}`)
+        return Array.from({ length: encounter.count }, () => buildCanonicalEnemy(enemySeed))
+      }),
+      epReward: level.epReward,
+      goldReward: level.goldReward,
+      locationName: level.locationName,
+    })),
+    epReward: BOSQUE_OSCURO_SEED.epReward,
+    goldReward: BOSQUE_OSCURO_SEED.goldReward,
+    fameReward: BOSQUE_OSCURO_SEED.fameReward,
+    lootTable: [],
+    recommendedLevel: BOSQUE_OSCURO_SEED.recommendedLevel,
+    difficulty: BOSQUE_OSCURO_SEED.difficulty,
+  }
+}
+
+function diagnosticGoldBudget(level: 8 | 15): number {
+  const dungeonSlug = level === 8 ? 'torre-mago' : 'montana-dragon'
+  const runs = level === 8 ? 3 : 2
+  const reward = LATE_GAME_DUNGEON_SEEDS.find(dungeon => dungeon.slug === dungeonSlug)!.goldReward
+  return runs * reward
+}
+
+function buildCanonicalProductionDungeon(
+  dungeonSeed: (typeof LATE_GAME_DUNGEON_SEEDS)[number],
+): DungeonData {
+  const enemyById = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
+  return {
+    id: dungeonSeed.slug === 'torre-mago' ? 2 : 3,
+    name: dungeonSeed.name,
+    levels: dungeonSeed.levels.map(level => ({
+      number: level.number,
+      enemies: level.enemies.flatMap(encounter => {
+        const enemySeed = enemyById.get(encounter.id)
+        if (!enemySeed) throw new Error(`Missing production enemy ${encounter.id}`)
+        return Array.from({ length: encounter.count }, () => ({
+          ...buildCanonicalEnemy(enemySeed),
+          position: encounter.pos ?? enemySeed.position,
+          isBoss: 'isBoss' in encounter ? encounter.isBoss : false,
+        }))
+      }),
+      epReward: level.epReward,
+      goldReward: level.goldReward,
+      locationName: level.locationName,
+    })),
+    epReward: dungeonSeed.epReward,
+    goldReward: dungeonSeed.goldReward,
+    fameReward: dungeonSeed.fameReward,
+    lootTable: [],
+    recommendedLevel: dungeonSeed.recommendedLevel,
+    difficulty: dungeonSeed.difficulty,
+  }
 }
 
 describe('production late-game dungeon balance diagnostics', () => {
@@ -297,6 +594,112 @@ describe('production late-game dungeon balance diagnostics', () => {
       Number.isFinite(hero.hp) && Number.isFinite(hero.mp) && hero.hp >= 0 && hero.mp >= 0
     )).toBe(true)
     expect(result.levelResults.every(level => level.rounds > 0)).toBe(true)
+  })
+
+  it('builds legal level-eight and level-fifteen progression profiles from canonical costs and prerequisites', async () => {
+    expect(HERO_CLASS_PROGRESSION_SKILLS).toHaveLength(55)
+    expect(HERO_PROGRESSION_ITEM_SEEDS).toHaveLength(9)
+
+    for (const heroClass of HERO_CLASS_SEEDS) {
+      const buildForLevel = (level: 8 | 15) => {
+        const freePoints = level * 5
+        const primaryPoints = Math.floor(freePoints * 0.7)
+        return buildCanonicalHero(heroClass, level, {
+          level,
+          skillSlugs: CLASS_PROGRESSION_SKILL_PATHS[heroClass.slug].slice(0, level >= 15 ? 2 : 1),
+          itemSlugs: CLASS_PROGRESSION_ITEM_LOADOUTS[heroClass.slug],
+          attributeAllocation: {
+            [heroClass.primaryAttr]: primaryPoints,
+            [heroClass.secondaryAttr]: freePoints - primaryPoints,
+          },
+          goldBudget: diagnosticGoldBudget(level),
+        })
+      }
+      const levelEight = await buildForLevel(8)
+      const levelFifteen = await buildForLevel(15)
+
+      expect(levelEight.hero.level).toBe(8)
+      expect(levelFifteen.hero.level).toBe(15)
+      expect(levelEight.progression.epTotal).toBe(totalEpForLevel(8))
+      expect(levelFifteen.progression.epTotal).toBe(totalEpForLevel(15))
+      expect(levelEight.progression.freeAttrPointsSpent).toBe(40)
+      expect(levelFifteen.progression.freeAttrPointsSpent).toBe(75)
+      expect(levelEight.progression.freeAttrPointsRemaining).toBe(0)
+      expect(levelFifteen.progression.freeAttrPointsRemaining).toBe(0)
+      expect(levelEight.progression.epRemaining).toBeGreaterThanOrEqual(0)
+      expect(levelFifteen.progression.epRemaining).toBeGreaterThanOrEqual(0)
+      expect(levelEight.progression.goldRemaining).toBeGreaterThanOrEqual(0)
+      expect(levelFifteen.progression.goldRemaining).toBeGreaterThanOrEqual(0)
+      expect(levelEight.hero.equipStats).toBeDefined()
+      expect(levelFifteen.hero.equipStats).toBeDefined()
+      expect(levelEight.progression.skillSlugs).toHaveLength(1)
+      expect(levelFifteen.progression.skillSlugs).toHaveLength(2)
+      for (const slug of levelFifteen.progression.skillSlugs) {
+        expect(levelFifteen.hero.skills.some(skill => skill.slug === slug)).toBe(true)
+      }
+    }
+  })
+
+  it.each([
+    { slug: 'torre-mago', level: 8 },
+    { slug: 'montana-dragon', level: 15 },
+  ] as const)('measures real progression builds in $slug at level $level', async ({ slug, level }) => {
+    const dungeonSeed = LATE_GAME_DUNGEON_SEEDS.find(candidate => candidate.slug === slug)
+    expect(dungeonSeed).toBeDefined()
+    const compositions = [
+      { size: 1, classSlugs: ['druida'] },
+      { size: 4, classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
+      { size: 5, classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
+      { size: 10, classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
+    ] as const
+
+    for (const composition of compositions) {
+      const builds = await Promise.all(composition.classSlugs.map(async (classSlug, index) => {
+        const heroClass = HERO_CLASS_SEEDS.find(candidate => candidate.slug === classSlug)
+        if (!heroClass) throw new Error(`Missing canonical hero class ${classSlug}`)
+        const freePoints = level * 5
+        const primaryPoints = Math.floor(freePoints * 0.7)
+        return buildCanonicalHero(heroClass, index + 1, {
+          level,
+          skillSlugs: CLASS_PROGRESSION_SKILL_PATHS[heroClass.slug].slice(0, level >= 15 ? 2 : 1),
+          itemSlugs: CLASS_PROGRESSION_ITEM_LOADOUTS[heroClass.slug],
+          attributeAllocation: {
+            [heroClass.primaryAttr]: primaryPoints,
+            [heroClass.secondaryAttr]: freePoints - primaryPoints,
+          },
+          goldBudget: diagnosticGoldBudget(level),
+        })
+      }))
+      const party = builds.map(build => build.hero)
+      const result = await runDungeon(party, buildCanonicalProductionDungeon(dungeonSeed!), {
+        random: { next: () => 0.5 },
+      })
+      const maxHp = result.heroesFinalState.reduce((sum, hero) => sum + hero.maxHp, 0)
+      const remainingHp = result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
+      const maxMp = result.heroesFinalState.reduce((sum, hero) => sum + hero.maxMp, 0)
+      const remainingMp = result.heroesFinalState.reduce((sum, hero) => sum + hero.mp, 0)
+      const diagnostic = {
+        dungeon: slug,
+        level,
+        partySize: composition.size,
+        victory: result.victory,
+        levelsCleared: result.levelsCleared,
+        totalRounds: result.totalRounds,
+        deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
+        hpRemainingPct: maxHp > 0 ? Math.round(remainingHp / maxHp * 1000) / 10 : 0,
+        mpRemainingPct: maxMp > 0 ? Math.round(remainingMp / maxMp * 1000) / 10 : 0,
+        goldSpent: builds.reduce((sum, build) => sum + build.progression.goldSpent, 0),
+        epSpent: builds.reduce((sum, build) => sum + build.progression.epSpent, 0),
+      }
+      process.stdout.write(`[wodos-progression-diagnostic] ${JSON.stringify(diagnostic)}\n`)
+
+      expect(result.totalRounds).toBeGreaterThan(0)
+      expect(result.heroesFinalState).toHaveLength(composition.size)
+      expect(result.heroesFinalState.every(hero =>
+        Number.isFinite(hero.hp) && Number.isFinite(hero.mp) && hero.hp >= 0 && hero.mp >= 0
+      )).toBe(true)
+      expect(result.levelResults.length).toBeGreaterThan(0)
+    }
   })
 
   it('uses the canonical character creation classes and races as the diagnostic source', () => {
