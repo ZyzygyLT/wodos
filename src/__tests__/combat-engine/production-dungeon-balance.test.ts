@@ -12,9 +12,11 @@ import {
   runDungeon,
   type DungeonData,
   type EnemyData,
+  type EnemySkillRef,
   type HeroData,
 } from '@/lib/combat-engine/dungeon-runner'
 import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
+import { BOSQUE_OSCURO_SEED, STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
 import { HERO_CLASS_STARTER_SKILLS, HERO_STARTER_GENERIC_SKILL_SEEDS } from '@/lib/game-data/class-skill-seed'
 import { HERO_STARTER_ITEM_SEEDS } from '@/lib/game-data/starter-item-seed'
 import {
@@ -31,6 +33,85 @@ const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
 const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
 const PARTY_SIZES = [1, 4, 5, 10]
 
+
+function buildCanonicalStarterEnemy(enemySeed: (typeof STARTER_ENEMY_SEEDS)[number]): EnemyData {
+  const loadout = getEnemySkillLoadout(enemySeed.name, enemySeed.level, enemySeed.position)
+  const skills: EnemySkillRef[] = loadout.offensiveSkillSlugs.map((slug, index) => {
+    const skill = ENEMY_SKILL_SEEDS.find(candidate => candidate.slug === slug)
+    if (!skill) throw new Error(`Missing canonical enemy skill ${slug}`)
+    const formula = skill.formula as { damageType?: string } | null
+    return {
+      skillId: 2000 + index,
+      name: skill.name,
+      icon: skill.icon,
+      type: skill.type,
+      effect: skill.effect,
+      multiplier: skill.multiplier,
+      manaCost: skill.manaCost,
+      cooldownRounds: skill.cooldownRounds,
+      formula: normalizeEnemyCombatSkillFormula(enemySeed, skill),
+      damageType: formula?.damageType ?? enemySeed.damageType,
+      attackCategory: skill.attackCategory ?? undefined,
+    }
+  })
+  if (loadout.hasInitiativeSkill) {
+    const initiativeSkill = HERO_STARTER_GENERIC_SKILL_SEEDS[0]
+    skills.unshift({
+      skillId: 1999,
+      name: initiativeSkill.name,
+      icon: initiativeSkill.icon,
+      type: initiativeSkill.type,
+      effect: initiativeSkill.effect,
+      multiplier: initiativeSkill.multiplier,
+      manaCost: initiativeSkill.manaCost,
+    })
+  }
+  return {
+    id: enemySeed.id,
+    name: enemySeed.name,
+    icon: enemySeed.icon,
+    hp: enemySeed.hp,
+    mp: enemySeed.mp,
+    atk: enemySeed.atk,
+    def: enemySeed.def,
+    dx: enemySeed.dx,
+    ag: enemySeed.ag,
+    pe: enemySeed.pe,
+    level: enemySeed.level,
+    baseLevel: enemySeed.baseLevel,
+    growthFactor: enemySeed.growthFactor,
+    position: enemySeed.position,
+    damageType: enemySeed.damageType,
+    ai: { type: enemySeed.ai.type },
+    faction: enemySeed.faction ?? undefined,
+    skills,
+  }
+}
+
+function buildCanonicalStarterDungeon(): DungeonData {
+  const enemyById = new Map(STARTER_ENEMY_SEEDS.map(enemy => [enemy.id, enemy]))
+  return {
+    id: 1,
+    name: BOSQUE_OSCURO_SEED.name,
+    levels: BOSQUE_OSCURO_SEED.levels.map(level => ({
+      number: level.number,
+      enemies: level.enemies.flatMap(encounter => {
+        const enemySeed = enemyById.get(encounter.id)
+        if (!enemySeed) throw new Error(`Missing canonical starter enemy ${encounter.id}`)
+        return Array.from({ length: encounter.count }, () => buildCanonicalStarterEnemy(enemySeed))
+      }),
+      epReward: level.epReward,
+      goldReward: level.goldReward,
+      locationName: level.locationName,
+    })),
+    epReward: BOSQUE_OSCURO_SEED.epReward,
+    goldReward: BOSQUE_OSCURO_SEED.goldReward,
+    fameReward: BOSQUE_OSCURO_SEED.fameReward,
+    lootTable: [],
+    recommendedLevel: BOSQUE_OSCURO_SEED.recommendedLevel,
+    difficulty: BOSQUE_OSCURO_SEED.difficulty,
+  }
+}
 async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[number]): Promise<HeroData> {
   const humanRace = HERO_RACE_SEEDS.find(race => race.slug === 'humano')!
   const attrs = mergeAttrs(heroClass.baseAttrs, humanRace.attrMods) as unknown as Parameters<typeof calcHpMax>[0]
@@ -183,6 +264,26 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(hero.consumables?.[0]).toMatchObject({ healHp: 50 })
     const configuredAttackId = hero.combatProfile.roundRules.at(-1)?.action.skillId
     expect(hero.skills.find(skill => skill.skillId === configuredAttackId)?.effect).toBe('attack')
+  })
+
+  it('runs the starter dungeon with a complementary party of canonical level-one heroes', async () => {
+    const partySlugs = ['guerrero', 'clerigo', 'mago', 'arquero']
+    const party = await Promise.all(partySlugs.map(async (slug) => {
+      const heroClass = HERO_CLASS_SEEDS.find(candidate => candidate.slug === slug)
+      if (!heroClass) throw new Error(`Missing canonical hero class ${slug}`)
+      return buildCanonicalStarterHero(heroClass)
+    }))
+    const result = await runDungeon(party, buildCanonicalStarterDungeon(), {
+      random: { next: () => 0.5 },
+    })
+
+    expect(result.levelReports).toHaveLength(BOSQUE_OSCURO_SEED.levels.length)
+    expect(result.totalRounds).toBeGreaterThan(0)
+    expect(result.heroesFinalState).toHaveLength(party.length)
+    expect(result.heroesFinalState.every(hero =>
+      Number.isFinite(hero.hp) && Number.isFinite(hero.mp) && hero.hp >= 0 && hero.mp >= 0
+    )).toBe(true)
+    expect(result.levelResults.every(level => level.rounds > 0)).toBe(true)
   })
 
   it('uses the canonical character creation classes and races as the diagnostic source', () => {
