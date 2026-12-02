@@ -241,6 +241,46 @@ function toDungeonData(sd: SeedDungeon): DungeonData {
 
 const RUNS = 30
 const results4: string[] = []
+const SOLO_RUNS = 20
+const resultsSolo: string[] = []
+
+describe('Solo dungeon diagnostics — 1 héroe al nivel recomendado', () => {
+  afterAll(() => {
+    process.stdout.write('\n--- Resumen de balance individual ---\n')
+    for (const result of resultsSolo) process.stdout.write(result + '\n')
+    process.stdout.write('\n')
+  })
+
+  for (const sd of SEED_DUNGEONS) {
+    it(`${sd.name} (rec ${sd.recommendedLevel}) — ${SOLO_RUNS} simulaciones individuales`, async () => {
+      const hero = makeHeroAtLevel(sd.recommendedLevel, 'solo-hero', 'Aventurero', 'front', 'front')
+      // Use an unambiguous solo attack policy; this diagnostic measures encounter
+      // difficulty, not the behavior of a healer-oriented group profile.
+      hero.combatProfile.roundRules = [{
+        priority: 1,
+        condition: { type: 'always' },
+        action: { skillId: 10, targetPos: 'auto', targetType: 'weakest' },
+      }]
+      const dungeon = toDungeonData(sd)
+      const wins: boolean[] = []
+
+      for (let run = 0; run < SOLO_RUNS; run++) {
+        const seed = (SEED_DUNGEONS.indexOf(sd) + 1) * 10_000 + run + 1
+        const result = await runDungeon([structuredClone(hero)], structuredClone(dungeon), {
+          random: createSeededRandom(seed),
+        })
+        wins.push(result.victory)
+        expect(result.heroesFinalState).toHaveLength(1)
+        expect(Number.isFinite(result.heroesFinalState[0]?.hp)).toBe(true)
+        expect(Number.isFinite(result.heroesFinalState[0]?.mp)).toBe(true)
+      }
+
+      const victories = wins.filter(Boolean).length
+      const winRate = Math.round(victories / wins.length * 100)
+      resultsSolo.push(`  rec ${String(sd.recommendedLevel).padStart(2)} → ${sd.name}: ${victories}/${SOLO_RUNS} (${winRate}%)`)
+    })
+  }
+})
 
 describe('Seed dungeon balance — 4 héroes al nivel recomendado', () => {
   afterAll(() => {
