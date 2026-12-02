@@ -102,7 +102,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         cooldownRounds: breathSeed.cooldownRounds,
         formula: normalizeEnemyCombatSkillFormula(dragonSeed, breathSeed),
         damageType: breathSeed.formula.damageType ?? 'physical',
-        attackCategory: breathSeed.attackCategory,
+        attackCategory: breathSeed.attackCategory ?? undefined,
       }],
     }
     const dungeon: DungeonData = {
