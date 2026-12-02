@@ -285,6 +285,7 @@ async function seedSkills(): Promise<Record<string, number>> {
     ...potionSeed,
     tags: [...potionSeed.tags],
     formula: { ...potionSeed.formula, attrCoeffs: { ...potionSeed.formula.attrCoeffs } },
+    requiresSkills: [],
   }
   const existingPotionSkill = await db.skill.findFirst({ where: { classId: null, slug: potionSkill.slug } })
   const savedPotionSkill = existingPotionSkill
