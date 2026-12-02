@@ -604,7 +604,6 @@ describe('production late-game dungeon balance diagnostics', () => {
       const party = builds.map(build => build.hero)
       const heroIds = new Set(party.map(hero => hero.id))
       const heroClassById = new Map(party.map((hero, index) => [hero.id, composition.classSlugs[index]]))
-      const initialHp = builds.reduce((sum, build) => sum + build.hero.hpMax, 0)
       const runs: Array<{
         seed: number
         victory: boolean
@@ -620,6 +619,9 @@ describe('production late-game dungeon balance diagnostics', () => {
 
       for (const seed of randomSeeds) {
         const result = await runDungeon(party, dungeon, { random: createSeededRandom(seed) })
+        const initialHp = result.levelReports[0]?.rounds[0]?.stateBefore.heroes
+          .reduce((sum, hero) => sum + hero.maxHp, 0) ?? 0
+        expect(initialHp).toBeGreaterThan(0)
         const actions = result.levelReports.flatMap(floor => floor.rounds.flatMap(round => round.actions))
         const damageReceived = actions.reduce((sum, action) => {
           if (heroIds.has(action.actorId)) return sum
