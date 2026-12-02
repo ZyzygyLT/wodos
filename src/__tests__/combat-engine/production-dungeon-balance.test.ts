@@ -91,6 +91,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     const breathSeed = ENEMY_SKILL_SEEDS.find(skill => skill.slug === 'aliento-dragon')!
     const dragon: EnemyData = {
       ...dragonSeed,
+      damageType: dragonSeed.damageType as EnemyData['damageType'],
       skills: [{
         skillId: 9901,
         name: breathSeed.name,
