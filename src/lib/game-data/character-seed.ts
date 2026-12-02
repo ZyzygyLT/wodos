@@ -22,4 +22,4 @@ export const HERO_RACE_SEEDS = [
   { name: 'Mediano', slug: 'mediano', icon: '🍀', flavor: 'Afortunado y resistente', lore: 'Pequeños pero de gran corazón.', attrMods: { st: -2, co: 1, dx: 2, ag: 1, in: 0, wi: 1, ch: 1, pe: 0 }, racialTraits: [{ name: 'Suerte Mediana', desc: 'Fama de encontrar una salida favorable incluso en situaciones difíciles.' }], bestForClasses: [3, 5, 6] },
   { name: 'Semielfo', slug: 'semielfo', icon: '🧝‍♂️', flavor: 'Carismático y versátil', lore: 'Puente entre dos mundos.', attrMods: { st: 0, co: 0, dx: 1, ag: 1, in: 1, wi: 0, ch: 2, pe: 1 }, racialTraits: [{ name: 'Diplomático', desc: 'Facilidad para tender puentes entre culturas y comunidades.' }], bestForClasses: [4, 6, 8] },
   { name: 'Tiefling', slug: 'tiefling', icon: '😈', flavor: 'Sombrío y poderoso', lore: 'Descendientes de antiguos pactos infernales.', attrMods: { st: 0, co: 0, dx: 0, ag: 1, in: 2, wi: 1, ch: 2, pe: -1 }, racialTraits: [{ name: 'Resistencia Infernal', desc: 'Su linaje conserva las huellas de antiguos pactos infernales.' }], bestForClasses: [2, 5, 8] },
-] as const
+]

@@ -149,7 +149,7 @@ async function seedRaces() {
     await db.race.upsert({
       where: { slug: race.slug },
       update: { racialTraits: race.racialTraits },
-      create: race as any,
+      create: race,
     })
   }
 }
