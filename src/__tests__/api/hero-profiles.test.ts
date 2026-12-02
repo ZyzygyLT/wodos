@@ -22,7 +22,7 @@ describe('POST /api/hero/profiles', () => {
     createProfileMock.mockImplementation(async ({ data }) => ({ id: 'profile-1', ...data }))
   })
 
-  it('uses the hero owned healing skill and its own attack skill for initial tactics', async () => {
+  it('uses the hero owned healing skill when any party member is injured', async () => {
     activeHeroMock.mockResolvedValue({
       id: 'hero-1',
       skills: [
@@ -49,7 +49,7 @@ describe('POST /api/hero/profiles', () => {
         roundRules: [
           {
             priority: 1,
-            condition: { type: 'hp_self_lt', value: 30 },
+            condition: { type: 'hp_ally_lt', value: 30 },
             action: { skillId: 27, targetPos: 'auto', targetType: 'most_injured_ally' },
           },
           {
