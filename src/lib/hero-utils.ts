@@ -1,6 +1,10 @@
 import db from "@/lib/db"
 import type { Prisma } from "@/generated/prisma"
 import { calcHpMax, calcMpMax } from "@/lib/combat-engine/formulas"
+import {
+  HERO_STARTER_GENERIC_SKILL_SLUGS,
+  HERO_STARTER_LOADOUTS,
+} from "@/lib/game-data/character-seed"
 
 export async function getHeroByUserId(userId: string) {
   return getActiveHeroByUserId(userId, {
@@ -101,7 +105,7 @@ export async function createHero(userId: string, name: string, classId: number, 
     // The default profile selects Organization and the starter inventory includes
     // a health potion; grant both generic skills so those defaults are executable.
     const genericStarterSkills = await tx.skill.findMany({
-      where: { classId: null, slug: { in: ["organization", "tomar-pocion"] } }
+      where: { classId: null, slug: { in: [...HERO_STARTER_GENERIC_SKILL_SLUGS] } }
     })
 
     const starterSkills = cls.skills.filter(s => s.tier <= 1 || s.goldCost === 0)
@@ -168,16 +172,9 @@ export async function createHero(userId: string, name: string, classId: number, 
       skipDuplicates: true,
     })
 
-    const STARTER_WEAPONS: Record<string, string> = {
-      guerrero: 'espada-hierro', paladin: 'espada-hierro', barbaro: 'espada-hierro',
-      mago: 'baston-runico', druida: 'baston-runico',
-      arquero: 'arco-corto',
-      asesino: 'daga-acero', clerigo: 'daga-acero',
-    }
-    const casterClasses = ['mago', 'druida', 'clerigo']
-    const starterArmor = casterClasses.includes(cls.slug) ? 'tunica-lino' : 'armadura-cuero'
-    const weaponSlug = STARTER_WEAPONS[cls.slug]
-    const starterSlugs = [weaponSlug, starterArmor, 'pocion-vida'].filter(Boolean)
+    const starterLoadout = HERO_STARTER_LOADOUTS[cls.slug as keyof typeof HERO_STARTER_LOADOUTS]
+    if (!starterLoadout) throw new Error("STARTER_LOADOUT_NOT_FOUND")
+    const starterSlugs = [starterLoadout.weaponSlug, starterLoadout.armorSlug, 'pocion-vida']
 
     const starterItems = await tx.item.findMany({
       where: { slug: { in: starterSlugs } },

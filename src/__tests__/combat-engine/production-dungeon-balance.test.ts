@@ -15,7 +15,12 @@ import {
   type HeroData,
 } from '@/lib/combat-engine/dungeon-runner'
 import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
-import { HERO_CLASS_SEEDS, HERO_RACE_SEEDS } from '@/lib/game-data/character-seed'
+import {
+  HERO_CLASS_SEEDS,
+  HERO_RACE_SEEDS,
+  HERO_STARTER_GENERIC_SKILL_SLUGS,
+  HERO_STARTER_LOADOUTS,
+} from '@/lib/game-data/character-seed'
 import { normalizeEnemyCombatSkillFormula } from '@/lib/dungeon-helpers'
 
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
@@ -23,6 +28,19 @@ const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
 const PARTY_SIZES = [1, 4, 5, 10]
 
 describe('production late-game dungeon balance diagnostics', () => {
+  it('uses a canonical starter weapon, armor, and generic skill set for every class', () => {
+    for (const heroClass of HERO_CLASS_SEEDS) {
+      expect(HERO_STARTER_LOADOUTS[heroClass.slug]).toMatchObject({
+        weaponSlug: expect.any(String),
+        armorSlug: expect.any(String),
+      })
+    }
+
+    expect(Object.keys(HERO_STARTER_LOADOUTS).sort())
+      .toEqual(HERO_CLASS_SEEDS.map(heroClass => heroClass.slug).sort())
+    expect(HERO_STARTER_GENERIC_SKILL_SLUGS).toEqual(['organization', 'tomar-pocion'])
+  })
+
   it('uses the canonical character creation classes and races as the diagnostic source', () => {
     expect(HERO_CLASS_SEEDS.map(heroClass => heroClass.slug)).toEqual([
       'guerrero', 'mago', 'arquero', 'paladin', 'asesino', 'clerigo', 'barbaro', 'druida',

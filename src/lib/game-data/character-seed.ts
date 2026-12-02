@@ -23,3 +23,20 @@ export const HERO_RACE_SEEDS = [
   { name: 'Semielfo', slug: 'semielfo', icon: '🧝‍♂️', flavor: 'Carismático y versátil', lore: 'Puente entre dos mundos.', attrMods: { st: 0, co: 0, dx: 1, ag: 1, in: 1, wi: 0, ch: 2, pe: 1 }, racialTraits: [{ name: 'Diplomático', desc: 'Facilidad para tender puentes entre culturas y comunidades.' }], bestForClasses: [4, 6, 8] },
   { name: 'Tiefling', slug: 'tiefling', icon: '😈', flavor: 'Sombrío y poderoso', lore: 'Descendientes de antiguos pactos infernales.', attrMods: { st: 0, co: 0, dx: 0, ag: 1, in: 2, wi: 1, ch: 2, pe: -1 }, racialTraits: [{ name: 'Resistencia Infernal', desc: 'Su linaje conserva las huellas de antiguos pactos infernales.' }], bestForClasses: [2, 5, 8] },
 ]
+
+/** Equipment and generic skills granted by createHero for a new level-one character. */
+export const HERO_STARTER_LOADOUTS = {
+  guerrero: { weaponSlug: 'espada-hierro', armorSlug: 'armadura-cuero' },
+  mago: { weaponSlug: 'baston-runico', armorSlug: 'tunica-lino' },
+  arquero: { weaponSlug: 'arco-corto', armorSlug: 'armadura-cuero' },
+  paladin: { weaponSlug: 'espada-hierro', armorSlug: 'armadura-cuero' },
+  asesino: { weaponSlug: 'daga-acero', armorSlug: 'armadura-cuero' },
+  clerigo: { weaponSlug: 'daga-acero', armorSlug: 'tunica-lino' },
+  barbaro: { weaponSlug: 'espada-hierro', armorSlug: 'armadura-cuero' },
+  druida: { weaponSlug: 'baston-runico', armorSlug: 'tunica-lino' },
+} as const satisfies Record<
+  (typeof HERO_CLASS_SEEDS)[number]['slug'],
+  { weaponSlug: string; armorSlug: string }
+>
+
+export const HERO_STARTER_GENERIC_SKILL_SLUGS = ['organization', 'tomar-pocion'] as const
