@@ -358,7 +358,7 @@ function buildCanonicalEnemy(
     baseLevel: enemySeed.baseLevel,
     growthFactor: enemySeed.growthFactor,
     position: enemySeed.position,
-    damageType: enemySeed.damageType,
+    damageType: enemySeed.damageType as EnemyData['damageType'],
     skillName: enemySeed.name,
     skillIcon: enemySeed.icon,
     armorName: '',
