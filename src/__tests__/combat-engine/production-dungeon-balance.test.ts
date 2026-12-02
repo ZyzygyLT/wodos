@@ -537,6 +537,27 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(result.levelResults.every(level => level.rounds > 0)).toBe(true)
   })
 
+  it.each(HERO_CLASS_SEEDS)('can complete the level-one Bosque Oscuro solo as $slug', async (heroClass) => {
+    const hero = await buildCanonicalStarterHero(heroClass)
+    const dungeon = buildCanonicalStarterDungeon()
+    const outcomes: Array<{ seed: number; victory: boolean; levelsCleared: number; hp: number }> = []
+
+    for (let seed = 1; seed <= 10; seed++) {
+      const result = await runDungeon([hero], dungeon, { random: createSeededRandom(seed) })
+      outcomes.push({
+        seed,
+        victory: result.victory,
+        levelsCleared: result.levelsCleared,
+        hp: result.heroesFinalState[0]?.hp ?? 0,
+      })
+    }
+
+    expect(outcomes.filter(outcome => outcome.victory), JSON.stringify({
+      class: heroClass.slug,
+      outcomes,
+    })).toHaveLength(10)
+  })
+
   it('builds legal level-eight and level-fifteen progression profiles from canonical costs and prerequisites', async () => {
     expect(HERO_CLASS_PROGRESSION_SKILLS).toHaveLength(55)
     expect(HERO_PROGRESSION_ITEM_SEEDS).toHaveLength(9)
