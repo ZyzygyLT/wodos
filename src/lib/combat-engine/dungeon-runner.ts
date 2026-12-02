@@ -2566,8 +2566,17 @@ function scaleEnemiesToParty(dungeon: DungeonData, heroes: HeroData[]): void {
 function resolveCooldownOverride(hero: HeroData, action: TacticAction, state: CombatState, actorUnit: CombatUnit, log: LogEntry[], round: number, levelNum: number): TacticAction {
   const heroCooldowns = state.skillCooldowns?.[actorUnit.id] ?? {}
   if (!isSkillOnCooldown(state.skillCooldowns, actorUnit.id, action.skillId)) return action
-  const available = hero.skills.find(s => !heroCooldowns[s.skillId] && (isBasicSkill(s)))
+
+  // Prefer a free/basic attack, but many canonical classes only have active
+  // attacks with a mana cost. Do not waste the turn when one of those is ready.
+  const available = hero.skills.find(skill =>
+    !heroCooldowns[skill.skillId] && isBasicSkill(skill)
+  ) ?? hero.skills.find(skill =>
+    !heroCooldowns[skill.skillId] &&
+    ['attack', 'armor_penetration', 'critical_attack', 'aoe_attack'].includes(skill.effect ?? '')
+  )
   if (!available) return action
+
   const selectedSkill = hero.skills.find(s => s.skillId === action.skillId)
   const isSupportSkill = selectedSkill?.effect === 'heal'
     || selectedSkill?.effect === 'buff'
