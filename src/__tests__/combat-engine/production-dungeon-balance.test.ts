@@ -441,10 +441,12 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(getDefenseBaseValue(attributes, 'ranged')).toBe(12)
     expect(getDefenseBaseValue(attributes, 'magic')).toBe(8)
     expect(getDefenseBaseValue({ dx: 7 }, 'ranged')).toBe(14)
-    expect(getDefenseReaction('defense', 'melee')).toBe('block')
-    expect(getDefenseReaction('defense', 'ranged')).toBe('dodge')
-    expect(getDefenseReaction('defense', 'magic')).toBe('barrier')
-    expect(getDefenseReaction('custom', 'magic')).toBe('custom')
+    expect(getDefenseReaction('defense', 'bloquear')).toBe('block')
+    expect(getDefenseReaction('defense', 'esquivar')).toBe('dodge')
+    expect(getDefenseReaction('defense', 'esquivar-sombras')).toBe('dodge')
+    expect(getDefenseReaction('defense', 'escudo-magico')).toBe('barrier')
+    expect(getDefenseReaction('defense', 'interponer')).toBeUndefined()
+    expect(getDefenseReaction('custom', 'escudo-magico')).toBe('custom')
     expect(calculateDefense({ attributes }).values).toEqual({
       melee: 20,
       ranged: 12,
