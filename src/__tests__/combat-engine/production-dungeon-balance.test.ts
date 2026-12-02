@@ -90,7 +90,21 @@ describe('production late-game dungeon balance diagnostics', () => {
     const dragonSeed = LATE_GAME_ENEMY_SEEDS.find(enemy => enemy.name === 'Dragón Joven')!
     const breathSeed = ENEMY_SKILL_SEEDS.find(skill => skill.slug === 'aliento-dragon')!
     const dragon: EnemyData = {
-      ...dragonSeed,
+      id: dragonSeed.id,
+      name: dragonSeed.name,
+      icon: dragonSeed.icon,
+      hp: dragonSeed.hp,
+      mp: dragonSeed.mp,
+      atk: dragonSeed.atk,
+      def: dragonSeed.def,
+      dx: dragonSeed.dx,
+      ag: dragonSeed.ag,
+      pe: dragonSeed.pe ?? undefined,
+      level: dragonSeed.level,
+      baseLevel: dragonSeed.baseLevel ?? undefined,
+      growthFactor: dragonSeed.growthFactor ?? undefined,
+      position: dragonSeed.position,
+      isBoss: dragonSeed.isBoss ?? undefined,
       damageType: dragonSeed.damageType as EnemyData['damageType'],
       skills: [{
         skillId: 9901,
