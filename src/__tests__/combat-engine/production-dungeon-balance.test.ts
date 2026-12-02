@@ -61,87 +61,6 @@ const STARTER_PARTY_COMPOSITIONS = [
   { size: 10, classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
 ] as const
 
-function buildCanonicalStarterEnemy(enemySeed: (typeof STARTER_ENEMY_SEEDS)[number]): EnemyData {
-  const loadout = getEnemySkillLoadout(enemySeed.name, enemySeed.level, enemySeed.position)
-  const skills: EnemySkillRef[] = loadout.offensiveSkillSlugs.map((slug, index) => {
-    const skill = ENEMY_SKILL_SEEDS.find(candidate => candidate.slug === slug)
-    if (!skill) throw new Error(`Missing canonical enemy skill ${slug}`)
-    const formula = skill.formula as { damageType?: string } | null
-    return {
-      skillId: 2000 + index,
-      name: skill.name,
-      icon: skill.icon,
-      type: skill.type,
-      effect: skill.effect,
-      multiplier: skill.multiplier,
-      manaCost: skill.manaCost,
-      cooldownRounds: skill.cooldownRounds,
-      formula: normalizeEnemyCombatSkillFormula(enemySeed, skill),
-      damageType: formula?.damageType ?? enemySeed.damageType,
-      attackCategory: skill.attackCategory ?? undefined,
-    }
-  })
-  if (loadout.hasInitiativeSkill) {
-    const initiativeSkill = HERO_STARTER_GENERIC_SKILL_SEEDS[0]
-    skills.unshift({
-      skillId: 1999,
-      name: initiativeSkill.name,
-      icon: initiativeSkill.icon,
-      type: initiativeSkill.type,
-      effect: initiativeSkill.effect,
-      multiplier: initiativeSkill.multiplier,
-      manaCost: initiativeSkill.manaCost,
-    })
-  }
-  return {
-    id: enemySeed.id,
-    name: enemySeed.name,
-    icon: enemySeed.icon,
-    hp: enemySeed.hp,
-    mp: enemySeed.mp,
-    atk: enemySeed.atk,
-    def: enemySeed.def,
-    dx: enemySeed.dx,
-    ag: enemySeed.ag,
-    pe: enemySeed.pe,
-    level: enemySeed.level,
-    baseLevel: enemySeed.baseLevel,
-    growthFactor: enemySeed.growthFactor,
-    position: enemySeed.position,
-    damageType: enemySeed.damageType,
-    skillName: enemySeed.name,
-    skillIcon: enemySeed.icon,
-    armorName: '',
-    ai: { type: enemySeed.ai.type },
-    faction: enemySeed.faction ?? undefined,
-    skills,
-  }
-}
-
-function buildCanonicalStarterDungeon(): DungeonData {
-  const enemyById = new Map(STARTER_ENEMY_SEEDS.map(enemy => [enemy.id, enemy]))
-  return {
-    id: 1,
-    name: BOSQUE_OSCURO_SEED.name,
-    levels: BOSQUE_OSCURO_SEED.levels.map(level => ({
-      number: level.number,
-      enemies: level.enemies.flatMap(encounter => {
-        const enemySeed = enemyById.get(encounter.id)
-        if (!enemySeed) throw new Error(`Missing canonical starter enemy ${encounter.id}`)
-        return Array.from({ length: encounter.count }, () => buildCanonicalStarterEnemy(enemySeed))
-      }),
-      epReward: level.epReward,
-      goldReward: level.goldReward,
-      locationName: level.locationName,
-    })),
-    epReward: BOSQUE_OSCURO_SEED.epReward,
-    goldReward: BOSQUE_OSCURO_SEED.goldReward,
-    fameReward: BOSQUE_OSCURO_SEED.fameReward,
-    lootTable: [],
-    recommendedLevel: BOSQUE_OSCURO_SEED.recommendedLevel,
-    difficulty: BOSQUE_OSCURO_SEED.difficulty,
-  }
-}
 type DiagnosticBuildOptions = {
   level?: number
   skillSlugs?: readonly string[]
@@ -196,7 +115,7 @@ async function buildCanonicalHero(
     .filter(skill => skill.classSlug === heroClass.slug)
     .map((skill, index) => ({ ...skill, id: index + 1 }))
   const starterClassSkills = selectStarterClassSkills(classSkillRows)
-  const unlockedSlugs = new Set([
+  const unlockedSlugs = new Set<string>([
     ...starterClassSkills.map(skill => skill.slug),
     ...HERO_STARTER_GENERIC_SKILL_SEEDS.map(skill => skill.slug),
   ])
@@ -205,7 +124,7 @@ async function buildCanonicalHero(
     const seed = HERO_CLASS_PROGRESSION_SKILLS[index]
     if (!seed) throw new Error(`Missing canonical progression skill ${slug}`)
     if (seed.classSlug !== heroClass.slug) throw new Error(`Skill ${slug} does not belong to ${heroClass.slug}`)
-    const requiredSlugs = 'requiresSlugs' in seed ? seed.requiresSlugs : []
+    const requiredSlugs: readonly string[] = 'requiresSlugs' in seed ? seed.requiresSlugs as readonly string[] : []
     if (!requiredSlugs.every(requiredSlug => unlockedSlugs.has(requiredSlug))) {
       throw new Error(`Missing prerequisites for ${slug}`)
     }
@@ -408,7 +327,7 @@ function buildCanonicalEnemy(
       manaCost: skill.manaCost,
       cooldownRounds: skill.cooldownRounds,
       formula: normalizeEnemyCombatSkillFormula(enemySeed, skill),
-      damageType: formula?.damageType ?? enemySeed.damageType,
+      damageType: (formula?.damageType ?? enemySeed.damageType) as EnemyData['damageType'],
       attackCategory: skill.attackCategory ?? undefined,
     }
   })
@@ -674,10 +593,8 @@ describe('production late-game dungeon balance diagnostics', () => {
       const result = await runDungeon(party, buildCanonicalProductionDungeon(dungeonSeed!), {
         random: { next: () => 0.5 },
       })
-      const maxHp = result.heroesFinalState.reduce((sum, hero) => sum + hero.maxHp, 0)
-      const remainingHp = result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
-      const maxMp = result.heroesFinalState.reduce((sum, hero) => sum + hero.maxMp, 0)
-      const remainingMp = result.heroesFinalState.reduce((sum, hero) => sum + hero.mp, 0)
+      const hpRemaining = result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
+      const mpRemaining = result.heroesFinalState.reduce((sum, hero) => sum + hero.mp, 0)
       const diagnostic = {
         dungeon: slug,
         level,
@@ -686,8 +603,8 @@ describe('production late-game dungeon balance diagnostics', () => {
         levelsCleared: result.levelsCleared,
         totalRounds: result.totalRounds,
         deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
-        hpRemainingPct: maxHp > 0 ? Math.round(remainingHp / maxHp * 1000) / 10 : 0,
-        mpRemainingPct: maxMp > 0 ? Math.round(remainingMp / maxMp * 1000) / 10 : 0,
+        hpRemaining,
+        mpRemaining,
         goldSpent: builds.reduce((sum, build) => sum + build.progression.goldSpent, 0),
         epSpent: builds.reduce((sum, build) => sum + build.progression.epSpent, 0),
       }
