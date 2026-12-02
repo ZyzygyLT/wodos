@@ -15,6 +15,7 @@ import {
   type HeroData,
 } from '@/lib/combat-engine/dungeon-runner'
 import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
+import { HERO_CLASS_SEEDS, HERO_RACE_SEEDS } from '@/lib/game-data/character-seed'
 import { normalizeEnemyCombatSkillFormula } from '@/lib/dungeon-helpers'
 
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
@@ -22,6 +23,21 @@ const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
 const PARTY_SIZES = [1, 4, 5, 10]
 
 describe('production late-game dungeon balance diagnostics', () => {
+  it('uses the canonical character creation classes and races as the diagnostic source', () => {
+    expect(HERO_CLASS_SEEDS.map(heroClass => heroClass.slug)).toEqual([
+      'guerrero', 'mago', 'arquero', 'paladin', 'asesino', 'clerigo', 'barbaro', 'druida',
+    ])
+    expect(HERO_RACE_SEEDS.map(race => race.slug)).toEqual([
+      'humano', 'elfo', 'enano', 'orco', 'gnomo', 'mediano', 'semielfo', 'tiefling',
+    ])
+    expect(HERO_CLASS_SEEDS.every(heroClass =>
+      heroClass.baseAttrs[heroClass.primaryAttr as keyof typeof heroClass.baseAttrs] > 0 &&
+      heroClass.baseAttrs[heroClass.secondaryAttr as keyof typeof heroClass.baseAttrs] > 0
+    )).toBe(true)
+    expect(HERO_RACE_SEEDS.find(race => race.slug === 'humano')?.attrMods)
+      .toEqual({ st: 1, co: 1, dx: 1, ag: 1, in: 1, wi: 1, ch: 1, pe: 1 })
+  })
+
   it('resolves every production encounter reference to canonical seeded enemy data', () => {
     for (const dungeon of LATE_GAME_DUNGEON_SEEDS) {
       for (const level of dungeon.levels) {
