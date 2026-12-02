@@ -624,11 +624,13 @@ describe('production late-game dungeon balance diagnostics', () => {
           return sum
         }, 0)
         const healingDone = actions.reduce((sum, action) => {
-          const groupHealing = (action.healingResults ?? [])
-            .filter(target => heroIds.has(target.targetId))
-            .reduce((targetSum, target) => targetSum + target.amount, 0)
-          const directHealing = action.targetId && heroIds.has(action.targetId) ? action.healAmount ?? 0 : 0
-          return sum + groupHealing + directHealing
+          if (action.healingResults) {
+            return sum + action.healingResults
+              .filter(target => heroIds.has(target.targetId))
+              .reduce((targetSum, target) => targetSum + target.amount, 0)
+          }
+          if (action.targetId && heroIds.has(action.targetId)) return sum + (action.healAmount ?? 0)
+          return sum
         }, 0)
         const finalHp = result.heroesFinalState.reduce((sum, hero) => sum + hero.hp, 0)
         const actionsByClass: Record<string, number> = {}
@@ -679,13 +681,19 @@ describe('production late-game dungeon balance diagnostics', () => {
         minHpRemainingPct: Math.min(...runs.map(run => run.hpRemainingPct)),
         averageDamageReceived: mean(runs.map(run => run.damageReceived)),
         averageHealingDone: mean(runs.map(run => run.healingDone)),
-        actionsByClass: runs.reduce<Record<string, number>>((totals, run) => {
-          for (const [classSlug, count] of Object.entries(run.actionsByClass)) {
-            totals[classSlug] = (totals[classSlug] ?? 0) + count
-          }
-          return totals
-        }, {}),
-        roundsByLevel: runs[0].roundsByLevel,
+        averageActionsByClass: Object.fromEntries([...new Set(composition.classSlugs)].map(classSlug => [
+          classSlug,
+          mean(runs.map(run => run.actionsByClass[classSlug] ?? 0)),
+        ])),
+        roundsByLevel: dungeon.levels.map(floor => ({
+          level: floor.number,
+          averageRounds: mean(runs.map(run =>
+            run.roundsByLevel.find(result => result.level === floor.number)?.rounds ?? 0
+          )),
+          victoryCount: runs.filter(run =>
+            run.roundsByLevel.some(result => result.level === floor.number && result.victory)
+          ).length,
+        })),
         enemyRoster,
         goldSpent: builds.reduce((sum, build) => sum + build.progression.goldSpent, 0),
         epSpent: builds.reduce((sum, build) => sum + build.progression.epSpent, 0),
