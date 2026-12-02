@@ -59,7 +59,8 @@ describe('RaceSelector', () => {
     render(<RaceSelector races={mockRaces} classAttrs={classAttrs} onSelect={vi.fn()} />)
     fireEvent.click(screen.getByText('Humano'))
     expect(screen.getByText('Stats finales (clase + raza)')).toBeTruthy()
-    expect(screen.getByText('Habilidades raciales')).toBeTruthy()
+    expect(screen.getByText('Rasgos de trasfondo')).toBeTruthy()
+    expect(screen.getByText(/no conceden efectos adicionales/i)).toBeTruthy()
     expect(screen.getByText(/Versatilidad:/)).toBeTruthy()
   })
 

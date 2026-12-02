@@ -87,12 +87,15 @@ export default function RaceSelector({ races, classAttrs, onSelect, defaultSelec
           </div>
 
           <div>
-            <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">
-              Habilidades raciales
+            <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">
+              Rasgos de trasfondo
+            </p>
+            <p className="text-[11px] text-gray-500 mb-2">
+              Estos rasgos describen la identidad de la raza y no conceden efectos adicionales. Los bonos aplicados son los modificadores de atributos mostrados arriba.
             </p>
             {selected.racialTraits.map((t, i) => (
               <div key={"trait-" + i} className="flex gap-2 py-1.5 border-b border-gray-700 last:border-0">
-                <span className="text-green-400 flex-shrink-0 mt-0.5">✓</span>
+                <span className="text-gray-500 flex-shrink-0 mt-0.5">•</span>
                 <div>
                   <span className="font-medium text-sm text-gray-200">{t.name}: </span>
                   <span className="text-sm text-gray-400">{t.desc}</span>

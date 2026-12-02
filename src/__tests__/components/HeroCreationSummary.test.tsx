@@ -24,6 +24,8 @@ describe("HeroCreationSummary", () => {
     expect(screen.getByText("Guerrero · Enano")).toBeTruthy()
     expect(screen.getByText("14")).toBeTruthy()
     expect(screen.getByText("12")).toBeTruthy()
+    expect(screen.getByText("Rasgos de trasfondo")).toBeTruthy()
+    expect(screen.getByText(/no bonificaciones adicionales/i)).toBeTruthy()
     expect(screen.getByText("Resistencia Enana")).toBeTruthy()
   })
 

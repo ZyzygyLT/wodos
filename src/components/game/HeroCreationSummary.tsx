@@ -68,11 +68,12 @@ export default function HeroCreationSummary({ heroClass, race }: Readonly<Props>
 
       {race.racialTraits.length > 0 && (
         <div className="mt-4 border-t border-gray-800 pt-3">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">Rasgos raciales</p>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">Rasgos de trasfondo</p>
+          <p className="mb-2 text-[11px] text-gray-500">Son descripciones de la identidad racial, no bonificaciones adicionales. Los efectos aplicados están reflejados en los atributos iniciales.</p>
           <ul className="space-y-1.5">
             {race.racialTraits.map((trait, index) => (
               <li key={`${trait.name}-${index}`} className="text-sm">
-                <span className="font-medium text-green-300">{trait.name}</span>
+                <span className="font-medium text-gray-300">{trait.name}</span>
                 <span className="text-gray-400"> — {trait.desc}</span>
               </li>
             ))}
