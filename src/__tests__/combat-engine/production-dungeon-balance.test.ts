@@ -579,7 +579,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       { label: 'complementary-5', classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-10', classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
     ] as const
-    const randomSeeds = [11, 29, 47, 83, 101]
+    const randomSeeds = [11, 29, 47, 83, 101, 127, 149, 173, 197, 223]
     const dungeon = buildCanonicalProductionDungeon(dungeonSeed!)
     const enemyRoster = dungeon.levels.map(floor => ({
       level: floor.number,
