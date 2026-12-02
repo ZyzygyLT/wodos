@@ -755,6 +755,62 @@ describe('production late-game dungeon balance diagnostics', () => {
         epSpent: builds.reduce((sum, build) => sum + build.progression.epSpent, 0),
       }
       process.stdout.write(`[wodos-progression-diagnostic] ${JSON.stringify(diagnostic)}\n`)
+
+      if (slug === 'montana-dragon' && composition.label === 'solo-paladin' && runs.length > 0) {
+        const traceSeed = randomSeeds[0]
+        const traceRun = runs.find(run => run.seed === traceSeed)
+        if (traceRun) {
+          const traceResult = await runDungeon(party, dungeon, { random: createSeededRandom(traceSeed) })
+          const bossFloor = traceResult.levelReports.find(floor => floor.levelNumber === 3)
+          const bossTrace = {
+            seed: traceSeed,
+            victory: traceResult.victory,
+            levelsCleared: traceResult.levelsCleared,
+            hero: {
+              ...traceResult.heroesFinalState[0],
+              attrs: party[0].attrs,
+              hpMax: party[0].hpMax,
+              mpMax: party[0].mpMax,
+              skills: party[0].skills.map(skill => ({
+                slug: skill.slug,
+                name: skill.name,
+                effect: skill.effect,
+                manaCost: skill.manaCost,
+                cooldownRounds: skill.cooldownRounds,
+              })),
+            },
+            bossFloor: bossFloor ? {
+              victory: bossFloor.victory,
+              rounds: bossFloor.rounds.map(round => ({
+                round: round.roundNumber,
+                heroesBefore: round.stateBefore.heroes.map(hero => ({ hp: hero.hp, mp: hero.mp })),
+                heroesAfter: round.stateAfter.heroes.map(hero => ({ hp: hero.hp, mp: hero.mp })),
+                enemiesBefore: round.stateBefore.enemies.map(enemy => ({ name: enemy.name, hp: enemy.hp, mp: enemy.mp })),
+                enemiesAfter: round.stateAfter.enemies.map(enemy => ({ name: enemy.name, hp: enemy.hp, mp: enemy.mp })),
+                actions: round.actions.map(action => ({
+                  actorName: action.actorName,
+                  skillName: action.skillName,
+                  selectedSkillName: action.selectedSkillName,
+                  skillFallback: action.skillFallback,
+                  mpCost: action.mpCost,
+                  attackRollTotal: action.attackRollTotal,
+                  targetResults: action.targetResults?.map(target => ({
+                    targetName: target.targetName,
+                    resultType: target.resultType,
+                    defenseValue: target.defenseValue,
+                    defenseRoll: target.defenseRoll,
+                    defenseSkill: target.defenseSkill,
+                    defenseEffect: target.defenseEffect,
+                    damageBreakdown: target.damageBreakdown,
+                    absorbed: target.absorbed,
+                  })),
+                })),
+              })),
+            } : null,
+          }
+          process.stdout.write(`[wodos-paladin-boss-trace] ${JSON.stringify(bossTrace)}\\n`)
+        }
+      }
     }
   })
   it('uses the canonical character creation classes and races as the diagnostic source', () => {
