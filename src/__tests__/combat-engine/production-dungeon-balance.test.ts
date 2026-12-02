@@ -15,18 +15,117 @@ import {
   type HeroData,
 } from '@/lib/combat-engine/dungeon-runner'
 import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
-import { HERO_CLASS_STARTER_SKILLS } from '@/lib/game-data/class-skill-seed'
+import { HERO_CLASS_STARTER_SKILLS, HERO_STARTER_GENERIC_SKILL_SEEDS } from '@/lib/game-data/class-skill-seed'
+import { HERO_STARTER_ITEM_SEEDS } from '@/lib/game-data/starter-item-seed'
 import {
   HERO_CLASS_SEEDS,
   HERO_RACE_SEEDS,
   HERO_STARTER_GENERIC_SKILL_SLUGS,
   HERO_STARTER_LOADOUTS,
 } from '@/lib/game-data/character-seed'
-import { normalizeEnemyCombatSkillFormula } from '@/lib/dungeon-helpers'
+import { normalizeEnemyCombatSkillFormula, buildHeroData } from '@/lib/dungeon-helpers'
+import { calcHpMax, calcMpMax } from '@/lib/combat-engine/formulas'
+import { mergeAttrs, selectDefaultAttackSkill, selectStarterClassSkills } from '@/lib/hero-utils'
 
 const PRODUCTION_ENEMIES = [...EARLY_ENEMY_SEEDS, ...LATE_GAME_ENEMY_SEEDS]
 const ENEMY_BY_ID = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
 const PARTY_SIZES = [1, 4, 5, 10]
+
+async function buildCanonicalStarterHero(heroClass: (typeof HERO_CLASS_SEEDS)[number]): Promise<HeroData> {
+  const humanRace = HERO_RACE_SEEDS.find(race => race.slug === 'humano')!
+  const attrs = mergeAttrs(heroClass.baseAttrs, humanRace.attrMods)
+  const hpMax = calcHpMax(attrs as Parameters<typeof calcHpMax>[0], 1)
+  const mpMax = calcMpMax(attrs as Parameters<typeof calcMpMax>[0])
+  const classSkillRows = HERO_CLASS_STARTER_SKILLS
+    .filter(skill => skill.classSlug === heroClass.slug)
+    .map((skill, index) => ({ ...skill, id: index + 1 }))
+  const starterClassSkills = selectStarterClassSkills(classSkillRows)
+  const attackCandidates = starterClassSkills.filter(skill =>
+    skill.type === 'active' && skill.effect === 'attack' && skill.tier === 1 && skill.manaCost <= mpMax
+  )
+  const defaultAttackSkill = selectDefaultAttackSkill(attackCandidates, heroClass.primaryAttr)
+  if (!defaultAttackSkill) throw new Error(`No starter attack configured for ${heroClass.slug}`)
+  const defaultHealSkill = starterClassSkills.find(skill =>
+    skill.type === 'active' && skill.effect === 'heal' && skill.tier === 1 && skill.manaCost <= mpMax
+  )
+  const classDefenseSkill = starterClassSkills.find(skill => 'defenseCategory' in skill)
+  const roundRules = [
+    ...(defaultHealSkill ? [{
+      priority: 1,
+      condition: { type: 'hp_ally_lt', value: 30 },
+      action: { skillId: defaultHealSkill.id, targetPos: 'auto', targetType: 'most_injured_ally' as const },
+    }] : []),
+    {
+      priority: defaultHealSkill ? 2 : 1,
+      condition: { type: 'always' },
+      action: { skillId: defaultAttackSkill.id, targetPos: 'front', targetType: 'weakest' },
+    },
+  ]
+  const defenseSkills: Record<string, number | null> = { melee: null, ranged: null, magic: null }
+  if (classDefenseSkill && 'defenseCategory' in classDefenseSkill && typeof classDefenseSkill.defenseCategory === 'string') {
+    defenseSkills[classDefenseSkill.defenseCategory] = classDefenseSkill.id
+  }
+  const loadout = HERO_STARTER_LOADOUTS[heroClass.slug]
+  const starterItemSeeds = HERO_STARTER_ITEM_SEEDS.filter(item =>
+    [loadout.weaponSlug, loadout.armorSlug, 'pocion-vida'].includes(item.slug)
+  )
+  const items = starterItemSeeds.map((item, index) => {
+    const slot = 'slot' in item.data ? item.data.slot : null
+    return {
+      id: `${heroClass.slug}-item-${index + 1}`,
+      itemId: index + 1,
+      equipped: slot !== null,
+      slot,
+      upgradeLevel: null,
+      runesIn: null,
+      item: { id: index + 1, stats: item.data.stats, category: item.data.category },
+    }
+  })
+  const allSkillRows = [
+    ...starterClassSkills.map(skill => ({ id: skill.id, ...skill })),
+    ...HERO_STARTER_GENERIC_SKILL_SEEDS.map((skill, index) => ({ id: 1000 + index, ...skill })),
+  ]
+  const heroSkills = allSkillRows.map(skill => ({
+    rank: 1,
+    skill: {
+      id: skill.id,
+      slug: skill.slug,
+      type: skill.type,
+      name: skill.name,
+      icon: skill.icon,
+      multiplier: skill.multiplier,
+      manaCost: skill.manaCost,
+      effect: skill.effect,
+      formula: skill.formula,
+      tags: skill.tags,
+      cooldownRounds: skill.cooldownRounds,
+    },
+  }))
+  const profile = {
+    id: `profile-${heroClass.slug}`,
+    dungeonLevel: null,
+    position: heroClass.position,
+    initiativeSkill: 'organization',
+    prelimRules: [],
+    roundRules,
+    defenseSkills,
+  }
+  const hero = {
+    id: `diagnostic-${heroClass.slug}`,
+    name: heroClass.name,
+    level: 1,
+    attrs,
+    hpMax,
+    mpMax,
+    hpCurrent: hpMax,
+    mpCurrent: mpMax,
+    gold: 0,
+    combatProfiles: [profile],
+    skills: heroSkills,
+    items,
+  }
+  return buildHeroData(hero, profile, { fullHealth: true })
+}
 
 describe('production late-game dungeon balance diagnostics', () => {
   it('uses a canonical starter weapon, armor, and generic skill set for every class', () => {
@@ -40,6 +139,15 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(Object.keys(HERO_STARTER_LOADOUTS).sort())
       .toEqual(HERO_CLASS_SEEDS.map(heroClass => heroClass.slug).sort())
     expect(HERO_STARTER_GENERIC_SKILL_SLUGS).toEqual(['organization', 'tomar-pocion'])
+    expect(HERO_STARTER_GENERIC_SKILL_SEEDS.map(skill => skill.slug))
+      .toEqual([...HERO_STARTER_GENERIC_SKILL_SLUGS])
+    const starterItemSlugs = HERO_STARTER_ITEM_SEEDS.map(item => item.slug)
+    for (const heroClass of HERO_CLASS_SEEDS) {
+      const loadout = HERO_STARTER_LOADOUTS[heroClass.slug]
+      expect(starterItemSlugs).toContain(loadout.weaponSlug)
+      expect(starterItemSlugs).toContain(loadout.armorSlug)
+    }
+    expect(starterItemSlugs).toContain('pocion-vida')
   })
 
   it('uses the canonical level-one combat skills granted to every class', () => {
@@ -52,6 +160,29 @@ describe('production late-game dungeon balance diagnostics', () => {
     }
 
     expect(HERO_CLASS_STARTER_SKILLS).toHaveLength(32)
+  })
+
+  it.each(HERO_CLASS_SEEDS)('builds a production-shaped level-one starter hero for $slug', async (heroClass) => {
+    const hero = await buildCanonicalStarterHero(heroClass)
+    const expectedClassSkills = HERO_CLASS_STARTER_SKILLS
+      .filter(skill => skill.classSlug === heroClass.slug)
+      .map(skill => skill.slug)
+
+    expect(hero.attrs).toEqual(mergeAttrs(
+      heroClass.baseAttrs,
+      HERO_RACE_SEEDS.find(race => race.slug === 'humano')!.attrMods
+    ))
+    expect(hero.combatProfile.position).toBe(heroClass.position)
+    expect(hero.combatProfile.initiativeSkill).toBe('organization')
+    expect(hero.skills.map(skill => skill.slug)).toEqual([
+      ...expectedClassSkills,
+      ...HERO_STARTER_GENERIC_SKILL_SEEDS.map(skill => skill.slug),
+    ])
+    expect(hero.equipStats).toBeDefined()
+    expect(hero.consumables).toHaveLength(1)
+    expect(hero.consumables?.[0]).toMatchObject({ healHp: 50 })
+    const configuredAttackId = hero.combatProfile.roundRules.at(-1)?.action.skillId
+    expect(hero.skills.find(skill => skill.skillId === configuredAttackId)?.effect).toBe('attack')
   })
 
   it('uses the canonical character creation classes and races as the diagnostic source', () => {

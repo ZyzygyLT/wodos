@@ -4,7 +4,8 @@ import { EARLY_ENEMY_SEEDS, LATE_GAME_ENEMY_SEEDS, LATE_GAME_DUNGEON_SEEDS } fro
 import { ENEMY_SKILL_LOADOUTS, ENEMY_DEFENSE_SKILL_CLASS, getEnemySkillLoadout } from '../src/lib/game-data/enemy-skill-loadouts'
 import { ENEMY_SKILL_SEEDS } from '../src/lib/game-data/enemy-skill-seed'
 import { HERO_CLASS_SEEDS, HERO_RACE_SEEDS } from '../src/lib/game-data/character-seed'
-import { HERO_CLASS_STARTER_SKILLS } from '../src/lib/game-data/class-skill-seed'
+import { HERO_CLASS_STARTER_SKILLS, HERO_STARTER_GENERIC_SKILL_SEEDS } from '../src/lib/game-data/class-skill-seed'
+import { HERO_STARTER_ITEM_SEEDS } from '../src/lib/game-data/starter-item-seed'
 import { getAdventureStepGraphErrors } from '../src/lib/adventures/step-graph'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
@@ -168,7 +169,7 @@ async function seedSkills(): Promise<Record<string, number>> {
   // requiresSlugs chains skills within a path — resolves to IDs after creation.
   const skills: any[] = [
     ...HERO_CLASS_STARTER_SKILLS.map(({ classSlug, ...skill }) => ({ ...skill, classId: classMap[classSlug] })),
-    { classId: null, slug: 'organization', name: 'Organización', icon: '🧭', type: 'passive' as const, timing: 'passive' as const, tier: 1, description: 'Mejora la coordinación y la iniciativa del héroe.', effect: 'speed_up', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.0, cooldownRounds: 0, tags: ['initiative'], formula: null },
+    { classId: null, ...HERO_STARTER_GENERIC_SKILL_SEEDS[0] },
     // ═══════════ GUERRERO (clase 1) ═══════════
     // Path DPS: Golpe Básico → Golpe Poderoso → Tajo Profundo
     { classId: classMap.guerrero, slug: 'golpe-poderoso', name: 'Golpe Poderoso', icon: '💥', type: 'active' as const, timing: 'round' as const, tier: 2, description: 'Ataque devastador que ignora armadura.', effect: 'attack', epCost: 10, goldCost: 50, manaCost: 8, multiplier: 2.0, cooldownRounds: 2, tags: ['melee'], formula: { damageType: 'physical', diceCount: 2, diceSides: 6, diceDivisor: 3 }, requiresSlugs: ['golpe-basico'] },
@@ -278,26 +279,12 @@ async function seedSkills(): Promise<Record<string, number>> {
     })
     skillMap[s.slug] = created.id
   }
+  const potionSeed = HERO_STARTER_GENERIC_SKILL_SEEDS[1]
   const potionSkill: Prisma.SkillUncheckedCreateInput = {
     classId: null,
-    slug: 'tomar-pocion',
-    name: 'Tomar poción',
-    icon: '🧪',
-    type: 'active' as const,
-    timing: 'round' as const,
-    tier: 1,
-    description: 'Permite usar pociones. La curación aumenta con el rango y la Sabiduría.',
-    effect: 'use_potion',
-    epCost: 0,
-    goldCost: 0,
-    manaCost: 0,
-    multiplier: 1.0,
-    cooldownRounds: 0,
-    tags: ['consumable', 'healing'],
-    attackCategory: null,
-    maxRank: 10,
-    requiresSkills: [],
-    formula: { attrCoeffs: { wi: 1 }, skillRankCoeff: 2, diceSides: 0, diceCount: 0, flatBonus: 0 },
+    ...potionSeed,
+    tags: [...potionSeed.tags],
+    formula: { ...potionSeed.formula, attrCoeffs: { ...potionSeed.formula.attrCoeffs } },
   }
   const existingPotionSkill = await db.skill.findFirst({ where: { classId: null, slug: potionSkill.slug } })
   const savedPotionSkill = existingPotionSkill
@@ -342,21 +329,18 @@ async function seedShopItems(classMap: Record<string, number>): Promise<{ skillB
   for (const r of allRaces) raceMap2[r.slug] = r.id
 
   const items = [
-    { slug: 'espada-hierro', data: { name: 'Espada de Hierro', icon: '⚔️', category: 'weapon' as const, rarity: 'common' as const, description: 'Espada estándar de hierro.', stats: { st: 3, atk: 5 }, classReq: [classMap.guerrero, classMap.paladin, classMap.barbaro], levelReq: 1, price: 50, slot: 'mainHand' as const, twoHanded: false } },
-    { slug: 'arco-corto', data: { name: 'Arco Corto', icon: '🏹', category: 'weapon' as const, rarity: 'common' as const, description: 'Arco ligero de madera.', stats: { dx: 3, atk: 4 }, classReq: [classMap.arquero], levelReq: 1, price: 50, slot: 'mainHand' as const, twoHanded: true } },
-    { slug: 'baston-runico', data: { name: 'Bastón Rúnico', icon: '🪄', category: 'weapon' as const, rarity: 'common' as const, description: 'Bastón con runas mágicas.', stats: { in: 4, atk: 4 }, classReq: [classMap.mago, classMap.druida], levelReq: 1, price: 60, slot: 'mainHand' as const, twoHanded: true } },
-    { slug: 'daga-acero', data: { name: 'Daga de Acero', icon: '🗡️', category: 'weapon' as const, rarity: 'common' as const, description: 'Daga afilada de acero.', stats: { ag: 3, atk: 3 }, classReq: [classMap.asesino, classMap.clerigo], levelReq: 1, price: 45, slot: 'mainHand' as const, twoHanded: false } },
+    ...HERO_STARTER_ITEM_SEEDS.map(({ slug, classReqSlugs, data }) => ({
+      slug,
+      data: { ...data, classReq: classReqSlugs.map(classSlug => classMap[classSlug]) },
+    })),
     { slug: 'mazo-guerra', data: { name: 'Mazo de Guerra', icon: '🔨', category: 'weapon' as const, rarity: 'uncommon' as const, description: 'Mazo pesado de guerra.', stats: { st: 5, atk: 7 }, classReq: [classMap.guerrero, classMap.barbaro], levelReq: 3, price: 150, slot: 'mainHand' as const, twoHanded: true } },
-    { slug: 'armadura-cuero', data: { name: 'Armadura de Cuero', icon: '🧥', category: 'armor' as const, rarity: 'common' as const, description: 'Armadura ligera de cuero.', stats: { co: 2, armor: 5 }, levelReq: 1, price: 40, slot: 'chest' as const } },
     { slug: 'cota-malla', data: { name: 'Cota de Malla', icon: '🛡️', category: 'armor' as const, rarity: 'uncommon' as const, description: 'Armadura de anillos de acero.', stats: { co: 4, armor: 10 }, levelReq: 3, price: 150, slot: 'chest' as const } },
-    { slug: 'tunica-lino', data: { name: 'Túnica de Lino', icon: '👘', category: 'armor' as const, rarity: 'common' as const, description: 'Túnica ligera para magos.', stats: { in: 2, armor: 2 }, classReq: [classMap.mago, classMap.druida, classMap.clerigo], levelReq: 1, price: 35, slot: 'chest' as const } },
     { slug: 'collar-huesos', data: { name: 'Collar de Huesos', icon: '📿', category: 'accessory' as const, rarity: 'common' as const, description: 'Collar tribal.', stats: { wi: 2 }, levelReq: 1, price: 30, slot: 'neck' as const } },
     { slug: 'anillo-poder', data: { name: 'Anillo de Poder', icon: '💍', category: 'accessory' as const, rarity: 'rare' as const, description: 'Anillo imbuido de poder.', stats: { in: 4, wi: 2 }, levelReq: 5, price: 300, slot: 'neck' as const } },
     { slug: 'cinturon-cuero', data: { name: 'Cinturón de Cuero', icon: '🔗', category: 'armor' as const, rarity: 'common' as const, description: 'Cinturón resistente.', stats: { co: 1 }, levelReq: 1, price: 20, slot: 'belt' as const } },
     { slug: 'brazales-cuero', data: { name: 'Brazales de Cuero', icon: '🦾', category: 'armor' as const, rarity: 'common' as const, description: 'Protección para los brazos.', stats: { armor: 2 }, levelReq: 1, price: 25, slot: 'arms' as const } },
     { slug: 'yelmo-acero', data: { name: 'Yelmo de Acero', icon: '⛑️', category: 'armor' as const, rarity: 'uncommon' as const, description: 'Casco de acero forjado.', stats: { co: 2, armor: 3 }, levelReq: 3, price: 100, slot: 'head' as const } },
     { slug: 'escudo-roble', data: { name: 'Escudo de Roble', icon: '🛡️', category: 'armor' as const, rarity: 'common' as const, description: 'Escudo de madera de roble.', stats: { co: 3, armor: 5 }, classReq: [classMap.guerrero, classMap.paladin], levelReq: 1, price: 40, slot: 'offHand' as const } },
-    { slug: 'pocion-vida', data: { name: 'Poción de Vida', icon: '🧪', category: 'consumable' as const, rarity: 'common' as const, description: 'Recupera 50 HP.', stats: { heal: 50 }, levelReq: 1, price: 25 } },
     { slug: 'pocion-mana', data: { name: 'Poción de Maná', icon: '💜', category: 'consumable' as const, rarity: 'common' as const, description: 'Recupera 30 MP.', stats: { mana: 30 }, levelReq: 1, price: 30 } },
   ]
   for (const item of items) {

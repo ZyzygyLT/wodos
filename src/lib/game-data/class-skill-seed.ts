@@ -37,3 +37,10 @@ export const HERO_CLASS_STARTER_SKILLS = [
     { classSlug: 'barbaro', slug: 'resistir', name: 'Resistir', icon: '💪', type: 'passive' as const, timing: 'passive' as const, tier: 1, effect: 'defense', defenseCategory: 'melee', description: 'Resiste el daño físico.', epCost: 5, goldCost: 25, manaCost: 0, multiplier: 1.0, cooldownRounds: 0, tags: ['defense'], attackCategory: null, formula: null },
     { classSlug: 'druida', slug: 'piel-corteza', name: 'Piel de Corteza', icon: '🌳', type: 'passive' as const, timing: 'passive' as const, tier: 1, effect: 'defense', defenseCategory: 'magic', description: 'Piel endurecida que resiste magia.', epCost: 5, goldCost: 25, manaCost: 0, multiplier: 1.0, cooldownRounds: 0, tags: ['defense'], attackCategory: null, formula: null },
 ] as const
+
+
+/** Generic abilities automatically granted by createHero to every new character. */
+export const HERO_STARTER_GENERIC_SKILL_SEEDS = [
+  { slug: 'organization', name: 'Organización', icon: '🧭', type: 'passive' as const, timing: 'passive' as const, tier: 1, description: 'Mejora la coordinación y la iniciativa del héroe.', effect: 'speed_up', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.0, cooldownRounds: 0, tags: ['initiative'], formula: null },
+  { slug: 'tomar-pocion', name: 'Tomar poción', icon: '🧪', type: 'active' as const, timing: 'round' as const, tier: 1, description: 'Permite usar pociones. La curación aumenta con el rango y la Sabiduría.', effect: 'use_potion', epCost: 0, goldCost: 0, manaCost: 0, multiplier: 1.0, cooldownRounds: 0, tags: ['consumable', 'healing'], attackCategory: null, maxRank: 10, requiresSkills: [], formula: { attrCoeffs: { wi: 1 }, skillRankCoeff: 2, diceSides: 0, diceCount: 0, flatBonus: 0 } },
+] as const
