@@ -83,27 +83,6 @@ async function assignEnemyDefenseSkills(allEnemies: any[], overrides: Record<num
   }
 }
 
-async function assignEnemyOffensiveSkills(skillBySlug: Record<string, number>) {
-  const enemyOffSkills: Record<number, string[]> = {
-    1: [], 2: ['escupir-veneno'], 3: ['escupir-veneno', 'vendaje-rapido'],
-    4: ['golpe-basico'], 5: ['disparo-rapido'], 6: ['golpe-basico'],
-    7: ['toque-espectral'], 8: ['golpe-basico'],
-    9: ['bola-fuego', 'meteoro'], 10: [],
-    11: ['bola-fuego', 'meteoro', 'grito-guerra'],
-    12: ['rayo', 'meteoro', 'toque-mana'], 13: ['fragmento-hielo'],
-  }
-  const allEnemies = await db.enemy.findMany()
-  for (const e of allEnemies) {
-    const offSlugs = enemyOffSkills[e.id]
-    if (!offSlugs || offSlugs.length === 0) continue
-    const offIds = offSlugs.map(slug => skillBySlug[slug]).filter(Boolean)
-    const combined = [...new Set([...(e.skillIds ?? []), ...offIds])]
-    if (combined.length !== (e.skillIds ?? []).length) {
-      await db.enemy.update({ where: { id: e.id }, data: { skillIds: combined } })
-    }
-  }
-}
-
 async function seedCraftableItems() {
   const craftables = [
     {
