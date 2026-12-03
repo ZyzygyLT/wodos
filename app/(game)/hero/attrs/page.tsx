@@ -190,6 +190,9 @@ function HeroAttrsContent() {
           <h1 className="text-lg font-bold text-amber-300">Prepará a tu héroe para su primera expedición</h1>
           <p className="text-sm text-gray-300">Tenés {hero.freeAttrPoints} puntos de atributo libres. Podés distribuirlos ahora según tu estilo de juego; no hace falta gastarlos todos para continuar.</p>
           <p className="text-xs text-gray-400">Constitución aumenta la supervivencia; Agilidad mejora la defensa y la evasión; Inteligencia favorece el poder mágico; Destreza ayuda con precisión, críticos e iniciativa. Revisá las descripciones de cada atributo antes de elegir.</p>
+          {hero.class?.slug === "mago" && (
+            <p className="text-xs text-amber-200/90">Como Mago, priorizá la supervivencia en tu primera expedición: Constitución o Agilidad son buenas opciones para tus puntos iniciales. Inteligencia potencia tu magia, pero invertir todos los puntos ahí no compensa por sí sola tu fragilidad inicial. La distribución es libre y podés continuar sin gastar todos los puntos.</p>
+          )}
         </section>
       )}
 
