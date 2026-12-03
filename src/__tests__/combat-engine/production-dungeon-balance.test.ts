@@ -566,6 +566,43 @@ describe('production late-game dungeon balance diagnostics', () => {
     )).toBe(true)
   })
 
+  it.each([
+    ['constitution', { co: 5 }],
+    ['intelligence', { in: 5 }],
+    ['dexterity', { dx: 5 }],
+  ] as const)('measures level-one Mage solo outcomes with five free points in %s', async (allocation, attributeAllocation) => {
+    const build = await buildCanonicalHero(
+      HERO_CLASS_SEEDS.find(heroClass => heroClass.slug === 'mago')!,
+      1,
+      { attributeAllocation },
+    )
+    const dungeon = buildCanonicalStarterDungeon()
+    const outcomes: Array<{ seed: number; victory: boolean; levelsCleared: number; hp: number }> = []
+
+    for (let seed = 1; seed <= 10; seed++) {
+      const result = await runDungeon([build.hero], dungeon, { random: createSeededRandom(seed) })
+      outcomes.push({
+        seed,
+        victory: result.victory,
+        levelsCleared: result.levelsCleared,
+        hp: result.heroesFinalState[0]?.hp ?? 0,
+      })
+    }
+
+    console.info('[starter-mage-allocation]', JSON.stringify({
+      allocation,
+      wins: outcomes.filter(outcome => outcome.victory).length,
+      total: outcomes.length,
+      outcomes,
+    }))
+    expect(outcomes).toHaveLength(10)
+    expect(outcomes.every(outcome =>
+      Number.isInteger(outcome.levelsCleared) &&
+      Number.isFinite(outcome.hp) &&
+      outcome.hp >= 0
+    )).toBe(true)
+  })
+
   it('builds legal level-eight and level-fifteen progression profiles from canonical costs and prerequisites', async () => {
     expect(HERO_CLASS_PROGRESSION_SKILLS).toHaveLength(55)
     expect(HERO_PROGRESSION_ITEM_SEEDS).toHaveLength(9)
