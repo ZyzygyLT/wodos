@@ -100,7 +100,7 @@ export default function Onboarding() {
         return
       }
 
-      router.push("/dungeon")
+      router.push("/hero/attrs?onboarding=1")
     } catch {
       setError("Error de conexión. Revisá tu conexión e intentá nuevamente.")
     } finally {
