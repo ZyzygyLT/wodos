@@ -22,6 +22,7 @@ interface RunReport {
   groupRun?: boolean; totalHeroes?: number
   participants?: { heroId: string; name: string }[]
   participantRewards?: ParticipantReward[]
+  levelUps?: Array<{ heroId: string; name: string; levelsGained: number; newLevel: number | null; pointsAwarded: number; effectiveHpMax: number | null; effectiveMpMax: number | null }>
   finalResources?: Array<{
     heroId: string; name: string
     hpCurrent: number; hpMax: number
@@ -121,6 +122,21 @@ export default function DungeonReport() {
   const totalRounds = report.levelReports?.reduce((sum, level) => sum + (level.rounds?.length ?? 0), 0) ?? null
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
+      {report.levelUps && report.levelUps.length > 0 && (
+        <section aria-label="Subidas de nivel" className="rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-4">
+          <h2 className="mb-3 text-sm font-bold text-emerald-300">¡Progreso de nivel!</h2>
+          <div className="space-y-2">
+            {report.levelUps.map(levelUp => (
+              <div key={levelUp.heroId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="font-semibold text-gray-100">{levelUp.name}: nivel {levelUp.newLevel ?? "actualizado"}</span>
+                <span className="text-emerald-200">+{levelUp.pointsAwarded} puntos de atributo{levelUp.levelsGained > 1 ? ` · ${levelUp.levelsGained} niveles` : ""}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-gray-400">Podés distribuir los puntos desde la pantalla de atributos de tu héroe.</p>
+        </section>
+      )}
+
       <ExpeditionHeader
         dungeonName={report.dungeonName}
         result={report.result}
