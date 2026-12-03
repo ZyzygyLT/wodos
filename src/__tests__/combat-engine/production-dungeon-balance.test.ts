@@ -570,7 +570,10 @@ describe('production late-game dungeon balance diagnostics', () => {
     ['constitution', { co: 5 }],
     ['intelligence', { in: 5 }],
     ['dexterity', { dx: 5 }],
-  ] as const)('measures level-one Mage solo outcomes with five free points in %s', async (allocation, attributeAllocation) => {
+    ['agility', { ag: 5 }],
+    ['willpower', { wi: 5 }],
+    ['constitution-and-willpower', { co: 3, wi: 2 }],
+  ] as const)('measures level-one Mage solo outcomes with free points in %s', async (allocation, attributeAllocation) => {
     const build = await buildCanonicalHero(
       HERO_CLASS_SEEDS.find(heroClass => heroClass.slug === 'mago')!,
       1,
