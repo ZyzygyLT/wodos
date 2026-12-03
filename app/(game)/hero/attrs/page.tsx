@@ -3,7 +3,7 @@
 import logger from "@/lib/logger"
 
 import { useEffect, useState, useCallback } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 
 const VALID_ATTRS = [
   { key: "st", label: "Fuerza", icon: "💪" },
@@ -29,17 +29,13 @@ const ATTR_DESC: Record<string, string> = {
 
 export default function HeroAttrsPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const isOnboarding = searchParams.get("onboarding") === "1"
   const [hero, setHero] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [spending, setSpending] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [isOnboarding, setIsOnboarding] = useState(false)
-
-  useEffect(() => {
-    setIsOnboarding(new URLSearchParams(window.location.search).get("onboarding") === "1")
-  }, [])
-
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3000) }
 
   const loadHero = useCallback(async () => {
