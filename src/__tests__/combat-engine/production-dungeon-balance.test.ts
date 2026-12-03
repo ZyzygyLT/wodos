@@ -676,6 +676,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     const randomSeeds = [11, 29, 47, 83, 101, 127, 149, 173, 197, 223]
     const results: Array<{
       class: string
+      allocation: string
       wins: number
       runs: number
       averageLevelsCleared: number
@@ -686,33 +687,50 @@ describe('production late-game dungeon balance diagnostics', () => {
     for (const heroClass of HERO_CLASS_SEEDS) {
       const freePoints = level * 5
       const primaryPoints = Math.floor(freePoints * 0.7)
-      const build = await buildCanonicalHero(heroClass, level, {
-        level,
-        attributeAllocation: {
-          [heroClass.primaryAttr]: primaryPoints,
-          [heroClass.secondaryAttr]: freePoints - primaryPoints,
+      const constitutionPoints = Math.floor(freePoints * 0.5)
+      const allocations = [
+        {
+          name: 'primary-focus',
+          values: {
+            [heroClass.primaryAttr]: primaryPoints,
+            [heroClass.secondaryAttr]: freePoints - primaryPoints,
+          },
         },
-      })
-      const outcomes = []
-      for (const seed of randomSeeds) {
-        const result = await runDungeon([build.hero], dungeon, { random: createSeededRandom(seed) })
-        const initialHp = result.levelReports[0]?.rounds[0]?.stateBefore.heroes[0]?.maxHp ?? build.hero.hpMax
-        outcomes.push({
-          victory: result.victory,
-          levelsCleared: result.levelsCleared,
-          hp: result.heroesFinalState[0]?.hp ?? 0,
-          initialHp,
+        {
+          name: 'survivability',
+          values: {
+            co: constitutionPoints,
+            [heroClass.primaryAttr]: freePoints - constitutionPoints,
+          },
+        },
+      ]
+
+      for (const allocation of allocations) {
+        const build = await buildCanonicalHero(heroClass, level, {
+          level,
+          attributeAllocation: allocation.values,
+        })
+        const outcomes = []
+        for (const seed of randomSeeds) {
+          const result = await runDungeon([build.hero], dungeon, { random: createSeededRandom(seed) })
+          const initialHp = result.levelReports[0]?.rounds[0]?.stateBefore.heroes[0]?.maxHp ?? build.hero.hpMax
+          outcomes.push({
+            victory: result.victory,
+            levelsCleared: result.levelsCleared,
+            hp: result.heroesFinalState[0]?.hp ?? 0,
+            initialHp,
+          })
+        }
+        results.push({
+          class: heroClass.slug,
+          allocation: allocation.name,
+          wins: outcomes.filter(outcome => outcome.victory).length,
+          runs: outcomes.length,
+          averageLevelsCleared: Number((outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length).toFixed(2)),
+          deaths: outcomes.filter(outcome => outcome.hp <= 0).length,
+          averageHpRemainingPct: Number((outcomes.reduce((sum, outcome) => sum + (outcome.hp / outcome.initialHp) * 100, 0) / outcomes.length).toFixed(1)),
         })
       }
-      const wins = outcomes.filter(outcome => outcome.victory).length
-      results.push({
-        class: heroClass.slug,
-        wins,
-        runs: outcomes.length,
-        averageLevelsCleared: Number((outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length).toFixed(2)),
-        deaths: outcomes.filter(outcome => outcome.hp <= 0).length,
-        averageHpRemainingPct: Number((outcomes.reduce((sum, outcome) => sum + (outcome.hp / outcome.initialHp) * 100, 0) / outcomes.length).toFixed(1)),
-      })
     }
 
     console.info('[early-dungeon-class-balance]', JSON.stringify({
