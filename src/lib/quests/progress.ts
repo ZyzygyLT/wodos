@@ -24,7 +24,7 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
     const objectives = candidate.quest.objectives as any[]
     const matching = objectives.filter(obj =>
       obj.type === event.type &&
-      !(obj.type === "dungeon_complete" && obj.dungeonSlug && event.dungeonSlug && obj.dungeonSlug !== event.dungeonSlug)
+      !(obj.dungeonSlug && obj.dungeonSlug !== event.dungeonSlug)
     )
     if (matching.length === 0) continue
 
@@ -50,7 +50,7 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
         const increment = event.kills ?? event.value ?? 1
         for (const obj of currentObjectives) {
           if (obj.type !== event.type) continue
-          if (obj.type === "dungeon_complete" && obj.dungeonSlug && event.dungeonSlug && obj.dungeonSlug !== event.dungeonSlug) continue
+          if (obj.dungeonSlug && obj.dungeonSlug !== event.dungeonSlug) continue
           progress[obj.id] = Math.min((progress[obj.id] || 0) + increment, obj.required)
           updated = true
         }
