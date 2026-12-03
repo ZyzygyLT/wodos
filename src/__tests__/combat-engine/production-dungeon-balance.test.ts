@@ -566,6 +566,35 @@ describe('production late-game dungeon balance diagnostics', () => {
     )).toBe(true)
   })
 
+  it.each(HERO_CLASS_SEEDS)('measures level-one solo outcomes for $slug after a defensive Constitution allocation', async (heroClass) => {
+    const build = await buildCanonicalHero(heroClass, 1, { attributeAllocation: { co: 5 } })
+    const dungeon = buildCanonicalStarterDungeon()
+    const outcomes: Array<{ seed: number; victory: boolean; levelsCleared: number; hp: number }> = []
+
+    for (let seed = 1; seed <= 10; seed++) {
+      const result = await runDungeon([build.hero], dungeon, { random: createSeededRandom(seed) })
+      outcomes.push({
+        seed,
+        victory: result.victory,
+        levelsCleared: result.levelsCleared,
+        hp: result.heroesFinalState[0]?.hp ?? 0,
+      })
+    }
+
+    console.info('[starter-solo-constitution]', JSON.stringify({
+      class: heroClass.slug,
+      wins: outcomes.filter(outcome => outcome.victory).length,
+      total: outcomes.length,
+      outcomes,
+    }))
+    expect(outcomes).toHaveLength(10)
+    expect(outcomes.every(outcome =>
+      Number.isInteger(outcome.levelsCleared) &&
+      Number.isFinite(outcome.hp) &&
+      outcome.hp >= 0
+    )).toBe(true)
+  })
+
   it.each([
     ['constitution', { co: 5 }],
     ['intelligence', { in: 5 }],
