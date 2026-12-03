@@ -85,9 +85,9 @@ describe('DungeonMap', () => {
         onRegister={vi.fn()}
       />
     )
-    fireEvent.click(screen.getByText('🕷️'))
-    expect(screen.getByText('Cueva de Arañas')).toBeTruthy()
-    expect(screen.getAllByText('Fácil').length).toBeGreaterThanOrEqual(2)
+    fireEvent.click(screen.getAllByText('🏛️')[0])
+    expect(screen.getByRole('heading', { name: 'Ruinas Abandonadas' })).toBeTruthy()
+    expect(screen.getByText('Antiguas ruinas')).toBeTruthy()
   })
 
   it('shows locked indicator for high-level dungeons', () => {
@@ -117,7 +117,7 @@ describe('DungeonMap', () => {
         onRegister={vi.fn()}
       />
     )
-    fireEvent.click(screen.getByText('🕷️'))
+    fireEvent.click(screen.getAllByText('🕷️')[0])
     expect(screen.getByText('Entrar ahora')).toBeTruthy()
   })
 
@@ -139,7 +139,7 @@ describe('DungeonMap', () => {
         onRegister={onRegister}
       />
     )
-    fireEvent.click(screen.getByText('🕷️'))
+    fireEvent.click(screen.getAllByText('🕷️')[0])
     expect(screen.getAllByText('Ruinas Abandonadas').length).toBeGreaterThanOrEqual(1)
     const button = screen.getByRole('button', { name: 'Comprometido' })
     expect(button.hasAttribute('disabled')).toBe(true)
@@ -194,7 +194,7 @@ describe('DungeonMap', () => {
         onRegister={vi.fn()}
       />
     )
-    fireEvent.click(screen.getByText('🕷️'))
+    fireEvent.click(screen.getAllByText('🕷️')[0])
     const btn = screen.getByText('Entrar ahora')
     expect(btn.hasAttribute('disabled')).toBe(true)
   })
@@ -211,7 +211,7 @@ describe('DungeonMap', () => {
         onRegister={onRegister}
       />
     )
-    fireEvent.click(screen.getByText('🕷️'))
+    fireEvent.click(screen.getAllByText('🕷️')[0])
     fireEvent.click(screen.getByText('Entrar ahora'))
     expect(onRegister).toHaveBeenCalledWith(1, true, null)
   })
@@ -232,7 +232,7 @@ describe('DungeonMap', () => {
         onSelectGroup={onSelectGroup}
       />
     )
-    fireEvent.click(screen.getByText('🕷️'))
+    fireEvent.click(screen.getAllByText('🕷️')[0])
     fireEvent.click(screen.getByText(/Grupo de prueba/))
     fireEvent.click(screen.getByText('👤 Modo individual'))
     expect(onSelectGroup).toHaveBeenCalledWith(undefined)
@@ -330,7 +330,7 @@ describe('DungeonMap', () => {
         onRegister={onRegister}
       />
     )
-    fireEvent.click(screen.getByText('🕷️'))
+    fireEvent.click(screen.getAllByText('🕷️')[0])
     const button = screen.getByRole('button', { name: 'Entrar ahora' })
 
     fireEvent.click(button)
