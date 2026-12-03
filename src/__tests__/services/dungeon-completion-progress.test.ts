@@ -40,7 +40,9 @@ describe("dungeon completion progress", () => {
       fameGained: 1,
       loot: [],
       heroesFinalState: [{ id: "hero-1", hp: 30, mp: 8 }],
-      log: [{ type: "death", targetId: "enemy-1", isBoss: false }],
+      // This fixture isolates completion/reward behavior; the dedicated kill
+      // test below supplies the enemy-death journal explicitly.
+      log: [],
     } as never,
     heroesData: [{ id: "hero-1" }] as never[],
     totalHeroes: 1,
