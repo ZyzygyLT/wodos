@@ -145,6 +145,13 @@ async function chainNextQuest(tx: Prisma.TransactionClient, heroId: string, ques
   if (!quest.chainNext) return
   const nextQuest = await tx.quest.findUnique({ where: { slug: quest.chainNext } })
   if (!nextQuest) return
+
+  // A chained quest may have a higher level requirement than the quest just
+  // completed. Leave it unactivated until the hero reaches that level; the
+  // quests endpoint will then expose it as available.
+  const hero = await tx.hero.findUnique({ where: { id: heroId }, select: { level: true } })
+  if (!hero || hero.level < nextQuest.levelReq) return
+
   const initialProgress: Record<string, number> = {}
   const nextObjs = nextQuest.objectives as any[]
   for (const obj of nextObjs) initialProgress[obj.id] = 0
