@@ -99,6 +99,24 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     lootItems = rawLoot.map(loot => ({ ...loot, name: nameMap.get(loot.itemId) ?? `Item #${loot.itemId}` }))
   }
 
+  const postPayload = run.postProcessing?.payload as { levelUps?: Array<{ heroId: string; result?: { leveledUp?: boolean; levelsGained?: number; newLevel?: number; pointsAwarded?: number; effectiveHpMax?: number; effectiveMpMax?: number } }> } | null
+  const levelUps = Array.isArray(postPayload?.levelUps)
+    ? postPayload.levelUps.flatMap(entry => {
+        const result = entry?.result
+        const participant = respParticipants.find(candidate => candidate.heroId === entry.heroId)
+        if (!participant || result?.leveledUp !== true) return []
+        return [{
+          heroId: entry.heroId,
+          name: participant.name,
+          levelsGained: Number.isInteger(result.levelsGained) ? result.levelsGained! : 0,
+          newLevel: Number.isInteger(result.newLevel) ? result.newLevel! : null,
+          pointsAwarded: Number.isInteger(result.pointsAwarded) ? result.pointsAwarded! : 0,
+          effectiveHpMax: Number.isFinite(result.effectiveHpMax) ? result.effectiveHpMax! : null,
+          effectiveMpMax: Number.isFinite(result.effectiveMpMax) ? result.effectiveMpMax! : null,
+        }]
+      })
+    : []
+
   const participantRewards = respParticipants.map(participant => ({
     ...participant,
     rewards: getParticipantDungeonRewards(run).find(entry => entry.heroId === participant.heroId)?.rewards ?? null,
@@ -122,6 +140,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     totalHeroes: respParticipants.length > 0 ? respParticipants.length : 1,
     participants: respParticipants,
     participantRewards,
+    levelUps,
     finalResources,
   })
 }
