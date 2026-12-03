@@ -2141,3 +2141,39 @@ describe('runDungeon', () => {
 })
 
 
+
+
+describe('dungeon fame settlement', () => {
+  it('never awards more fame than configured when splitting across stages', async () => {
+    const result = await runDungeon(
+      [makeHero({ hpMax: 500, mpMax: 100 })],
+      makeDungeon({
+        fameReward: 2,
+        lootTable: [],
+        levels: [1, 2, 3].map(number => ({
+          number,
+          enemies: [{
+            id: number,
+            name: `Training Slime ${number}`,
+            icon: '🟢',
+            hp: 1,
+            mp: 0,
+            atk: 0,
+            def: 0,
+            dx: 1,
+            ag: 1,
+            level: 1,
+            position: 'front',
+          }],
+          epReward: 0,
+          goldReward: 0,
+        })),
+      }),
+      { random: { next: () => 0.5 } },
+    )
+
+    expect(result.victory).toBe(true)
+    expect(result.levelsCleared).toBe(3)
+    expect(result.fameGained).toBe(2)
+  })
+})
