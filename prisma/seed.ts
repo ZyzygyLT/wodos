@@ -599,7 +599,13 @@ async function seedQuests(itemSlugMap: Record<string, number>) {
   for (const q of quests) {
     await db.quest.upsert({
       where: { slug: q.slug },
-      update: {},
+      update: {
+        name: q.name,
+        description: q.description,
+        npcName: q.npcName,
+        npcDialog: q.npcDialog,
+        objectives: q.objectives as Prisma.InputJsonValue,
+      },
       create: q,
     })
   }
