@@ -2559,9 +2559,7 @@ function scaleEnemiesToParty(dungeon: DungeonData, heroes: HeroData[]): void {
     heroes.map(hero => hero.level)
   )
   const difficultyMod = calculateDungeonDifficultyMultiplier(dungeon.difficulty)
-  const fameRewardsByLevel = splitIntegerReward(dungeon.fameReward, dungeon.levels.length)
-
-  for (const [levelIndex, lvl] of dungeon.levels.entries()) {
+  for (const lvl of dungeon.levels) {
     lvl.enemies = lvl.enemies.map(e => scaleEnemy(e, effectiveLevel, difficultyMod, dungeon.growthFactor))
   }
 }
@@ -2888,7 +2886,9 @@ export async function runDungeon(
     defenseEffects: { ...(unit.defenseEffects ?? {}) },
   }))
 
-  for (const lvl of dungeon.levels) {
+  const fameRewardsByLevel = splitIntegerReward(dungeon.fameReward, dungeon.levels.length)
+
+  for (const [levelIndex, lvl] of dungeon.levels.entries()) {
     heroes.forEach((hero, index) => {
       const unit = heroUnits[index]
       if (unit) applyLevelCombatProfile(hero, unit, baseCombatProfiles[index], lvl.number, baseHeroDefense[index], random)
