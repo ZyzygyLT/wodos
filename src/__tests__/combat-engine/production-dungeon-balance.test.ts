@@ -739,7 +739,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       recommendedLevel: dungeonSeed.recommendedLevel,
       results,
     }))
-    expect(results).toHaveLength(HERO_CLASS_SEEDS.length)
+    expect(results).toHaveLength(HERO_CLASS_SEEDS.length * 2)
     expect(results.every(result =>
       result.runs === randomSeeds.length &&
       Number.isFinite(result.averageLevelsCleared) &&
