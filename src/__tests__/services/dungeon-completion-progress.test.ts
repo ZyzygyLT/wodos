@@ -40,7 +40,7 @@ describe("dungeon completion progress", () => {
       fameGained: 1,
       loot: [],
       heroesFinalState: [{ id: "hero-1", hp: 30, mp: 8 }],
-      log: [],
+      log: [{ type: "death", targetId: "enemy-1", isBoss: false }],
     } as never,
     heroesData: [{ id: "hero-1" }] as never[],
     totalHeroes: 1,
