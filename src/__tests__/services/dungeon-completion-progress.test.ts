@@ -64,6 +64,7 @@ describe("dungeon completion progress", () => {
     await processPostRun(makeParams(true))
 
     expect(mocks.updateQuestProgress).toHaveBeenCalledWith("hero-1", expect.objectContaining({ type: "dungeon_complete", dungeonSlug: "crypt" }))
+    expect(mocks.updateQuestProgress).toHaveBeenCalledWith("hero-1", expect.objectContaining({ type: "total_kills", dungeonSlug: "crypt", kills: expect.any(Number) }))
     expect(mocks.checkAchievements).toHaveBeenCalledWith("hero-1", { type: "dungeon_complete" })
     expect(mocks.trackHeroEventProgress).toHaveBeenCalledWith("hero-1", "dungeon", 1, "run-1")
     expect(mocks.trackHeroEventProgress).not.toHaveBeenCalledWith("hero-1", "boss", expect.anything(), "run-1")
