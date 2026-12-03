@@ -16,7 +16,7 @@ import {
   type HeroData,
 } from '@/lib/combat-engine/dungeon-runner'
 import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
-import { BOSQUE_OSCURO_SEED, STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
+import { BOSQUE_OSCURO_SEED, CUEVAS_OLVIDADAS_SEED, RUINAS_ANCESTRALES_SEED, STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
 import { HERO_CLASS_STARTER_SKILLS, HERO_STARTER_GENERIC_SKILL_SEEDS } from '@/lib/game-data/class-skill-seed'
 import { HERO_STARTER_ITEM_SEEDS } from '@/lib/game-data/starter-item-seed'
 import { HERO_CLASS_PROGRESSION_SKILLS } from '@/lib/game-data/progression-skill-seed'
@@ -395,6 +395,37 @@ function buildCanonicalStarterDungeon(): DungeonData {
   }
 }
 
+function buildCanonicalEarlyDungeon(
+  dungeonSeed: typeof CUEVAS_OLVIDADAS_SEED | typeof RUINAS_ANCESTRALES_SEED,
+): DungeonData {
+  const enemyById = new Map(PRODUCTION_ENEMIES.map(enemy => [enemy.id, enemy]))
+  return {
+    id: dungeonSeed.slug === 'cuevas-olvidadas' ? 4 : 5,
+    name: dungeonSeed.name,
+    levels: dungeonSeed.levels.map(level => ({
+      number: level.number,
+      enemies: level.enemies.flatMap(encounter => {
+        const enemySeed = enemyById.get(encounter.id)
+        if (!enemySeed) throw new Error(`Missing production enemy ${encounter.id}`)
+        return Array.from({ length: encounter.count }, () => ({
+          ...buildCanonicalEnemy(enemySeed),
+          position: encounter.pos ?? enemySeed.position,
+          isBoss: false,
+        }))
+      }),
+      epReward: level.epReward,
+      goldReward: level.goldReward,
+      locationName: level.locationName,
+    })),
+    epReward: dungeonSeed.epReward,
+    goldReward: dungeonSeed.goldReward,
+    fameReward: dungeonSeed.fameReward,
+    lootTable: [],
+    recommendedLevel: dungeonSeed.recommendedLevel,
+    difficulty: dungeonSeed.difficulty,
+  }
+}
+
 function diagnosticGoldBudget(level: 8 | 15): number {
   const dungeonSlug = level === 8 ? 'torre-mago' : 'montana-dragon'
   const runs = level === 8 ? 3 : 2
@@ -632,6 +663,69 @@ describe('production late-game dungeon balance diagnostics', () => {
       Number.isInteger(outcome.levelsCleared) &&
       Number.isFinite(outcome.hp) &&
       outcome.hp >= 0
+    )).toBe(true)
+  })
+
+  it.each([
+    { dungeon: CUEVAS_OLVIDADAS_SEED, level: CUEVAS_OLVIDADAS_SEED.levelReq, stage: 'entry' },
+    { dungeon: CUEVAS_OLVIDADAS_SEED, level: CUEVAS_OLVIDADAS_SEED.recommendedLevel, stage: 'recommended' },
+    { dungeon: RUINAS_ANCESTRALES_SEED, level: RUINAS_ANCESTRALES_SEED.levelReq, stage: 'entry' },
+    { dungeon: RUINAS_ANCESTRALES_SEED, level: RUINAS_ANCESTRALES_SEED.recommendedLevel, stage: 'recommended' },
+  ])('measures level-$level solo outcomes for every class in $dungeon.slug ($stage)', async ({ dungeon: dungeonSeed, level }) => {
+    const dungeon = buildCanonicalEarlyDungeon(dungeonSeed)
+    const randomSeeds = [11, 29, 47, 83, 101, 127, 149, 173, 197, 223]
+    const results: Array<{
+      class: string
+      wins: number
+      runs: number
+      averageLevelsCleared: number
+      deaths: number
+      averageHpRemainingPct: number
+    }> = []
+
+    for (const heroClass of HERO_CLASS_SEEDS) {
+      const freePoints = level * 5
+      const primaryPoints = Math.floor(freePoints * 0.7)
+      const build = await buildCanonicalHero(heroClass, level, {
+        level,
+        attributeAllocation: {
+          [heroClass.primaryAttr]: primaryPoints,
+          [heroClass.secondaryAttr]: freePoints - primaryPoints,
+        },
+      })
+      const outcomes = []
+      for (const seed of randomSeeds) {
+        const result = await runDungeon([build.hero], dungeon, { random: createSeededRandom(seed) })
+        const initialHp = result.levelReports[0]?.rounds[0]?.stateBefore.heroes[0]?.maxHp ?? build.hero.hpMax
+        outcomes.push({
+          victory: result.victory,
+          levelsCleared: result.levelsCleared,
+          hp: result.heroesFinalState[0]?.hp ?? 0,
+          initialHp,
+        })
+      }
+      const wins = outcomes.filter(outcome => outcome.victory).length
+      results.push({
+        class: heroClass.slug,
+        wins,
+        runs: outcomes.length,
+        averageLevelsCleared: Number((outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length).toFixed(2)),
+        deaths: outcomes.filter(outcome => outcome.hp <= 0).length,
+        averageHpRemainingPct: Number((outcomes.reduce((sum, outcome) => sum + (outcome.hp / outcome.initialHp) * 100, 0) / outcomes.length).toFixed(1)),
+      })
+    }
+
+    console.info('[early-dungeon-class-balance]', JSON.stringify({
+      dungeon: dungeonSeed.slug,
+      level,
+      recommendedLevel: dungeonSeed.recommendedLevel,
+      results,
+    }))
+    expect(results).toHaveLength(HERO_CLASS_SEEDS.length)
+    expect(results.every(result =>
+      result.runs === randomSeeds.length &&
+      Number.isFinite(result.averageLevelsCleared) &&
+      Number.isFinite(result.averageHpRemainingPct)
     )).toBe(true)
   })
 
