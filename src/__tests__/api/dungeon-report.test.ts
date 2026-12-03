@@ -53,7 +53,10 @@ function mockRun(overrides: Record<string, unknown> = {}) {
       { heroId: "hero-leader", snapshot: { name: "Leader" } },
       { heroId: "hero-member", snapshot: { name: "Former member" } },
     ],
-    postProcessing: { payload: { result: {
+    postProcessing: { payload: { levelUps: [
+      { heroId: "hero-leader", result: { leveledUp: true, levelsGained: 1, newLevel: 2, pointsAwarded: 5, effectiveHpMax: 110, effectiveMpMax: 42 } },
+      { heroId: "hero-member", result: { leveledUp: false, levelsGained: 0, newLevel: 1, pointsAwarded: 0, effectiveHpMax: 90, effectiveMpMax: 30 } },
+    ], result: {
       epGained: 100, goldGained: 50, fameGained: 12,
       heroesFinalState: [{ id: "hero-leader" }, { id: "hero-member" }],
     } } },
@@ -80,6 +83,7 @@ describe("GET /api/dungeon/report/[id]", () => {
 
     expect(response.status).toBe(200)
     expect(data.fameGained).toBe(12)
+    expect(data.levelUps).toEqual([{ heroId: "hero-leader", name: "Leader", levelsGained: 1, newLevel: 2, pointsAwarded: 5, effectiveHpMax: 110, effectiveMpMax: 42 }])
     expect(data.participantRewards).toEqual([
       { heroId: "hero-leader", name: "Leader", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
       { heroId: "hero-member", name: "Former member", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
