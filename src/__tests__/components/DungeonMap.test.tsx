@@ -57,6 +57,23 @@ describe('DungeonMap', () => {
     expect(screen.getByText('🏛️')).toBeTruthy()
   })
 
+  it('automatically shows the first available dungeon when the map opens', async () => {
+    const lockedDungeon = { ...mockDungeons[1], levelReq: 3, isRegistered: false }
+    render(
+      <DungeonMap
+        dungeons={[lockedDungeon, mockDungeons[0]]}
+        heroLevel={1}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={vi.fn()}
+      />
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Cueva de Arañas' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Entrar ahora' })).toBeTruthy()
+  })
+
   it('shows detail panel when a dungeon is clicked', () => {
     render(
       <DungeonMap
