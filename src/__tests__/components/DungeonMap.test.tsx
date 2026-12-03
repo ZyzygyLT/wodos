@@ -73,6 +73,43 @@ describe('DungeonMap', () => {
     expect(await screen.findByRole('heading', { name: 'Ruinas Abandonadas' })).toBeTruthy()
   })
 
+  it('does not prioritize a quest dungeon while it is locked', () => {
+    render(
+      <DungeonMap
+        dungeons={mockDungeons}
+        heroLevel={1}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={vi.fn()}
+        questSlugs={new Set(['ruinas-abandonadas'])}
+      />
+    )
+
+    expect(screen.getByRole('heading', { name: 'Cueva de Arañas' })).toBeTruthy()
+  })
+
+  it('prioritizes the active expedition over an active quest on first load', () => {
+    const activeDungeons = mockDungeons.map(dungeon => ({
+      ...dungeon,
+      isRegistered: dungeon.id === 2,
+      activeRunDungeonId: dungeon.id === 2 ? 2 : null,
+    }))
+    render(
+      <DungeonMap
+        dungeons={activeDungeons}
+        heroLevel={5}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={vi.fn()}
+        questSlugs={new Set(['cueva-aranyas'])}
+      />
+    )
+
+    expect(screen.getByRole('heading', { name: 'Ruinas Abandonadas' })).toBeTruthy()
+  })
+
   it('automatically shows the first available dungeon when the map opens', async () => {
     const lockedDungeon = { ...mockDungeons[1], levelReq: 3, isRegistered: false }
     render(
