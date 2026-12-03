@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, useMemo } from "react"
+import { useEffect, useRef, useState, useMemo } from "react"
 
 interface DungeonNode {
   id: number; slug: string; name: string; icon: string
@@ -147,6 +147,17 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
   const [diffFilter, setDiffFilter] = useState("all")
   const [levelMin, setLevelMin] = useState("")
   const [levelMax, setLevelMax] = useState("")
+
+  useEffect(() => {
+    if (selected && dungeons.some(dungeon => dungeon.id === selected.id)) return
+
+    const activeRunDungeon = dungeons.find(dungeon => dungeon.activeRunDungeonId === dungeon.id)
+    const firstAvailableDungeon = dungeons.find(dungeon =>
+      !dungeon.slug.startsWith("clan-dungeon-") && dungeon.levelReq <= heroLevel
+    )
+
+    setSelected(activeRunDungeon ?? firstAvailableDungeon ?? dungeons[0] ?? null)
+  }, [dungeons, heroLevel, selected])
 
   const POSITIONS = useMemo(() => computePositions(dungeons), [dungeons])
   const PATHS = useMemo(() => computePaths(dungeons), [dungeons])
