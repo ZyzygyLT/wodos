@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from '../src/generated/prisma'
-import { BOSQUE_OSCURO_SEED, STARTER_ENEMY_SEEDS } from '../src/lib/game-data/starter-dungeon-seed'
+import { BOSQUE_OSCURO_SEED, CUEVAS_OLVIDADAS_SEED, RUINAS_ANCESTRALES_SEED, STARTER_ENEMY_SEEDS } from '../src/lib/game-data/starter-dungeon-seed'
 import { EARLY_ENEMY_SEEDS, LATE_GAME_ENEMY_SEEDS, LATE_GAME_DUNGEON_SEEDS } from '../src/lib/game-data/late-game-dungeon-seed'
 import { ENEMY_SKILL_LOADOUTS, ENEMY_DEFENSE_SKILL_CLASS, getEnemySkillLoadout } from '../src/lib/game-data/enemy-skill-loadouts'
 import { ENEMY_SKILL_SEEDS } from '../src/lib/game-data/enemy-skill-seed'
@@ -311,35 +311,18 @@ async function seedEarlyDungeons(itemSlugMap: Record<string, number>) {
       })),
     },
     {
-      slug: 'cuevas-olvidadas', name: 'Cuevas Olvidadas', icon: '🕳️', region: 'Valdheim',
-      description: 'Cuevas profundas llenas de criaturas de las sombras.', lore: 'Antiguo refugio de bandidos.',
-      levelReq: 2, recommendedLevel: 4, difficulty: 2, difficultyLabel: 'Normal', epReward: 35, goldReward: 80, fameReward: 3,
-      levels: [
-        { number: 1, locationName: 'Entrada de la Cueva', enemies: [{ id: 3, count: 2, pos: 'front' }], epReward: 10, goldReward: 25 },
-        { number: 2, locationName: 'Cámaras Internas', enemies: [{ id: 3, count: 2, pos: 'front' }, { id: 4, count: 1, pos: 'front' }], epReward: 12, goldReward: 30 },
-        { number: 3, locationName: 'Santuario Olvidado', enemies: [{ id: 4, count: 2, pos: 'front' }, { id: 3, count: 1, pos: 'front' }], epReward: 13, goldReward: 25 },
-      ],
-      lootTable: [
-        { chance: 0.4, itemId: _i('pocion-vida'), minQty: 2, maxQty: 3 },
-        { chance: 0.25, itemId: _i('collar-huesos'), minQty: 1, maxQty: 1 },
-        { chance: 0.1, itemId: _i('cinturon-cuero'), minQty: 1, maxQty: 1 },
-      ],
+      ...CUEVAS_OLVIDADAS_SEED,
+      lootTable: CUEVAS_OLVIDADAS_SEED.lootTable.map(({ itemSlug, ...drop }) => ({
+        ...drop,
+        itemId: _i(itemSlug),
+      })),
     },
     {
-      slug: 'ruinas-ancestrales', name: 'Ruinas Ancestrales', icon: '🏛️', region: 'Valdheim',
-      description: 'Restos de una civilización antigua.', lore: 'Se dice que guarda tesoros inimaginables.',
-      levelReq: 4, recommendedLevel: 6, difficulty: 3, difficultyLabel: 'Difícil', epReward: 50, goldReward: 120, fameReward: 5,
-      levels: [
-        { number: 1, locationName: 'Patio de las Ruinas', enemies: [{ id: 5, count: 2, pos: 'front' }], epReward: 15, goldReward: 35 },
-        { number: 2, locationName: 'Sala Principal', enemies: [{ id: 5, count: 2, pos: 'front' }, { id: 6, count: 1, pos: 'rear' }], epReward: 17, goldReward: 45 },
-        { number: 3, locationName: 'Cripta del Rey', enemies: [{ id: 6, count: 2, pos: 'rear' }, { id: 5, count: 1, pos: 'front' }], epReward: 18, goldReward: 40 },
-      ],
-      lootTable: [
-        { chance: 0.5, itemId: _i('pocion-vida'), minQty: 2, maxQty: 4 },
-        { chance: 0.2, itemId: _i('brazales-cuero'), minQty: 1, maxQty: 1 },
-        { chance: 0.1, itemId: _i('cota-malla'), minQty: 1, maxQty: 1 },
-        { chance: 0.05, itemId: _i('anillo-poder'), minQty: 1, maxQty: 1 },
-      ],
+      ...RUINAS_ANCESTRALES_SEED,
+      lootTable: RUINAS_ANCESTRALES_SEED.lootTable.map(({ itemSlug, ...drop }) => ({
+        ...drop,
+        itemId: _i(itemSlug),
+      })),
     },
   ]
   for (const d of dungeons) {
