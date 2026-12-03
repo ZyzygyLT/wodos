@@ -580,7 +580,7 @@ async function seedQuests(itemSlugMap: Record<string, number>) {
       levelReq: 2, chainNext: 'bosque-profundo',
     },
     {
-      slug: 'bosque-profundo', name: 'Bosque Profundo', type: 'main' as const,
+      slug: 'bosque-profundo', name: 'Secretos de las Ruinas', type: 'main' as const,
       description: 'Explora las Ruinas Ancestrales.', npcName: 'Guardia', npcDialog: 'Hay ruinas peligrosas al este.',
       objectives: [{ id: 'dungeon_ruinas', type: 'dungeon_complete' as const, dungeonSlug: 'ruinas-ancestrales', required: 1 }], rewards: { gold: 200, ep: 100, items: ['collar-huesos'] },
       levelReq: 4, chainNext: 'torre-mago',
