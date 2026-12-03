@@ -313,7 +313,7 @@ async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext, fa
   }
   if (kills > 0) {
     await runPostRunEffect(failures, 'kill quest progress', heroId, () =>
-      updateQuestProgress(heroId, { type: 'total_kills', kills, sourceRunId: runId })
+      updateQuestProgress(heroId, { type: 'total_kills', dungeonSlug: dungeon.slug, kills, sourceRunId: runId })
     )
   }
   await runPostRunEffect(failures, 'experience quest progress', heroId, () =>
