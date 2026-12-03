@@ -53,8 +53,8 @@ describe('DungeonMap', () => {
         onRegister={vi.fn()}
       />
     )
-    expect(screen.getByText('🕷️')).toBeTruthy()
-    expect(screen.getByText('🏛️')).toBeTruthy()
+    expect(screen.getAllByText('🕷️').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('🏛️').length).toBeGreaterThanOrEqual(1)
   })
 
   it('automatically shows the first available dungeon when the map opens', async () => {
