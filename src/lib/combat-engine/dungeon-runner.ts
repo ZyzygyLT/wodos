@@ -56,6 +56,7 @@ import { executeEnemyTurnPipeline, executeHeroTurnPipeline } from '../../engine/
 import { resolveStatusApplication, shouldApplyControlStatus } from '../../engine/core/effects/status-application'
 import { applyStatModifiers, applyStatModifiersToRecord, statRecordToFlatModifiers, type StatModifier } from '../../engine/core/stats/stat-modifier'
 import { applyInitiativeSkillModifiers, calculateEffectiveResourceMaxima } from '../../engine/core/stats/derived-stats'
+import { splitIntegerReward } from '../reward-distribution'
 
 // ─── TIPOS DE ENTRADA ─────────────────────────────────────────────────────────
 
@@ -2558,7 +2559,9 @@ function scaleEnemiesToParty(dungeon: DungeonData, heroes: HeroData[]): void {
     heroes.map(hero => hero.level)
   )
   const difficultyMod = calculateDungeonDifficultyMultiplier(dungeon.difficulty)
-  for (const lvl of dungeon.levels) {
+  const fameRewardsByLevel = splitIntegerReward(dungeon.fameReward, dungeon.levels.length)
+
+  for (const [levelIndex, lvl] of dungeon.levels.entries()) {
     lvl.enemies = lvl.enemies.map(e => scaleEnemy(e, effectiveLevel, difficultyMod, dungeon.growthFactor))
   }
 }
@@ -3089,7 +3092,7 @@ export async function runDungeon(
       addLog(log, 'level_complete', totalRounds, lvl.number, 'combat', `✓ Nivel ${lvl.number} completado`)
       epGained += lvlEp
       goldGained += lvlGold
-      fameGained += Math.round(dungeon.fameReward / dungeon.levels.length)
+      fameGained += fameRewardsByLevel[levelIndex] ?? 0
       allLoot.push(...assignLootToHeroes(rollLoot(dungeon.lootTable, random), heroUnits, random))
     } else {
       epGained += lvlEp
