@@ -112,6 +112,26 @@ describe('updateQuestProgress', () => {
     expect(data.progress.o2).toBe(10)
   })
 
+  it('does not advance dungeon-scoped kill objectives in another dungeon', async () => {
+    const objectives = [{ id: 'forest-kills', type: 'total_kills', dungeonSlug: 'bosque-oscuro', required: 3 }]
+    mockDb.heroQuest.findMany.mockResolvedValue([baseHq({ objectives })])
+    mockDb.heroQuest.findUnique.mockResolvedValue(baseHq({ objectives }))
+
+    await updateQuestProgress('hero-1', { type: 'total_kills', dungeonSlug: 'cuevas-olvidadas', kills: 3 })
+
+    expect(mockDb.heroQuest.update).not.toHaveBeenCalled()
+  })
+
+  it('advances dungeon-scoped kill objectives in their matching dungeon', async () => {
+    const objectives = [{ id: 'forest-kills', type: 'total_kills', dungeonSlug: 'bosque-oscuro', required: 3 }]
+    mockDb.heroQuest.findMany.mockResolvedValue([baseHq({ objectives })])
+    mockDb.heroQuest.findUnique.mockResolvedValue(baseHq({ objectives }))
+
+    await updateQuestProgress('hero-1', { type: 'total_kills', dungeonSlug: 'bosque-oscuro', kills: 2 })
+
+    expect(getUpdateData().progress['forest-kills']).toBe(2)
+  })
+
   it('completes quest via transaction when all objectives are done', async () => {
     mockDb.heroQuest.findMany.mockResolvedValue([baseHq({
       objectives: [{ id: 'o1', type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas', required: 1 }],
