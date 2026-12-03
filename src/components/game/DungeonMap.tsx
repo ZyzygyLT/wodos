@@ -153,11 +153,17 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
 
   const dungeonMap = new Map(dungeons.map(d => [d.id, d]))
   const activeRunDungeon = dungeons.find(dungeon => dungeon.activeRunDungeonId === dungeon.id)
+  const questAvailableDungeon = dungeons.find(dungeon =>
+    questSlugs?.has(dungeon.slug) &&
+    !dungeon.slug.startsWith("clan-dungeon-") &&
+    dungeon.levelReq <= heroLevel
+  )
   const firstAvailableDungeon = dungeons.find(dungeon =>
     !dungeon.slug.startsWith("clan-dungeon-") && dungeon.levelReq <= heroLevel
   )
   const selected = (selectedId == null ? undefined : dungeonMap.get(selectedId))
     ?? activeRunDungeon
+    ?? questAvailableDungeon
     ?? firstAvailableDungeon
     ?? dungeons[0]
     ?? null
