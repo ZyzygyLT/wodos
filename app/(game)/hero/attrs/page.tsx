@@ -2,7 +2,7 @@
 
 import logger from "@/lib/logger"
 
-import { useEffect, useState, useCallback } from "react"
+import { Suspense, useEffect, useState, useCallback } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 
 const VALID_ATTRS = [
@@ -27,7 +27,7 @@ const ATTR_DESC: Record<string, string> = {
   wi: "MP máximo, resistencia mágica",
 }
 
-export default function HeroAttrsPage() {
+function HeroAttrsContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const isOnboarding = searchParams.get("onboarding") === "1"
@@ -255,5 +255,14 @@ export default function HeroAttrsPage() {
         </div>
       )}
     </div>
+  )
+}
+
+
+export default function HeroAttrsPage() {
+  return (
+    <Suspense fallback={<div role="status" className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400">Cargando atributos...</div>}>
+      <HeroAttrsContent />
+    </Suspense>
   )
 }
