@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useMemo } from "react"
+import { useRef, useState, useMemo } from "react"
 
 interface DungeonNode {
   id: number; slug: string; name: string; icon: string
@@ -139,7 +139,7 @@ function hasBonus(upgrades: { upgradeId: string; tier: number }[] | undefined, i
 }
 
 export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfiles, onSelectProfile, onRegister, clanUpgrades, groups, selectedGroupId, onSelectGroup, onCreateGroup, questSlugs }: Readonly<Props>) {
-  const [selected, setSelected] = useState<(DungeonNode & { profiles: Profile[] }) | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
   const [profileDropdown, setProfileDropdown] = useState<number | null>(null)
   const [groupDropdown, setGroupDropdown] = useState(false)
   const [enterLoading, setEnterLoading] = useState<number | null>(null)
@@ -148,21 +148,19 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
   const [levelMin, setLevelMin] = useState("")
   const [levelMax, setLevelMax] = useState("")
 
-  useEffect(() => {
-    if (selected && dungeons.some(dungeon => dungeon.id === selected.id)) return
-
-    const activeRunDungeon = dungeons.find(dungeon => dungeon.activeRunDungeonId === dungeon.id)
-    const firstAvailableDungeon = dungeons.find(dungeon =>
-      !dungeon.slug.startsWith("clan-dungeon-") && dungeon.levelReq <= heroLevel
-    )
-
-    setSelected(activeRunDungeon ?? firstAvailableDungeon ?? dungeons[0] ?? null)
-  }, [dungeons, heroLevel, selected])
-
   const POSITIONS = useMemo(() => computePositions(dungeons), [dungeons])
   const PATHS = useMemo(() => computePaths(dungeons), [dungeons])
 
   const dungeonMap = new Map(dungeons.map(d => [d.id, d]))
+  const activeRunDungeon = dungeons.find(dungeon => dungeon.activeRunDungeonId === dungeon.id)
+  const firstAvailableDungeon = dungeons.find(dungeon =>
+    !dungeon.slug.startsWith("clan-dungeon-") && dungeon.levelReq <= heroLevel
+  )
+  const selected = (selectedId == null ? undefined : dungeonMap.get(selectedId))
+    ?? activeRunDungeon
+    ?? firstAvailableDungeon
+    ?? dungeons[0]
+    ?? null
   const showLootPreview = hasBonus(clanUpgrades, "cartography", 2)
   const showBossReveal = hasBonus(clanUpgrades, "cartography", 3)
 
@@ -264,7 +262,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
               return (
                 <g key={d.id}
                   transform={`translate(${pos.x - 36},${pos.y - 24})`}
-                  onClick={() => visible && setSelected(d)}
+                  onClick={() => visible && setSelectedId(d.id)}
                   style={{ cursor: visible ? "pointer" : "default", opacity: nodeOpacity(locked, visible) }}
                 >
                   <rect width={72} height={48} rx={8}
