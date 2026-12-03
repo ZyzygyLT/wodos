@@ -10,6 +10,7 @@ const mockDb = {
   },
   hero: {
     findFirst: vi.fn(),
+    findUnique: vi.fn(),
     update: vi.fn(),
   },
   quest: { findUnique: vi.fn() },
@@ -57,6 +58,7 @@ beforeEach(() => {
   mockDb.$transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) => callback(mockDb))
   mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
   mockDb.hero.findFirst.mockResolvedValue({ userId: 'user-1' })
+  mockDb.hero.findUnique.mockResolvedValue({ level: 1 })
   mockDb.quest.findUnique.mockResolvedValue(null)
 })
 
@@ -188,6 +190,62 @@ describe('updateQuestProgress', () => {
       2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: 'hq-1' },
     )
     expect(mockDb.quest.findUnique).toHaveBeenCalledWith({ where: { slug: 'follow-up-quest' } })
+    expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
+      where: { heroId_questId: { heroId: 'hero-1', questId: 'q-2' } },
+      update: {},
+      create: { heroId: 'hero-1', questId: 'q-2', progress: { 'next-objective': 0 } },
+    })
+  })
+
+  it('does not auto-activate a chained quest before its level requirement', async () => {
+    const completedQuest = {
+      ...baseQuest,
+      chainNext: 'follow-up-quest',
+      objectives: [{ id: 'o1', type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas', required: 1 }],
+    }
+    const nextQuest = {
+      id: 'q-2',
+      levelReq: 2,
+      objectives: [{ id: 'next-objective', type: 'total_kills', required: 5 }],
+    }
+    mockDb.heroQuest.findMany.mockResolvedValue([baseHq({ objectives: completedQuest.objectives })])
+    mockDb.heroQuest.findUnique.mockResolvedValue({ ...baseHq({ progress: { o1: 0 } }), quest: completedQuest })
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.heroQuest.update.mockResolvedValue({})
+    mockDb.hero.update.mockResolvedValue({})
+    mockDb.quest.findUnique.mockResolvedValue(nextQuest)
+    mockDb.hero.findUnique.mockResolvedValue({ level: 1 })
+
+    await updateQuestProgress('hero-1', { type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas' })
+
+    expect(mockDb.hero.findUnique).toHaveBeenCalledWith({
+      where: { id: 'hero-1' },
+      select: { level: true },
+    })
+    expect(mockDb.heroQuest.upsert).not.toHaveBeenCalled()
+  })
+
+  it('auto-activates a chained quest once its level requirement is met', async () => {
+    const completedQuest = {
+      ...baseQuest,
+      chainNext: 'follow-up-quest',
+      objectives: [{ id: 'o1', type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas', required: 1 }],
+    }
+    const nextQuest = {
+      id: 'q-2',
+      levelReq: 2,
+      objectives: [{ id: 'next-objective', type: 'total_kills', required: 5 }],
+    }
+    mockDb.heroQuest.findMany.mockResolvedValue([baseHq({ objectives: completedQuest.objectives })])
+    mockDb.heroQuest.findUnique.mockResolvedValue({ ...baseHq({ progress: { o1: 0 } }), quest: completedQuest })
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.heroQuest.update.mockResolvedValue({})
+    mockDb.hero.update.mockResolvedValue({})
+    mockDb.quest.findUnique.mockResolvedValue(nextQuest)
+    mockDb.hero.findUnique.mockResolvedValue({ level: 2 })
+
+    await updateQuestProgress('hero-1', { type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas' })
+
     expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
       where: { heroId_questId: { heroId: 'hero-1', questId: 'q-2' } },
       update: {},
