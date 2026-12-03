@@ -57,6 +57,22 @@ describe('DungeonMap', () => {
     expect(screen.getAllByText('🏛️').length).toBeGreaterThanOrEqual(1)
   })
 
+  it('prioritizes an available dungeon required by an active quest on first load', async () => {
+    render(
+      <DungeonMap
+        dungeons={mockDungeons}
+        heroLevel={5}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={vi.fn()}
+        questSlugs={new Set(['ruinas-abandonadas'])}
+      />
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Ruinas Abandonadas' })).toBeTruthy()
+  })
+
   it('automatically shows the first available dungeon when the map opens', async () => {
     const lockedDungeon = { ...mockDungeons[1], levelReq: 3, isRegistered: false }
     render(
