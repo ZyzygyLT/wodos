@@ -569,7 +569,15 @@ async function seedQuests(itemSlugMap: Record<string, number>) {
       slug: 'primer-paso', name: 'Primer Paso', type: 'main' as const,
       description: 'Derrota 3 criaturas en el Bosque Oscuro.', npcName: 'Aldeano', npcDialog: '¡Las criaturas del bosque nos están atacando! Ayúdanos.',
       objectives: [{ id: 'kill_forest_creatures', type: 'total_kills' as const, dungeonSlug: 'bosque-oscuro', required: 3 }], rewards: { gold: 100, ep: 50, items: ['pocion-vida'] },
-      levelReq: 1, chainNext: 'bosque-profundo',
+      levelReq: 1, chainNext: 'ecos-bajo-valdheim',
+    },
+    {
+      slug: 'ecos-bajo-valdheim', name: 'Ecos bajo Valdheim', type: 'main' as const,
+      description: 'Explora las Cuevas Olvidadas y descubre qué amenaza se oculta bajo Valdheim.',
+      npcName: 'Explorador', npcDialog: 'Los rastros de las criaturas del bosque conducen a unas cuevas al norte. Investiga qué ocurre allí.',
+      objectives: [{ id: 'dungeon_cuevas', type: 'dungeon_complete' as const, dungeonSlug: 'cuevas-olvidadas', required: 1 }],
+      rewards: { gold: 120, ep: 75, items: ['collar-huesos'] },
+      levelReq: 2, chainNext: 'bosque-profundo',
     },
     {
       slug: 'bosque-profundo', name: 'Bosque Profundo', type: 'main' as const,
@@ -605,6 +613,8 @@ async function seedQuests(itemSlugMap: Record<string, number>) {
         npcName: q.npcName,
         npcDialog: q.npcDialog,
         objectives: q.objectives as Prisma.InputJsonValue,
+        levelReq: q.levelReq,
+        chainNext: q.chainNext,
       },
       create: q,
     })
