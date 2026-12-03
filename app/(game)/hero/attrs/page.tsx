@@ -34,6 +34,11 @@ export default function HeroAttrsPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [spending, setSpending] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [isOnboarding, setIsOnboarding] = useState(false)
+
+  useEffect(() => {
+    setIsOnboarding(new URLSearchParams(window.location.search).get("onboarding") === "1")
+  }, [])
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3000) }
 
@@ -184,6 +189,14 @@ export default function HeroAttrsPage() {
         </div>
       )}
 
+      {isOnboarding && (
+        <section className="rounded-xl border border-amber-700/50 bg-amber-950/30 p-5 space-y-2">
+          <h1 className="text-lg font-bold text-amber-300">Prepará a tu héroe para su primera expedición</h1>
+          <p className="text-sm text-gray-300">Tenés {hero.freeAttrPoints} puntos de atributo libres. Podés distribuirlos ahora según tu estilo de juego; no hace falta gastarlos todos para continuar.</p>
+          <p className="text-xs text-gray-400">Constitución aumenta la supervivencia; Agilidad mejora la defensa y la evasión; Inteligencia favorece el poder mágico; Destreza ayuda con precisión, críticos e iniciativa. Revisá las descripciones de cada atributo antes de elegir.</p>
+        </section>
+      )}
+
       {/* Header */}
       <div className="bg-gray-900 rounded-xl border border-gray-800 p-6">
         <h2 className="text-xl font-bold">📊 Atributos de {hero.name}</h2>
@@ -236,6 +249,15 @@ export default function HeroAttrsPage() {
         <p>⬅️ -1 retira primero la inversión más reciente y devuelve exactamente su origen: puntos gratis o EP.</p>
         <p>🔒 Los puntos anteriores al registro de inversiones no se reembolsan, porque no es posible verificar su procedencia.</p>
       </div>
+
+      {isOnboarding && (
+        <div className="flex justify-end">
+          <button type="button" onClick={() => router.push("/dungeon")}
+            className="rounded-lg bg-yellow-500 px-5 py-3 font-bold text-black transition hover:bg-yellow-400">
+            Continuar al mapa de mazmorras →
+          </button>
+        </div>
+      )}
     </div>
   )
 }
