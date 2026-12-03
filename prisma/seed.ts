@@ -567,8 +567,8 @@ async function seedQuests(itemSlugMap: Record<string, number>) {
   const quests = [
     {
       slug: 'primer-paso', name: 'Primer Paso', type: 'main' as const,
-      description: 'Derrota 3 lobos en el Bosque Oscuro.', npcName: 'Aldeano', npcDialog: '¡Los lobos nos están atacando! Ayúdanos.',
-      objectives: [{ id: 'kill_wolves', type: 'total_kills' as const, required: 3 }], rewards: { gold: 100, ep: 50, items: ['pocion-vida'] },
+      description: 'Derrota 3 criaturas en el Bosque Oscuro.', npcName: 'Aldeano', npcDialog: '¡Las criaturas del bosque nos están atacando! Ayúdanos.',
+      objectives: [{ id: 'kill_forest_creatures', type: 'total_kills' as const, dungeonSlug: 'bosque-oscuro', required: 3 }], rewards: { gold: 100, ep: 50, items: ['pocion-vida'] },
       levelReq: 1, chainNext: 'bosque-profundo',
     },
     {
@@ -584,9 +584,9 @@ async function seedQuests(itemSlugMap: Record<string, number>) {
       levelReq: 6, chainNext: null,
     },
     {
-      slug: 'cazador-lobos', name: 'Cazador de Lobos', type: 'daily' as const,
-      description: 'Derrota 10 lobos.', npcName: 'Cazador', npcDialog: 'Siempre hay demasiados lobos.',
-      objectives: [{ id: 'kill_lobos', type: 'total_kills' as const, required: 10 }], rewards: { gold: 50, ep: 25 },
+      slug: 'cazador-lobos', name: 'Cazador del Bosque', type: 'daily' as const,
+      description: 'Derrota 10 criaturas en el Bosque Oscuro.', npcName: 'Cazador', npcDialog: 'Las criaturas del bosque no dejan de acercarse al camino.',
+      objectives: [{ id: 'kill_forest_creatures', type: 'total_kills' as const, dungeonSlug: 'bosque-oscuro', required: 10 }], rewards: { gold: 50, ep: 25 },
       levelReq: 1, isRepeatable: true, resetHours: 24, chainNext: null,
     },
     {
