@@ -115,7 +115,10 @@ export default function QuestsPage() {
     } else {
       setMessage(`❌ ${data.error}`)
       }
-    } catch { setClaiming(null) }
+    } catch {
+      setClaiming(null)
+      setMessage("❌ Error de conexión al reclamar la recompensa. Podés volver a intentarlo.")
+    }
   }
 
   if (!hero) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
