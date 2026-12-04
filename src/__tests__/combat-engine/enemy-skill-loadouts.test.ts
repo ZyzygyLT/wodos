@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
+import { CUEVAS_OLVIDADAS_SEED, STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
 import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
 import {
   ENEMY_SKILL_LOADOUTS,
@@ -27,6 +27,16 @@ describe('seeded enemy skill loadouts', () => {
     ].sort()
 
     expect(Object.keys(ENEMY_SKILL_LOADOUTS).sort()).toEqual(seededNames)
+  })
+
+  it('preserves the cave bats center formation behind the front-line scorpions', () => {
+    for (const level of CUEVAS_OLVIDADAS_SEED.levels) {
+      const bats = level.enemies.find(enemy => enemy.id === 3)
+      expect(bats?.pos).toBe('center')
+    }
+
+    expect(CUEVAS_OLVIDADAS_SEED.levels[1].enemies.find(enemy => enemy.id === 4)?.pos).toBe('front')
+    expect(CUEVAS_OLVIDADAS_SEED.levels[2].enemies.find(enemy => enemy.id === 4)?.pos).toBe('front')
   })
 
   it('references only offensive skills present in the class-independent enemy skill seed', () => {
