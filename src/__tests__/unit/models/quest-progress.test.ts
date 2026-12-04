@@ -13,6 +13,8 @@ const mockDb = {
     findUnique: vi.fn(),
     update: vi.fn(),
   },
+  item: { findMany: vi.fn() },
+  heroItem: { createMany: vi.fn() },
   quest: { findUnique: vi.fn() },
   dungeonRunRewardGrant: { create: vi.fn() },
   faction: { findUnique: vi.fn() },
@@ -59,6 +61,8 @@ beforeEach(() => {
   mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
   mockDb.hero.findFirst.mockResolvedValue({ userId: 'user-1' })
   mockDb.hero.findUnique.mockResolvedValue({ level: 1 })
+  mockDb.item.findMany.mockResolvedValue([{ id: 42, slug: 'pocion-vida' }])
+  mockDb.heroItem.createMany.mockResolvedValue({ count: 1 })
   mockDb.quest.findUnique.mockResolvedValue(null)
 })
 
@@ -73,7 +77,7 @@ describe('updateQuestProgress', () => {
       { id: 'o1', type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas', required: 1 },
       { id: 'o2', type: 'total_kills', required: 50 },
     ],
-    rewards: { ep: 100, gold: 50, fame: 10 },
+    rewards: { ep: 100, gold: 50, fame: 10, items: ['pocion-vida'] },
   }
 
   const baseHq = (overrides?: { progress?: Record<string, number>; objectives?: any[] }) => ({
@@ -134,6 +138,34 @@ describe('updateQuestProgress', () => {
     expect(getUpdateData().progress['forest-kills']).toBe(2)
   })
 
+  it('grants item rewards atomically when an event completes a quest', async () => {
+    const objectives = [{ id: 'forest-kills', type: 'total_kills', dungeonSlug: 'bosque-oscuro', required: 3 }]
+    const heroQuest = baseHq({ objectives })
+    mockDb.heroQuest.findMany.mockResolvedValue([heroQuest])
+    mockDb.heroQuest.findUnique.mockResolvedValue(heroQuest)
+    mockDb.hero.update.mockResolvedValue({})
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
+
+    await updateQuestProgress('hero-1', {
+      type: 'total_kills', dungeonSlug: 'bosque-oscuro', kills: 3, sourceRunId: 'run-first-step',
+    })
+
+    expect(mockDb.item.findMany).toHaveBeenCalledWith({
+      where: { slug: { in: ['pocion-vida'] } },
+      select: { id: true, slug: true },
+    })
+    expect(mockDb.heroItem.createMany).toHaveBeenCalledWith({
+      data: [{ heroId: 'hero-1', itemId: 42 }],
+    })
+    expect(mockDb.heroQuest.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'hq-1', status: 'active' },
+      data: expect.objectContaining({ status: 'completed' }),
+    }))
+    expect(mockDb.dungeonRunRewardGrant.create).toHaveBeenCalledWith({
+      data: { runId: 'run-first-step', heroId: 'hero-1', kind: 'quest_progress:hq-1:total_kills' },
+    })
+  })
+
   it('completes quest via transaction when all objectives are done', async () => {
     mockDb.heroQuest.findMany.mockResolvedValue([baseHq({
       objectives: [{ id: 'o1', type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas', required: 1 }],
@@ -162,6 +194,9 @@ describe('updateQuestProgress', () => {
         data: expect.objectContaining({ status: 'completed' }),
       })
     )
+    expect(mockDb.heroItem.createMany).toHaveBeenCalledWith({
+      data: [{ heroId: 'hero-1', itemId: 42 }],
+    })
   })
 
   it('applies faction reputation and starts the next quest in the reward transaction', async () => {
@@ -326,6 +361,9 @@ describe('updateQuestProgress', () => {
         fame: { increment: 10 },
       }),
     }))
+    expect(mockDb.heroItem.createMany).toHaveBeenCalledWith({
+      data: [{ heroId: 'hero-1', itemId: 42 }],
+    })
     expect(mockApplyLevelUpInTransaction).toHaveBeenCalledWith(mockDb, 'hero-1')
     expect(mockAdjustRepInTransaction).toHaveBeenCalledWith(
       mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
