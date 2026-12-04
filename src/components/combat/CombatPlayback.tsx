@@ -192,7 +192,7 @@ export function CombatPlayback({ result, dungeonName, onFinish, showRewards = tr
           Siguiente ▶
         </button>
         <button
-          onClick={() => goTo(totalSteps - 1)}
+          onClick={() => { goTo(totalSteps - 1); setPlaying(false) }}
           className="px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 transition disabled:opacity-30"
           disabled={isLast}
         >
