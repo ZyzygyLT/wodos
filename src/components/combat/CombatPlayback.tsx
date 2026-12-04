@@ -185,7 +185,11 @@ export function CombatPlayback({ result, dungeonName, onFinish, showRewards = tr
           {playing ? "⏸ Pausa" : "▶ Reanudar"}
         </button>
         <button
-          onClick={() => goTo(currentIndex + 1)}
+          onClick={() => {
+            const nextIndex = currentIndex + 1
+            goTo(nextIndex)
+            if (nextIndex >= totalSteps - 1) setPlaying(false)
+          }}
           className="px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 transition disabled:opacity-30"
           disabled={isLast}
         >
