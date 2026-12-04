@@ -187,6 +187,9 @@ export default function QuestsPage() {
                       {q.rewards?.gold > 0 && <span>💰 {q.rewards.gold} oro</span>}
                       {q.rewards?.fame > 0 && <span>🏆 {q.rewards.fame} fama</span>}
                       {q.chainNext && <span className="text-purple-400">🔗 Tiene continuación</span>}
+                      {q.rewardItems?.map((item: { slug: string; name: string; icon: string }) => (
+                        <span key={item.slug}>🎁 {item.icon} {item.name}</span>
+                      ))}
                     </div>
 
                     {/* Claim button */}
@@ -225,6 +228,9 @@ export default function QuestsPage() {
                       {q.rewards?.ep > 0 && <span>⭐ {q.rewards.ep} EP</span>}
                       {q.rewards?.gold > 0 && <span>💰 {q.rewards.gold} oro</span>}
                       {q.rewards?.fame > 0 && <span>🏆 {q.rewards.fame} fama</span>}
+                      {q.rewardItems?.map((item: { slug: string; name: string; icon: string }) => (
+                        <span key={item.slug}>🎁 {item.icon} {item.name}</span>
+                      ))}
                     </div>
 
                     <button onClick={() => acceptQuest(q.slug)} disabled={accepting === q.slug}
