@@ -66,9 +66,9 @@ export const CUEVAS_OLVIDADAS_SEED = {
   goldReward: 80,
   fameReward: 3,
   levels: [
-    { number: 1, locationName: 'Entrada de la Cueva', enemies: [{ id: 3, count: 2, pos: 'front' }], epReward: 10, goldReward: 25 },
-    { number: 2, locationName: 'Cámaras Internas', enemies: [{ id: 3, count: 2, pos: 'front' }, { id: 4, count: 1, pos: 'front' }], epReward: 12, goldReward: 30 },
-    { number: 3, locationName: 'Santuario Olvidado', enemies: [{ id: 4, count: 2, pos: 'front' }, { id: 3, count: 1, pos: 'front' }], epReward: 13, goldReward: 25 },
+    { number: 1, locationName: 'Entrada de la Cueva', enemies: [{ id: 3, count: 2, pos: 'center' }], epReward: 10, goldReward: 25 },
+    { number: 2, locationName: 'Cámaras Internas', enemies: [{ id: 3, count: 2, pos: 'center' }, { id: 4, count: 1, pos: 'front' }], epReward: 12, goldReward: 30 },
+    { number: 3, locationName: 'Santuario Olvidado', enemies: [{ id: 4, count: 2, pos: 'front' }, { id: 3, count: 1, pos: 'center' }], epReward: 13, goldReward: 25 },
   ],
   lootTable: [
     { chance: 0.4, itemSlug: 'pocion-vida', minQty: 2, maxQty: 3 },
