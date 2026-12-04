@@ -3,8 +3,10 @@
 import type { DetailedAction } from "@/lib/combat-engine/dungeon-runner"
 import { DAMAGE_ICONS, RESULT_ICONS, RESULT_COLORS } from "./constants"
 
-function targetLabel(multiTarget: boolean, targetName: string | undefined) {
-  if (multiTarget) return <span className="text-gray-500"> contra todos los enemigos</span>
+function targetLabel(multiTarget: boolean, targetName: string | undefined, isEnemy = false) {
+  if (multiTarget) {
+    return <span className="text-gray-500"> contra {isEnemy ? "todos los héroes" : "todos los enemigos"}</span>
+  }
   if (targetName) return <span className="text-gray-500"> contra {targetName}</span>
   return null
 }
@@ -207,7 +209,7 @@ function Narrative({ a, isEnemy }: Readonly<{ a: DetailedAction; isEnemy?: boole
               <span> con una fuerza de <span className="font-bold text-violet-400">{roll}</span></span>
             )}
             {isCrit && <span className="text-purple-400 font-bold ml-1">★ CRÍTICO</span>}
-            {targetLabel(multiTarget, a.targetName)}
+            {targetLabel(multiTarget, a.targetName, isEnemy)}
           </p>
         )}
 
