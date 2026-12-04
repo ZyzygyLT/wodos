@@ -89,7 +89,7 @@ export default function QuestsPage() {
       setClaiming(null)
       const data = await res.json()
       if (res.ok) {
-        const rewardItems = quests.active.find((hq: any) => hq.quest.id === questId)?.quest.rewardItems ?? []
+        const rewardItems = quests.active.find(hq => hq.quest.id === questId)?.quest.rewardItems ?? []
         const itemCounts = new Map<string, { name: string; icon: string; count: number }>()
         for (const item of rewardItems as { slug: string; name: string; icon: string }[]) {
           const existing = itemCounts.get(item.slug)
