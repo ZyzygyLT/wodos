@@ -127,7 +127,7 @@ describe("CombatPlayback", () => {
 
     expect(screen.getByText("¡Victoria!")).toBeTruthy()
     expect(screen.getByText("🔄 Repetir")).toBeTruthy()
-    expect(screen.getByText("▶ Reanudar")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "✓ Finalizado" })).toBeDisabled()
   })
 
   it("stops playback and shows the result immediately when advancing to the final round", () => {
@@ -155,6 +155,6 @@ describe("CombatPlayback", () => {
 
     expect(screen.getByText("¡Victoria!")).toBeTruthy()
     expect(screen.getByText("🔄 Repetir")).toBeTruthy()
-    expect(screen.getByText("▶ Reanudar")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "✓ Finalizado" })).toBeDisabled()
   })
 })
