@@ -21,6 +21,7 @@ export default function DungeonPage() {
   const [running, setRunning] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [questSlugs, setQuestSlugs] = useState<Set<string>>(new Set())
+  const [availableMainQuest, setAvailableMainQuest] = useState<{ id: string; slug: string; name: string } | null>(null)
   const { show: toast } = useToast()
   const [showCreateGroup, setShowCreateGroup] = useState(false)
   const [newGroupName, setNewGroupName] = useState("")
@@ -95,7 +96,13 @@ export default function DungeonPage() {
       const questsRes = await fetch("/api/quests")
       if (!questsRes.ok) return
       const questData = await questsRes.json()
-    const slugs = new Set<string>()
+      const nextMainQuest = (questData.available ?? []).find((quest: { type?: string }) => quest.type === "main")
+      setAvailableMainQuest(nextMainQuest ? {
+        id: nextMainQuest.id,
+        slug: nextMainQuest.slug,
+        name: nextMainQuest.name,
+      } : null)
+      const slugs = new Set<string>()
     for (const hq of questData.active ?? []) {
       for (const obj of hq.quest?.objectives ?? []) {
         if (obj.dungeonSlug && (hq.progress?.[obj.id] ?? 0) < (obj.required ?? 1)) {
@@ -396,6 +403,18 @@ export default function DungeonPage() {
           </div>
         )}
 
+        {availableMainQuest && (
+          <section aria-label="Misión principal disponible" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-700/50 bg-amber-950/20 p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">Nueva misión principal</p>
+              <p className="mt-1 text-sm font-semibold text-gray-100">{availableMainQuest.name}</p>
+              <p className="mt-1 text-xs text-gray-400">Aceptala antes de salir para registrar tus objetivos y seguir la historia.</p>
+            </div>
+            <a href="/quests" className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-gray-950 hover:bg-amber-500">
+              Ver misión →
+            </a>
+          </section>
+        )}
         {groupLoadError && (
           <section role="status" aria-live="polite" className="mb-4 rounded-xl border border-amber-800/60 bg-amber-950/30 p-4">
             <p className="text-sm text-amber-200">{groupLoadError}</p>
