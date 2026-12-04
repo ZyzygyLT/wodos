@@ -155,6 +155,6 @@ describe("CombatPlayback", () => {
 
     expect(screen.getByText("¡Victoria!")).toBeTruthy()
     expect(screen.getByText("🔄 Repetir")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "✓ Finalizado" })).toBeDisabled()
+    expect((screen.getByRole("button", { name: "✓ Finalizado" }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
