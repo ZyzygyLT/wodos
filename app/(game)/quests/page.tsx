@@ -89,7 +89,17 @@ export default function QuestsPage() {
       setClaiming(null)
       const data = await res.json()
       if (res.ok) {
-        setMessage(`✅ Quest completada! Recompensa: ${data.rewards.ep} EP, ${data.rewards.gold} oro, ${data.rewards.fame} fama`)
+        const rewardItems = quests.active.find((hq: any) => hq.quest.id === questId)?.quest.rewardItems ?? []
+        const itemCounts = new Map<string, { name: string; icon: string; count: number }>()
+        for (const item of rewardItems as { slug: string; name: string; icon: string }[]) {
+          const existing = itemCounts.get(item.slug)
+          if (existing) existing.count += 1
+          else itemCounts.set(item.slug, { name: item.name, icon: item.icon, count: 1 })
+        }
+        const itemSummary = [...itemCounts.values()]
+          .map(item => `${item.icon} ${item.name}${item.count > 1 ? ` ×${item.count}` : ""}`)
+          .join(", ")
+        setMessage(`✅ Quest completada! Recompensa: ${data.rewards.ep} EP, ${data.rewards.gold} oro, ${data.rewards.fame} fama${itemSummary ? ` · Objetos: ${itemSummary}` : ""}`)
         if (data.levelUp) setLevelUp(data.levelUp)
         fetchData()
     } else {
