@@ -30,6 +30,32 @@ interface RunReport {
   }>
 }
 
+function groupLootByHero(loot: { itemId: number; qty: number; name: string; heroId?: string; heroName?: string }[]) {
+  const grouped = new Map<string, {
+    heroName: string
+    items: Map<number, { itemId: number; qty: number; name: string }>
+  }>()
+
+  for (const entry of loot) {
+    const heroId = entry.heroId ?? ""
+    let heroLoot = grouped.get(heroId)
+    if (!heroLoot) {
+      heroLoot = { heroName: entry.heroName ?? "—", items: new Map() }
+      grouped.set(heroId, heroLoot)
+    }
+
+    const existing = heroLoot.items.get(entry.itemId)
+    if (existing) existing.qty += entry.qty
+    else heroLoot.items.set(entry.itemId, { itemId: entry.itemId, qty: entry.qty, name: entry.name })
+  }
+
+  return [...grouped.entries()].map(([heroId, heroLoot]) => ({
+    heroId,
+    heroName: heroLoot.heroName,
+    items: [...heroLoot.items.values()],
+  }))
+}
+
 export default function DungeonReport() {
   const params = useParams()
   const router = useRouter()
@@ -261,26 +287,18 @@ export default function DungeonReport() {
           <h2 className="text-sm font-bold text-amber-400/80 mb-4 font-mono tracking-widest uppercase">Botín obtenido</h2>
           {report.loot && report.loot.length > 0 ? (
             <div className="space-y-3">
-              {(() => {
-                const byHero = new Map<string, { heroName: string; items: any[] }>()
-                for (const loot of report.loot) {
-                  const key = loot.heroId ?? ""
-                  if (!byHero.has(key)) byHero.set(key, { heroName: loot.heroName ?? "—", items: [] })
-                  byHero.get(key)!.items.push(loot)
-                }
-                return Array.from(byHero.entries()).map(([heroId, heroLoot]) => (
-                  <div key={heroId}>
-                    <p className="text-xs text-gray-400 font-medium mb-1">🎒 {heroLoot.heroName}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {heroLoot.items.map((loot: any) => (
-                        <span key={loot.name + (loot.qty ?? 1)} className="text-sm bg-gray-800/60 border border-amber-900/20 rounded-lg px-3 py-1.5 text-gray-300">
-                          {loot.name}{loot.qty > 1 ? ` ×${loot.qty}` : ""}
-                        </span>
-                      ))}
-                    </div>
+              {groupLootByHero(report.loot).map(heroLoot => (
+                <div key={heroLoot.heroId}>
+                  <p className="text-xs text-gray-400 font-medium mb-1">🎒 {heroLoot.heroName}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {heroLoot.items.map(loot => (
+                      <span key={loot.itemId} className="text-sm bg-gray-800/60 border border-amber-900/20 rounded-lg px-3 py-1.5 text-gray-300">
+                        {loot.name}{loot.qty > 1 ? ` ×${loot.qty}` : ""}
+                      </span>
+                    ))}
                   </div>
-                ))
-              })()}
+                </div>
+              ))}
             </div>
           ) : (
             <p className="text-sm text-gray-500 text-center py-8">No se obtuvo ningún objeto en esta run.</p>
