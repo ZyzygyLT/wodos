@@ -130,4 +130,31 @@ describe("CombatPlayback", () => {
     expect(screen.getByText("▶ Reanudar")).toBeTruthy()
   })
 
+  it("stops playback and shows the result immediately when advancing to the final round", () => {
+    const result = {
+      victory: true,
+      totalRounds: 2,
+      epGained: 15,
+      goldGained: 5,
+      fameGained: 1,
+      levelReports: [{
+        levelNumber: 1,
+        rounds: [{ roundNumber: 1 }, { roundNumber: 2 }],
+      }],
+    } as unknown as RunResult
+
+    render(
+      <CombatPlayback
+        result={result}
+        dungeonName="Cueva de prueba"
+        onFinish={vi.fn()}
+      />
+    )
+
+    fireEvent.click(screen.getByText("Siguiente ▶"))
+
+    expect(screen.getByText("¡Victoria!")).toBeTruthy()
+    expect(screen.getByText("🔄 Repetir")).toBeTruthy()
+    expect(screen.getByText("▶ Reanudar")).toBeTruthy()
+  })
 })
