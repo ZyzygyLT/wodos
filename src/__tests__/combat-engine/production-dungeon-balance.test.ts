@@ -770,7 +770,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     const outcomes = []
 
     for (const seed of randomSeeds) {
-      const result = await runDungeon(party, dungeon, { random: createSeededRandom(seed) })
+      const result = await runDungeon(structuredClone(party), structuredClone(dungeon), { random: createSeededRandom(seed) })
       outcomes.push({
         victory: result.victory,
         levelsCleared: result.levelsCleared,
