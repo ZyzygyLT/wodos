@@ -178,11 +178,12 @@ export function CombatPlayback({ result, dungeonName, onFinish, showRewards = tr
         </button>
         <button
           onClick={() => setPlaying(p => !p)}
-          className={`px-5 py-2 rounded text-sm font-bold transition ${
+          disabled={isLast && !playing}
+          className={`px-5 py-2 rounded text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
             playing ? "bg-yellow-700 hover:bg-yellow-600" : "bg-green-700 hover:bg-green-600"
           } text-white`}
         >
-          {playing ? "⏸ Pausa" : "▶ Reanudar"}
+          {isLast && !playing ? "✓ Finalizado" : playing ? "⏸ Pausa" : "▶ Reanudar"}
         </button>
         <button
           onClick={() => {
