@@ -25,7 +25,7 @@ async function grantQuestItemRewards(tx: Prisma.TransactionClient, heroId: strin
     where: { slug: { in: [...new Set(itemSlugs)] } },
     select: { id: true, slug: true },
   })
-  const itemIdsBySlug = new Map(items.map(item => [item.slug, item.id]))
+  const itemIdsBySlug = new Map(items.map((item: { id: number; slug: string }) => [item.slug, item.id]))
   const missingSlugs = [...new Set(itemSlugs)].filter(slug => !itemIdsBySlug.has(slug))
   if (missingSlugs.length > 0) {
     throw new Error(`No se pueden entregar los objetos de misión inexistentes: ${missingSlugs.join(", ")}`)
