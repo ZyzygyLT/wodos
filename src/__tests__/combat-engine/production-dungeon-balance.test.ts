@@ -775,7 +775,8 @@ describe('production late-game dungeon balance diagnostics', () => {
         victory: result.victory,
         levelsCleared: result.levelsCleared,
         deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
-        survivors: result.heroesFinalState.length,
+        survivors: result.heroesFinalState.filter(hero => hero.hp > 0).length,
+        partySize: result.heroesFinalState.length,
       })
     }
 
@@ -794,7 +795,8 @@ describe('production late-game dungeon balance diagnostics', () => {
       Number.isInteger(outcome.levelsCleared) &&
       outcome.levelsCleared >= 0 &&
       outcome.deaths >= 0 &&
-      outcome.deaths <= outcome.survivors
+      outcome.survivors >= 0 &&
+      outcome.deaths + outcome.survivors === outcome.partySize
     )).toBe(true)
   })
 
