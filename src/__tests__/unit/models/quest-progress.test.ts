@@ -166,6 +166,36 @@ describe('updateQuestProgress', () => {
     })
   })
 
+  it('does not grant quest rewards again when the same run event is retried', async () => {
+    const objectives = [{ id: 'forest-kills', type: 'total_kills', dungeonSlug: 'bosque-oscuro', required: 3 }]
+    const heroQuest = baseHq({ objectives })
+    mockDb.heroQuest.findMany.mockResolvedValue([heroQuest])
+    mockDb.heroQuest.findUnique.mockResolvedValue(heroQuest)
+    mockDb.hero.update.mockResolvedValue({})
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.dungeonRunRewardGrant.create
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce({ code: 'P2002' })
+
+    const event = {
+      type: 'total_kills' as const,
+      dungeonSlug: 'bosque-oscuro',
+      kills: 3,
+      sourceRunId: 'run-first-step',
+    }
+
+    await updateQuestProgress('hero-1', event)
+    await updateQuestProgress('hero-1', event)
+
+    expect(mockDb.dungeonRunRewardGrant.create).toHaveBeenCalledTimes(2)
+    expect(mockDb.heroQuest.updateMany).toHaveBeenCalledTimes(1)
+    expect(mockDb.hero.update).toHaveBeenCalledTimes(1)
+    expect(mockDb.heroItem.createMany).toHaveBeenCalledTimes(1)
+    expect(mockDb.heroItem.createMany).toHaveBeenCalledWith({
+      data: [{ heroId: 'hero-1', itemId: 42 }],
+    })
+  })
+
   it('completes quest via transaction when all objectives are done', async () => {
     mockDb.heroQuest.findMany.mockResolvedValue([baseHq({
       objectives: [{ id: 'o1', type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas', required: 1 }],
