@@ -49,11 +49,13 @@ export function ExpeditionHeader({
           )}
         </div>
 
-        {isCancelled || isExecutionFailure ? (
+        {isCancelled || isExecutionFailure || isPending ? (
           <p className="mb-3 text-sm text-amber-300">
             {isCancelled
               ? "La inscripción se canceló antes de comenzar. No hubo combate ni recompensas."
-              : "La expedición no pudo completarse sin un resultado de combate verificable. No se registran recompensas."}
+              : isExecutionFailure
+                ? "La expedición no pudo completarse sin un resultado de combate verificable. No se registran recompensas."
+                : "La expedición todavía no tiene un resultado registrado. Las estadísticas y recompensas aparecerán cuando termine."}
           </p>
         ) : (
           <>
