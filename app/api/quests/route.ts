@@ -29,5 +29,31 @@ export async function GET() {
     return true
   })
 
-  return NextResponse.json({ active: activeQuests, available })
+  const rewardSlugs = [...new Set([
+    ...activeQuests.flatMap(hq => ((hq.quest.rewards as { items?: string[] } | null)?.items ?? [])),
+    ...available.flatMap(quest => ((quest.rewards as { items?: string[] } | null)?.items ?? [])),
+  ])]
+  const rewardItems = rewardSlugs.length > 0
+    ? await db.item.findMany({
+        where: { slug: { in: rewardSlugs } },
+        select: { slug: true, name: true, icon: true },
+      })
+    : []
+  const rewardItemsBySlug = new Map(rewardItems.map(item => [item.slug, item]))
+
+  const withRewardItems = <T extends { rewards: unknown }>(quest: T) => {
+    const rewards = quest.rewards as { items?: string[] } | null
+    return {
+      ...quest,
+      rewardItems: (rewards?.items ?? []).flatMap(slug => {
+        const item = rewardItemsBySlug.get(slug)
+        return item ? [item] : []
+      }),
+    }
+  }
+
+  return NextResponse.json({
+    active: activeQuests.map(hq => ({ ...hq, quest: withRewardItems(hq.quest) })),
+    available: available.map(withRewardItems),
+  })
 }
