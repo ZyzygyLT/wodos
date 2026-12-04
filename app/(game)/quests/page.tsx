@@ -35,6 +35,16 @@ function getQuestPct(quest: any, hq: any) {
   return total / objectives.length
 }
 
+function groupRewardItems(items: { slug: string; name: string; icon: string }[]) {
+  const grouped = new Map<string, { slug: string; name: string; icon: string; count: number }>()
+  for (const item of items) {
+    const existing = grouped.get(item.slug)
+    if (existing) existing.count += 1
+    else grouped.set(item.slug, { ...item, count: 1 })
+  }
+  return [...grouped.values()]
+}
+
 export default function QuestsPage() {
   const [hero, setHero] = useState<any>(null)
   const [quests, setQuests] = useState<{ active: any[]; available: any[] }>({ active: [], available: [] })
@@ -199,8 +209,8 @@ export default function QuestsPage() {
                       {q.rewards?.gold > 0 && <span>💰 {q.rewards.gold} oro</span>}
                       {q.rewards?.fame > 0 && <span>🏆 {q.rewards.fame} fama</span>}
                       {q.chainNext && <span className="text-purple-400">🔗 Tiene continuación</span>}
-                      {q.rewardItems?.map((item: { slug: string; name: string; icon: string }) => (
-                        <span key={item.slug}>🎁 {item.icon} {item.name}</span>
+                      {groupRewardItems(q.rewardItems ?? []).map(item => (
+                        <span key={item.slug}>🎁 {item.icon} {item.name}{item.count > 1 ? ` ×${item.count}` : ""}</span>
                       ))}
                     </div>
 
@@ -240,8 +250,8 @@ export default function QuestsPage() {
                       {q.rewards?.ep > 0 && <span>⭐ {q.rewards.ep} EP</span>}
                       {q.rewards?.gold > 0 && <span>💰 {q.rewards.gold} oro</span>}
                       {q.rewards?.fame > 0 && <span>🏆 {q.rewards.fame} fama</span>}
-                      {q.rewardItems?.map((item: { slug: string; name: string; icon: string }) => (
-                        <span key={item.slug}>🎁 {item.icon} {item.name}</span>
+                      {groupRewardItems(q.rewardItems ?? []).map(item => (
+                        <span key={item.slug}>🎁 {item.icon} {item.name}{item.count > 1 ? ` ×${item.count}` : ""}</span>
                       ))}
                     </div>
 
