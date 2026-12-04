@@ -14,6 +14,28 @@ type QuestProgressEvent = {
   sourceRunId?: string
 }
 
+type QuestRewards = { ep?: number; gold?: number; fame?: number; items?: string[] }
+
+/** Grants configured item slugs inside the quest-completion transaction. */
+async function grantQuestItemRewards(tx: Prisma.TransactionClient, heroId: string, rewards: QuestRewards) {
+  const itemSlugs = rewards.items ?? []
+  if (itemSlugs.length === 0) return
+
+  const items = await tx.item.findMany({
+    where: { slug: { in: [...new Set(itemSlugs)] } },
+    select: { id: true, slug: true },
+  })
+  const itemIdsBySlug = new Map(items.map(item => [item.slug, item.id]))
+  const missingSlugs = [...new Set(itemSlugs)].filter(slug => !itemIdsBySlug.has(slug))
+  if (missingSlugs.length > 0) {
+    throw new Error(`No se pueden entregar los objetos de misión inexistentes: ${missingSlugs.join(", ")}`)
+  }
+
+  await tx.heroItem.createMany({
+    data: itemSlugs.map(slug => ({ heroId, itemId: itemIdsBySlug.get(slug)! })),
+  })
+}
+
 export async function updateQuestProgress(heroId: string, event: QuestProgressEvent) {
   const heroQuests = await db.heroQuest.findMany({
     where: { heroId, status: "active" },
@@ -68,7 +90,7 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
         })
         if (claimed.count !== 1) return null
 
-        const rewards = current.quest.rewards as any
+        const rewards = current.quest.rewards as QuestRewards
         await tx.hero.update({
           where: { id: heroId },
           data: {
@@ -77,6 +99,7 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
             fame: { increment: rewards.fame || 0 },
           },
         })
+        await grantQuestItemRewards(tx, heroId, rewards)
         const levelUp = await applyLevelUpInTransaction(tx, heroId)
         const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, current.id)
         await chainNextQuest(tx, heroId, current.quest)
@@ -194,7 +217,7 @@ export async function completeQuestManually(heroId: string, questId: string) {
     })
     if (claimed.count !== 1) return { error: "already_completed" as const }
 
-    const rewards = current.quest.rewards as { ep?: number; gold?: number; fame?: number }
+    const rewards = current.quest.rewards as QuestRewards
     await tx.hero.update({
       where: { id: heroId },
       data: {
@@ -203,6 +226,7 @@ export async function completeQuestManually(heroId: string, questId: string) {
         fame: { increment: rewards.fame || 0 },
       },
     })
+    await grantQuestItemRewards(tx, heroId, rewards)
     const levelUp = await applyLevelUpInTransaction(tx, heroId)
     const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, current.id)
     await chainNextQuest(tx, heroId, current.quest)
