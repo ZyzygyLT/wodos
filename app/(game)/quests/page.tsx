@@ -55,7 +55,9 @@ export default function QuestsPage() {
     } catch (e) { logger.error('quests', 'Error fetching data', e) }
   }, [])
 
-  useEffect(() => { fetchData() }, [fetchData])
+  useEffect(() => {
+    void Promise.resolve().then(fetchData)
+  }, [fetchData])
 
   async function acceptQuest(slug: string) {
     setAccepting(slug)
