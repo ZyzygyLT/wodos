@@ -532,6 +532,34 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(starterItemSlugs).toContain('pocion-vida')
   })
 
+  it('gives Cuevas Olvidadas distinct fast-striker and durable-frontline roles', () => {
+    const bat = EARLY_ENEMY_SEEDS.find(enemy => enemy.name === 'Murciélago Gigante')!
+    const scorpion = EARLY_ENEMY_SEEDS.find(enemy => enemy.name === 'Escorpión de Arena')!
+    const batLoadout = getEnemySkillLoadout(bat.name, bat.level, bat.position)
+    const scorpionLoadout = getEnemySkillLoadout(scorpion.name, scorpion.level, scorpion.position)
+
+    expect(CUEVAS_OLVIDADAS_SEED.levels.map(level =>
+      level.enemies.map(encounter => ({ id: encounter.id, count: encounter.count, pos: encounter.pos }))
+    )).toEqual([
+      [{ id: 3, count: 2, pos: 'center' }],
+      [{ id: 3, count: 2, pos: 'center' }, { id: 4, count: 1, pos: 'front' }],
+      [{ id: 4, count: 2, pos: 'front' }, { id: 3, count: 1, pos: 'center' }],
+    ])
+
+    expect(batLoadout).toMatchObject({
+      offensiveSkillSlugs: ['ala-vengativa'],
+      hasInitiativeSkill: true,
+    })
+    expect(scorpionLoadout).toMatchObject({
+      defensiveSkillSlugs: ['esquivar'],
+      hasInitiativeSkill: false,
+    })
+    expect(bat.dx + bat.ag + (bat.pe ?? 0)).toBeGreaterThan(
+      scorpion.dx + scorpion.ag + (scorpion.pe ?? 0)
+    )
+    expect(scorpion.hp + scorpion.def).toBeGreaterThan(bat.hp + bat.def)
+  })
+
   it('keeps Ruinas Ancestrales as a steadily escalating mixed formation', () => {
     expect(RUINAS_ANCESTRALES_SEED.levels.map(level => level.enemies.reduce((sum, enemy) => sum + enemy.count, 0)))
       .toEqual([3, 4, 4])
