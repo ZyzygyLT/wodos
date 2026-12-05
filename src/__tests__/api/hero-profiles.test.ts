@@ -54,6 +54,11 @@ describe('POST /api/hero/profiles', () => {
           },
           {
             priority: 2,
+            condition: { type: 'hp_self_lt', value: 30 },
+            action: { skillId: 27, targetPos: 'auto', targetType: 'self' },
+          },
+          {
+            priority: 3,
             condition: { type: 'always' },
             action: { skillId: 14, targetPos: 'auto', targetType: 'weakest' },
           },
