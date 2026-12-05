@@ -110,6 +110,26 @@ describe('pure combat target selection', () => {
     expect(frontPlan.target).toBe(frontB)
   })
 
+  it('considers center-position enemies before crossing to the opposite line', () => {
+    const center = unit('center', 35, 'center')
+    const rear = unit('rear', 10, 'rear')
+    const frontPreferred = selectCombatTarget({
+      actor, allies: [], enemies: [rear, center],
+      targetPosition: 'auto', targetType: 'enemy_ai',
+      random: { next: () => 0.9 },
+    })
+    expect(frontPreferred.target).toBe(center)
+    expect(frontPreferred.candidates).toEqual([center])
+
+    const rearPreferred = selectCombatTarget({
+      actor, allies: [], enemies: [center],
+      targetPosition: 'auto', targetType: 'enemy_ai',
+      random: { next: () => 0.9 },
+    })
+    expect(rearPreferred.target).toBe(center)
+    expect(rearPreferred.candidates).toEqual([center])
+  })
+
   it('returns null when no valid target exists', () => {
     const result = selectCombatTarget({
       actor, allies: [], enemies: [unit('dead', 0, 'front')],
