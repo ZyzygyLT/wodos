@@ -26,6 +26,36 @@ describe('GET /api/dungeon/status', () => {
     expect(await response.json()).toEqual({ status: 'idle' })
   })
 
+  it('finds a shared expedition when the active hero is a non-leader participant', async () => {
+    ;(mockDb.dungeonRun.findFirst as Mock).mockResolvedValue({
+      id: 'run-group',
+      heroId: 'hero-leader',
+      status: 'registered',
+      registeredAt: new Date('2026-11-27T10:30:00.000Z'),
+      dungeon: { id: 4, name: 'Crypt', isInstant: false },
+    })
+    const { GET } = await import('@/app/api/dungeon/status/route')
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(mockDb.dungeonRun.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        OR: [
+          { heroId: 'hero-1' },
+          { participants: { some: { heroId: 'hero-1' } } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      include: { dungeon: true },
+    }))
+    expect(data).toEqual(expect.objectContaining({
+      status: 'registered',
+      runId: 'run-group',
+      dungeon: 'Crypt',
+    }))
+  })
+
   it('returns the departure slot assigned after the registration time', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-27T13:00:00.000Z'))
