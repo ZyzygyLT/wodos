@@ -972,18 +972,64 @@ describe('production late-game dungeon balance diagnostics', () => {
         const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), {
           random: createSeededRandom(seed),
         })
-        for (const action of result.levelReports.flatMap(report => report.rounds.flatMap(round => round.actions))) {
+        const actions = result.levelReports.flatMap(report => report.rounds.flatMap(round => round.actions))
+        const heroId = build.hero.id
+        const initialHp = result.levelReports[0]?.rounds[0]?.stateBefore.heroes[0]?.maxHp ?? build.hero.hpMax
+        for (const action of actions) {
           actionSkillCounts[action.skillName] = (actionSkillCounts[action.skillName] ?? 0) + 1
           if (action.skillFallback) {
             fallbackCounts[action.skillFallback] = (fallbackCounts[action.skillFallback] ?? 0) + 1
           }
         }
+        const damageDealt = result.eventJournal.events.reduce((sum, envelope) => {
+          const event = envelope.event
+          if (event.type !== 'on_damage' || event.sourceId !== heroId || event.targetId === heroId) return sum
+          return sum + (event.damage ?? 0)
+        }, 0)
+        const damageReceived = result.eventJournal.events.reduce((sum, envelope) => {
+          const event = envelope.event
+          if (event.type !== 'on_damage' || event.targetId !== heroId || event.sourceId === heroId) return sum
+          return sum + (event.damage ?? 0)
+        }, 0)
+        const incomingAttackAttempts = actions.reduce((sum, action) => {
+          if (action.actorId === heroId) return sum
+          if (action.targetResults?.length) {
+            return sum + action.targetResults.filter(target => target.targetId === heroId).length
+          }
+          return sum + (action.targetId === heroId ? 1 : 0)
+        }, 0)
+        const incomingAttackHits = actions.reduce((sum, action) => {
+          if (action.actorId === heroId) return sum
+          if (action.targetResults?.length) {
+            return sum + action.targetResults.filter(target =>
+              target.targetId === heroId && target.resultType !== 'failed'
+            ).length
+          }
+          return sum + (action.targetId === heroId && action.resultType !== 'failed' ? 1 : 0)
+        }, 0)
+        const healingDone = actions.reduce((sum, action) => {
+          if (action.healingResults) {
+            return sum + action.healingResults
+              .filter(target => target.targetId === heroId)
+              .reduce((targetSum, target) => targetSum + target.amount, 0)
+          }
+          return sum + (action.targetId === heroId ? action.healAmount ?? 0 : 0)
+        }, 0)
         outcomes.push({
           victory: result.victory,
           levelsCleared: result.levelsCleared,
           hp: result.heroesFinalState[0]?.hp ?? 0,
+          initialHp,
+          damageDealt,
+          damageReceived,
+          incomingAttackAttempts,
+          incomingAttackHits,
+          healingDone,
+          heroActions: actions.filter(action => action.actorId === heroId).length,
+          totalRounds: result.totalRounds,
         })
       }
+      const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
       results.push({
         class: heroClass.slug,
         skill: skillSlug,
@@ -991,13 +1037,16 @@ describe('production late-game dungeon balance diagnostics', () => {
         goldSpent: build.progression.goldSpent,
         wins: outcomes.filter(outcome => outcome.victory).length,
         runs: outcomes.length,
-        averageLevelsCleared: Number((
-          outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length
-        ).toFixed(2)),
+        averageLevelsCleared: Number(mean(outcomes.map(outcome => outcome.levelsCleared)).toFixed(2)),
         deaths: outcomes.filter(outcome => outcome.hp <= 0).length,
-        averageHpRemainingPct: Number((
-          outcomes.reduce((sum, outcome) => sum + outcome.hp / build.hero.hpMax * 100, 0) / outcomes.length
-        ).toFixed(1)),
+        averageHpRemainingPct: Number(mean(outcomes.map(outcome => (outcome.hp / outcome.initialHp) * 100)).toFixed(1)),
+        averageDamageDealt: Number(mean(outcomes.map(outcome => outcome.damageDealt)).toFixed(1)),
+        averageDamageReceived: Number(mean(outcomes.map(outcome => outcome.damageReceived)).toFixed(1)),
+        averageIncomingAttackAttempts: Number(mean(outcomes.map(outcome => outcome.incomingAttackAttempts)).toFixed(1)),
+        averageIncomingAttackHits: Number(mean(outcomes.map(outcome => outcome.incomingAttackHits)).toFixed(1)),
+        averageHealingDone: Number(mean(outcomes.map(outcome => outcome.healingDone)).toFixed(1)),
+        averageHeroActions: Number(mean(outcomes.map(outcome => outcome.heroActions)).toFixed(1)),
+        averageRounds: Number(mean(outcomes.map(outcome => outcome.totalRounds)).toFixed(1)),
         actionSkillCounts,
         fallbackCounts,
       })
