@@ -939,6 +939,80 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(results.every(result => result.runs === randomSeeds.length)).toBe(true)
   })
 
+  it('measures level-four solo outcomes with a first progression skill and affordable level-legal equipment', async () => {
+    const level = CUEVAS_OLVIDADAS_SEED.recommendedLevel
+    const dungeon = buildCanonicalEarlyDungeon(CUEVAS_OLVIDADAS_SEED)
+    const randomSeeds = [11, 29, 47, 83, 101, 127, 149, 173, 197, 223]
+    const results = []
+
+    for (const heroClass of HERO_CLASS_SEEDS) {
+      const freePoints = level * 5
+      const primaryPoints = Math.floor(freePoints * 0.7)
+      const skillSlug = CLASS_PROGRESSION_SKILL_PATHS[heroClass.slug][0]
+      const itemSlugs = CLASS_PROGRESSION_ITEM_LOADOUTS[heroClass.slug].filter(slug => {
+        const item = HERO_PROGRESSION_ITEM_SEEDS.find(candidate => candidate.slug === slug)
+        if (!item) throw new Error(`Missing canonical progression item ${slug}`)
+        const data = item.data as { levelReq?: number }
+        return (data.levelReq ?? 1) <= level
+      })
+      const build = await buildCanonicalHero(heroClass, 1, {
+        level,
+        skillSlugs: [skillSlug],
+        itemSlugs,
+        goldBudget: 600,
+        attributeAllocation: {
+          [heroClass.primaryAttr]: primaryPoints,
+          [heroClass.secondaryAttr]: freePoints - primaryPoints,
+        },
+      })
+      const outcomes = []
+      const actionSkillCounts: Record<string, number> = {}
+      const fallbackCounts: Record<string, number> = {}
+      for (const seed of randomSeeds) {
+        const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), {
+          random: createSeededRandom(seed),
+        })
+        for (const action of result.levelReports.flatMap(report => report.rounds.flatMap(round => round.actions))) {
+          actionSkillCounts[action.skillName] = (actionSkillCounts[action.skillName] ?? 0) + 1
+          if (action.skillFallback) {
+            fallbackCounts[action.skillFallback] = (fallbackCounts[action.skillFallback] ?? 0) + 1
+          }
+        }
+        outcomes.push({
+          victory: result.victory,
+          levelsCleared: result.levelsCleared,
+          hp: result.heroesFinalState[0]?.hp ?? 0,
+        })
+      }
+      results.push({
+        class: heroClass.slug,
+        skill: skillSlug,
+        items: itemSlugs,
+        goldSpent: build.progression.goldSpent,
+        wins: outcomes.filter(outcome => outcome.victory).length,
+        runs: outcomes.length,
+        averageLevelsCleared: Number((
+          outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length
+        ).toFixed(2)),
+        deaths: outcomes.filter(outcome => outcome.hp <= 0).length,
+        averageHpRemainingPct: Number((
+          outcomes.reduce((sum, outcome) => sum + outcome.hp / build.hero.hpMax * 100, 0) / outcomes.length
+        ).toFixed(1)),
+        actionSkillCounts,
+        fallbackCounts,
+      })
+    }
+
+    console.info('[early-dungeon-equipped-progression-balance]', JSON.stringify({
+      dungeon: CUEVAS_OLVIDADAS_SEED.slug,
+      level,
+      goldBudget: 600,
+      results,
+    }))
+    expect(results).toHaveLength(HERO_CLASS_SEEDS.length)
+    expect(results.every(result => result.runs === randomSeeds.length && result.goldSpent <= 600)).toBe(true)
+  })
+
   it.each([
     { name: 'balanced', classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
     { name: 'defensive-support', classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida'] },
