@@ -1277,7 +1277,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       id: 'skeleton-skill-regression-hero',
       name: 'Skeleton Skill Regression Hero',
       level: 4,
-      attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+      attrs: { st: 10, co: 10, in: 10, dx: 1, ch: 10, ag: 10, pe: 10, wi: 10 },
       hpMax: 10000,
       mpMax: 100,
       hpCurrent: 10000,
