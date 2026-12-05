@@ -129,6 +129,46 @@ describe('GET /api/dungeon/status', () => {
     }))
   })
 
+
+  it('exposes the settled group result to a non-leader participant', async () => {
+    ;(mockDb.dungeonRun.findFirst as Mock).mockResolvedValue({
+      id: 'run-group-done',
+      heroId: 'hero-leader',
+      status: 'done',
+      result: 'victory',
+      levelsCleared: 3,
+      epGained: 120,
+      goldGained: 75,
+      fameGained: 12,
+      loot: [{ itemId: 9, qty: 1, heroId: 'hero-2' }],
+      dungeon: { id: 4, name: 'Crypt' },
+    })
+    const { GET } = await import('@/app/api/dungeon/status/route')
+    const response = await GET()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(mockDb.dungeonRun.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        OR: [
+          { heroId: 'hero-1' },
+          { participants: { some: { heroId: 'hero-1' } } },
+        ],
+      },
+    }))
+    expect(data).toEqual({
+      status: 'done',
+      runId: 'run-group-done',
+      result: 'victory',
+      dungeon: 'Crypt',
+      levelsCleared: 3,
+      epGained: 120,
+      goldGained: 75,
+      fameGained: 12,
+      loot: [{ itemId: 9, qty: 1, heroId: 'hero-2' }],
+    })
+  })
+
   it('returns 401 when unauthenticated', async () => {
     ;(auth as Mock).mockResolvedValue(null)
     const { GET } = await import('@/app/api/dungeon/status/route')
