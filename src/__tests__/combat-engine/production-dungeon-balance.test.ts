@@ -321,6 +321,7 @@ function buildCanonicalEnemy(
     const formula = skill.formula as { damageType?: string } | null
     return {
       skillId: 2000 + index,
+      slug: skill.slug,
       name: skill.name,
       icon: skill.icon,
       type: skill.type,
@@ -1385,4 +1386,95 @@ describe('production late-game dungeon balance diagnostics', () => {
       )).toBe(dungeon.recommendedLevel)
     }
   })
+
+  it('applies seeded enemy defensive passives to incoming hero attacks', async () => {
+    const hero: HeroData = {
+      id: 'defense-regression-hero',
+      name: 'Defense Regression Hero',
+      level: 1,
+      attrs: { st: 20, co: 20, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+      hpMax: 10000,
+      mpMax: 100,
+      hpCurrent: 10000,
+      mpCurrent: 100,
+      gold: 0,
+      combatProfile: {
+        position: 'front',
+        initiativeSkill: 'organization',
+        prelimRules: [],
+        roundRules: [{
+          priority: 1,
+          condition: { type: 'always' },
+          action: { skillId: 1, targetPos: 'front', targetType: 'weakest' },
+        }],
+        defenseSkills: {},
+      },
+      skills: [{
+        skillId: 1,
+        slug: 'regression-strike',
+        type: 'active',
+        name: 'Regression Strike',
+        multiplier: 1,
+        manaCost: 0,
+        effect: 'attack',
+        rank: 1,
+        formula: {
+          attrCoeffs: { st: 1 },
+          skillRankCoeff: 0,
+          diceSides: 0,
+          diceCount: 0,
+          flatBonus: 30,
+        },
+        tags: ['melee'],
+        cooldownRounds: 0,
+      }],
+      equipStats: {},
+    }
+    const enemy: EnemyData = {
+      id: 9902,
+      name: 'Bloqueador de prueba',
+      icon: '🛡️',
+      hp: 100000,
+      mp: 0,
+      atk: 1,
+      def: 1,
+      dx: 10,
+      ag: 1,
+      pe: 1,
+      level: 1,
+      position: 'front',
+      skills: [{
+        skillId: 9902,
+        slug: 'bloquear',
+        name: 'Bloquear',
+        icon: '🛡️',
+        type: 'passive',
+        effect: 'defense',
+        multiplier: 1,
+        manaCost: 0,
+        defenseCategory: 'melee',
+      }],
+    }
+    const dungeon: DungeonData = {
+      id: 9902,
+      name: 'Defensive reaction regression',
+      levels: [{ number: 1, enemies: [enemy], epReward: 0, goldReward: 0 }],
+      epReward: 0,
+      goldReward: 0,
+      fameReward: 0,
+      lootTable: [],
+      recommendedLevel: 1,
+      difficulty: 3,
+    }
+
+    const result = await runDungeon([hero], dungeon, { random: { next: () => 0.5 } })
+    const heroAttack = result.levelReports
+      .flatMap(level => level.rounds.flatMap(round => round.actions))
+      .find(action => action.actorId === hero.id && action.skillName === 'Regression Strike')
+
+    expect(heroAttack).toBeDefined()
+    expect(heroAttack?.defenseEffect).toBe('block')
+    expect(heroAttack?.damageBreakdown?.[0]?.value).toBeGreaterThan(0)
+  })
+
 })
