@@ -194,6 +194,29 @@ describe("scheduled dungeon cron integration", () => {
     }))
   })
 
+  it("releases only its own execution claim when combat throws before settlement", async () => {
+    const combatError = new Error("temporary combat failure")
+    runDungeonMock.mockRejectedValue(combatError)
+
+    await expect(tick()).rejects.toThrow("DUNGEON_CRON_PARTIAL_FAILURE")
+
+    const calls = (db.dungeonRun.updateMany as Mock).mock.calls
+    expect(calls).toHaveLength(2)
+    const [claimArgs, releaseArgs] = calls
+    const executionStartedAt = claimArgs[0].data.executionStartedAt
+
+    expect(claimArgs[0]).toEqual(expect.objectContaining({
+      where: { id: "run-scheduled-1", status: "registered" },
+      data: { status: "running", executionStartedAt: expect.any(Date) },
+    }))
+    expect(releaseArgs[0]).toEqual(expect.objectContaining({
+      where: { id: "run-scheduled-1", status: "running", executionStartedAt },
+      data: { status: "registered", executionStartedAt: null },
+    }))
+    expect(persistRunResultMock).not.toHaveBeenCalled()
+    expect(processPostProcessingMock).not.toHaveBeenCalled()
+  })
+
   it("does not execute or settle a run when another worker already claimed it", async () => {
     ;(db.dungeonRun.updateMany as Mock).mockResolvedValue({ count: 0 })
     const outcome = await tick()
