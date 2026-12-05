@@ -4,14 +4,14 @@ import { useEffect, useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
 
 interface Summary {
-  totalRuns: number; victories: number; defeats: number; winRate: number
+  totalRuns: number; combatRuns: number; victories: number; defeats: number; executionFailures: number; winRate: number
   totalEp: number; totalGold: number; totalFame: number
   totalLevelsCleared: number
   firstRun: string | null; lastRun: string | null
 }
 
 interface DungeonStat {
-  name: string; icon: string; runs: number; wins: number
+  name: string; icon: string; runs: number; combatRuns: number; wins: number; defeats: number; executionFailures: number
   totalEp: number; totalGold: number; difficulty: number; difficultyLabel: string
 }
 
@@ -50,15 +50,16 @@ export default function StatsPage() {
   const [topEnemies, setTopEnemies] = useState<EnemyKill[]>([])
   const [combat, setCombat] = useState<CombatStats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadedAt, setLoadedAt] = useState<number | null>(null)
 
   const fetchData = useCallback(async () => {
-    setLoading(true)
     try {
       const res = await fetch("/api/hero/stats")
       if (res.status === 401) { router.push("/login"); return }
       if (res.ok) {
         const data = await res.json()
         setSummary(data.summary)
+        setLoadedAt(Date.now())
         setDungeonStats(data.dungeonStats)
         setTopEnemies(data.topEnemies)
         setCombat(data.combatStats)
@@ -71,8 +72,8 @@ export default function StatsPage() {
   if (loading) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
   if (!summary) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400">Error al cargar</div>
 
-  const daysActive = summary.firstRun
-    ? Math.max(1, Math.ceil((Date.now() - new Date(summary.firstRun).getTime()) / 86400000))
+  const daysActive = summary.firstRun && loadedAt !== null
+    ? Math.max(1, Math.ceil((loadedAt - new Date(summary.firstRun).getTime()) / 86400000))
     : 1
   const runsPerDay = (summary.totalRuns / daysActive).toFixed(1)
 
@@ -82,8 +83,8 @@ export default function StatsPage() {
 
       {/* Overview */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard icon="⚔️" label="Mazmorras" value={summary.totalRuns} color="text-amber-400" sub={`${runsPerDay}/día`} />
-        <StatCard icon="🏆" label="Victoria" value={`${summary.winRate}%`} color="text-green-400" sub={`${summary.victories}V / ${summary.defeats}D`} />
+        <StatCard icon="⚔️" label="Ejecuciones" value={summary.totalRuns} color="text-amber-400" sub={`${runsPerDay}/día`} />
+        <StatCard icon="🏆" label="Victoria" value={`${summary.winRate}%`} color="text-green-400" sub={`${summary.victories}V / ${summary.defeats}D · ${summary.executionFailures} fallidas`} />
         <StatCard icon="⭐" label="EP total" value={summary.totalEp} color="text-yellow-400" />
         <StatCard icon="🪙" label="Oro total" value={summary.totalGold} color="text-yellow-300" />
       </div>
@@ -142,7 +143,7 @@ export default function StatsPage() {
           </div>
           <div className="divide-y divide-gray-800">
               {dungeonStats.map(d => {
-              const wr = d.runs > 0 ? Math.round((d.wins / d.runs) * 100) : 0
+              const wr = d.combatRuns > 0 ? Math.round((d.wins / d.combatRuns) * 100) : 0
               const wrSty = winRateStyle(wr)
               return (
                 <div key={d.name} className="px-4 py-3 flex items-center gap-3">
@@ -153,7 +154,9 @@ export default function StatsPage() {
                       <span className="text-[10px] text-gray-600">{d.difficultyLabel}</span>
                     </div>
                     <div className="flex gap-3 text-[10px] text-gray-500 mt-0.5">
-                      <span>{d.runs} runs</span>
+                      <span>{d.runs} ejec.</span>
+                      <span>{d.wins}V / {d.defeats}D</span>
+                      {d.executionFailures > 0 && <span>{d.executionFailures} fallidas</span>}
                       <span className={wrSty.text}>{wr}% victoria</span>
                       <span>⭐{d.totalEp} 🪙{d.totalGold}</span>
                     </div>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { computeDefenseForHero, computeResistancesForHero } from '@/lib/combat-engine/hero-stats'
 
 describe('hero combat profile stats', () => {
-  it('includes equipment defense and fortitude in all displayed defense categories', () => {
+  it('includes category-based defense, equipment defense and fortitude', () => {
     const result = computeDefenseForHero({
       id: 'hero-1',
       attrs: { dx: 10, ag: 8, pe: 6 },
@@ -13,7 +13,7 @@ describe('hero combat profile stats', () => {
 
     expect(result.values).toEqual({
       melee: 49,
-      ranged: 49,
+      ranged: 41,
       magic: 49,
     })
     expect(result.armorDefense).toBe(49)

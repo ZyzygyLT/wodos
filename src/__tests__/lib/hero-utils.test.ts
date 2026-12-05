@@ -1,6 +1,29 @@
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 
-const { mergeAttrs } = await import('@/lib/hero-utils')
+const { mergeAttrs, getActiveHeroByUserId, setActiveHeroForUser, selectStarterClassSkills } = await import('@/lib/hero-utils')
+const { HERO_STARTER_LOADOUTS } = await import('@/lib/game-data/character-seed')
+const { default: db } = await import('@/lib/db')
+const { createHero } = await vi.importActual<typeof import('@/lib/hero-utils')>('@/lib/hero-utils')
+type MockModel = {
+  findUnique: Mock
+  findFirst: Mock
+  findMany: Mock
+  count: Mock
+  update: Mock
+  updateMany: Mock
+  create: Mock
+  createMany: Mock
+}
+const prisma = db as unknown as {
+  user: Pick<MockModel, 'findUnique' | 'updateMany' | 'update'>
+  hero: Pick<MockModel, 'findFirst' | 'count' | 'create'>
+  class: Pick<MockModel, 'findUnique'>
+  race: Pick<MockModel, 'findUnique'>
+  skill: Pick<MockModel, 'findMany' | 'findFirst'>
+  item: Pick<MockModel, 'findMany'>
+  heroSkill: Pick<MockModel, 'createMany'>
+}
 
 describe('mergeAttrs', () => {
   it('adds base attrs and mods', () => {
@@ -31,5 +54,213 @@ describe('mergeAttrs', () => {
   it('always has exactly 8 keys', () => {
     const result = mergeAttrs({}, {})
     expect(Object.keys(result).length).toBe(8)
+  })
+})
+
+describe('selectStarterClassSkills', () => {
+  it('includes tier-one and zero-gold skills but excludes paid higher tiers', () => {
+    const skills = [
+      { slug: 'tier-one', tier: 1, goldCost: 25 },
+      { slug: 'free-tier-two', tier: 2, goldCost: 0 },
+      { slug: 'paid-tier-two', tier: 2, goldCost: 50 },
+      { slug: 'paid-tier-three', tier: 3, goldCost: 150 },
+    ]
+
+    expect(selectStarterClassSkills(skills).map(skill => skill.slug)).toEqual([
+      'tier-one', 'free-tier-two',
+    ])
+  })
+})
+
+describe('getActiveHeroByUserId', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('returns the selected hero only when it belongs to the requesting user', async () => {
+    prisma.user.findUnique.mockResolvedValue({ currentHeroId: 'hero-selected' })
+    prisma.hero.findFirst.mockResolvedValue({ id: 'hero-selected', userId: 'user-1' })
+
+    const hero = await getActiveHeroByUserId('user-1', { include: { class: true } })
+
+    if (!hero) throw new Error('Expected selected hero')
+    expect(hero.id).toBe('hero-selected')
+    expect(prisma.hero.findFirst).toHaveBeenCalledWith({
+      where: { id: 'hero-selected', userId: 'user-1' },
+      include: { class: true },
+    })
+    expect(prisma.user.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('repairs a missing active hero pointer using the oldest owned hero', async () => {
+    prisma.user.findUnique.mockResolvedValue({ currentHeroId: 'deleted-hero' })
+    prisma.hero.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'oldest-owned', userId: 'user-1' })
+    prisma.user.updateMany.mockResolvedValue({ count: 1 })
+
+    const hero = await getActiveHeroByUserId('user-1')
+
+    if (!hero) throw new Error('Expected fallback hero')
+    expect(hero.id).toBe('oldest-owned')
+    expect(prisma.hero.findFirst).toHaveBeenNthCalledWith(2, {
+      where: { userId: 'user-1' },
+      orderBy: { createdAt: 'asc' },
+    })
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'user-1', currentHeroId: 'deleted-hero' },
+      data: { currentHeroId: 'oldest-owned' },
+    })
+  })
+
+  it('does not resolve a hero when the user does not exist', async () => {
+    prisma.user.findUnique.mockResolvedValue(null)
+
+    await expect(getActiveHeroByUserId('missing-user')).resolves.toBeNull()
+    expect(prisma.hero.findFirst).not.toHaveBeenCalled()
+  })
+
+  it('does not replace a concurrently changed active hero pointer', async () => {
+    prisma.user.findUnique
+      .mockResolvedValueOnce({ currentHeroId: 'stale-hero' })
+      .mockResolvedValueOnce({ currentHeroId: 'new-selection' })
+    prisma.hero.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'fallback', userId: 'user-1' })
+      .mockResolvedValueOnce({ id: 'new-selection', userId: 'user-1' })
+    prisma.user.updateMany.mockResolvedValue({ count: 0 })
+
+    const hero = await getActiveHeroByUserId('user-1')
+
+    if (!hero) throw new Error('Expected concurrent selection')
+    expect(hero.id).toBe('new-selection')
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'user-1', currentHeroId: 'stale-hero' },
+      data: { currentHeroId: 'fallback' },
+    })
+  })
+})
+
+describe('setActiveHeroForUser', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('changes the active hero only when the hero belongs to the user', async () => {
+    prisma.hero.findFirst.mockResolvedValue({ id: 'hero-2' })
+    prisma.user.update.mockResolvedValue({ id: 'user-1', currentHeroId: 'hero-2' })
+
+    await expect(setActiveHeroForUser('user-1', 'hero-2')).resolves.toBe(true)
+
+    expect(prisma.hero.findFirst).toHaveBeenCalledWith({
+      where: { id: 'hero-2', userId: 'user-1' },
+      select: { id: true },
+    })
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { currentHeroId: 'hero-2' },
+    })
+  })
+
+  it('rejects a hero that belongs to another user', async () => {
+    prisma.hero.findFirst.mockResolvedValue(null)
+
+    await expect(setActiveHeroForUser('user-1', 'foreign-hero')).resolves.toBe(false)
+    expect(prisma.user.update).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('createHero starter loadout', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it.each(Object.entries(HERO_STARTER_LOADOUTS))(
+    'requests the canonical starter equipment for %s',
+    async (classSlug, loadout) => {
+      const starterAttack = {
+        id: 101,
+        type: 'active',
+        effect: 'attack',
+        tier: 1,
+        manaCost: 0,
+        goldCost: 0,
+        tags: ['melee'],
+      }
+      prisma.class.findUnique.mockResolvedValue({
+        id: 1,
+        slug: classSlug,
+        position: 'front',
+        primaryAttr: 'st',
+        baseAttrs: { st: 10, co: 8, in: 4, dx: 6, ch: 3, ag: 4, pe: 4, wi: 3 },
+        skills: [starterAttack],
+      })
+      prisma.race.findUnique.mockResolvedValue({
+        id: 1,
+        attrMods: { st: 1, co: 1, in: 1, dx: 1, ch: 1, ag: 1, pe: 1, wi: 1 },
+      })
+      prisma.user.findUnique.mockResolvedValue({ currentHeroId: null, maxHeroes: 3 })
+      prisma.hero.count.mockResolvedValue(0)
+      prisma.skill.findMany.mockResolvedValue([])
+      prisma.skill.findFirst.mockResolvedValue(null)
+      prisma.hero.create.mockResolvedValue({ id: 'hero-created' })
+      prisma.item.findMany.mockResolvedValue([])
+      prisma.heroSkill.createMany.mockResolvedValue({ count: 1 })
+
+      await createHero('user-1', 'Test Hero', 1, 1)
+
+      expect(prisma.item.findMany).toHaveBeenCalledWith({
+        where: { slug: { in: [loadout.weaponSlug, loadout.armorSlug, 'pocion-vida'] } },
+      })
+    },
+  )
+
+  it('grants generic initiative and potion skills together with class starter skills', async () => {
+    const starterAttack = {
+      id: 101,
+      type: 'active',
+      effect: 'attack',
+      tier: 1,
+      manaCost: 0,
+      goldCost: 0,
+      tags: ['melee'],
+    }
+    const organizationSkill = { id: 908, effect: 'speed_up', slug: 'organization' }
+    const potionSkill = { id: 909, effect: 'use_potion', slug: 'tomar-pocion' }
+    const createdHero = { id: 'hero-created' }
+
+    prisma.class.findUnique.mockResolvedValue({
+      id: 1,
+      slug: 'guerrero',
+      position: 'front',
+      primaryAttr: 'st',
+      baseAttrs: { st: 10, co: 8, in: 4, dx: 6, ch: 3, ag: 4, pe: 4, wi: 3 },
+      skills: [starterAttack],
+    })
+    prisma.race.findUnique.mockResolvedValue({
+      id: 1,
+      attrMods: { st: 1, co: 1, in: 1, dx: 1, ch: 1, ag: 1, pe: 1, wi: 1 },
+    })
+    prisma.user.findUnique.mockResolvedValue({ currentHeroId: 'existing-hero', maxHeroes: 3 })
+    prisma.hero.count.mockResolvedValue(1)
+    prisma.skill.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([organizationSkill, potionSkill])
+    prisma.skill.findFirst.mockResolvedValue(null)
+    prisma.hero.create.mockResolvedValue(createdHero)
+    prisma.item.findMany.mockResolvedValue([])
+    prisma.heroSkill.createMany.mockResolvedValue({ count: 3 })
+
+    await createHero('user-1', 'Test Hero', 1, 1)
+
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { currentHeroId: 'hero-created' },
+    })
+
+    const initialSkills = prisma.heroSkill.createMany.mock.calls[0][0].data
+    expect(initialSkills).toEqual([
+      { heroId: 'hero-created', skillId: 101 },
+      { heroId: 'hero-created', skillId: 908 },
+      { heroId: 'hero-created', skillId: 909 },
+    ])
+    expect(prisma.skill.findMany).toHaveBeenNthCalledWith(2, {
+      where: { classId: null, slug: { in: ['organization', 'tomar-pocion'] } },
+    })
   })
 })

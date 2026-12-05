@@ -28,6 +28,20 @@ interface CombatProfile {
   prelimRules: any[]; roundRules: any[]
 }
 
+interface HeroRosterEntry {
+  id: string
+  name: string
+  level: number
+  class: { name: string; icon: string }
+}
+
+interface AdventureDashboardStatus {
+  hasActiveAdventure: boolean
+  blockingAdventureStatus: string | null
+  energy: number
+  energyMax: number
+}
+
 const ATTR_LABELS: Record<string, string> = {
   st: 'Fuerza', co: 'Constitución', in: 'Inteligencia',
   dx: 'Destreza', ch: 'Carisma', ag: 'Agilidad',
@@ -42,6 +56,11 @@ const POSITION_LABELS: Record<string, string> = {
 export default function Dashboard() {
   const router = useRouter()
   const [hero, setHero] = useState<HeroData | null>(null)
+  const [heroRoster, setHeroRoster] = useState<HeroRosterEntry[]>([])
+  const [switchingHero, setSwitchingHero] = useState(false)
+  const [adventureStatus, setAdventureStatus] = useState<AdventureDashboardStatus | null>(null)
+  const [loadError, setLoadError] = useState("")
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [spending, setSpending] = useState<Record<string, number>>({})
   const [tab, setTab] = useState('hero')
   const [renamingProfile, setRenamingProfile] = useState<string | null>(null)
@@ -59,15 +78,59 @@ export default function Dashboard() {
   }, [message])
 
   const fetchData = useCallback(async () => {
+    setLoadError("")
     try {
       const heroRes = await fetch("/api/hero")
-      if (heroRes.status === 401) return router.push("/login")
-      if (heroRes.status === 404) return router.push("/onboarding")
-      setHero(await heroRes.json())
-    } catch (e) { logger.error('dashboard', 'Failed to load data', e) }
+      if (heroRes.status === 401) {
+        router.push("/login")
+        return
+      }
+      if (heroRes.status === 404) {
+        router.push("/onboarding")
+        return
+      }
+      if (!heroRes.ok) {
+        throw new Error("No se pudo cargar tu héroe. Intentá nuevamente.")
+      }
+      const heroData = await heroRes.json()
+      if (!heroData || typeof heroData.id !== "string") {
+        throw new Error("La respuesta del servidor no contiene un héroe válido.")
+      }
+      setHero(heroData)
+      const rosterResponse = await fetch("/api/hero/list")
+      if (rosterResponse.ok) {
+        const rosterData = await rosterResponse.json()
+        setHeroRoster(Array.isArray(rosterData.heroes) ? rosterData.heroes : [])
+      } else {
+        setHeroRoster([])
+      }
+    } catch (e) {
+      logger.error('dashboard', 'Failed to load data', e)
+      setLoadError(e instanceof Error ? e.message : "Error de conexión al cargar el juego.")
+    }
   }, [router])
 
-  useEffect(() => { fetchData() }, [fetchData])
+  useEffect(() => {
+    void Promise.resolve().then(fetchData)
+  }, [fetchData, loadAttempt])
+
+  useEffect(() => {
+    let active = true
+    fetch("/api/adventures")
+      .then(async response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!active || !data) return
+        setAdventureStatus({
+          hasActiveAdventure: Boolean(data.hasActiveAdventure),
+          blockingAdventureStatus: data.blockingAdventureStatus ?? null,
+          energy: Number(data.energy ?? 0),
+          energyMax: Number(data.energyMax ?? 0),
+        })
+      })
+      .catch(error => logger.error("dashboard", "Failed to load adventure status", error))
+
+    return () => { active = false }
+  }, [])
 
   const epForLevel = (level: number) => Math.round(200 * Math.pow(1.6, level - 1))
   const currentLevelEp = hero ? epForLevel(hero.level) : 1
@@ -97,6 +160,28 @@ export default function Dashboard() {
         }
         return total
       }, 0)
+  }
+
+  async function switchActiveHero(heroId: string) {
+    if (!hero || heroId === hero.id || switchingHero) return
+    setSwitchingHero(true)
+    setMessage(null)
+    try {
+      const response = await fetch(`/api/hero/${encodeURIComponent(heroId)}/active`, { method: "POST" })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) {
+        setMessage(typeof result?.error === "string" ? result.error : "No se pudo cambiar el héroe activo.")
+        return
+      }
+      setSpending({})
+      await fetchData()
+      const selectedHero = heroRoster.find(entry => entry.id === heroId)
+      setMessage(`Ahora controlás a ${selectedHero?.name ?? "tu nuevo héroe"}.`)
+    } catch {
+      setMessage("Error de conexión al cambiar de héroe.")
+    } finally {
+      setSwitchingHero(false)
+    }
   }
 
   async function spendPoints() {
@@ -164,6 +249,21 @@ export default function Dashboard() {
     } catch (e) { logger.error('dashboard', 'Failed to load data', e) }
   }
 
+  if (!hero && loadError) {
+    return (
+      <div className="min-h-screen bg-gray-950 text-gray-100 flex items-center justify-center p-4">
+        <div className="max-w-md text-center space-y-4">
+          <h1 className="text-xl font-bold">No pudimos cargar tu partida</h1>
+          <p role="alert" className="text-sm text-red-400">{loadError}</p>
+          <button onClick={() => setLoadAttempt(attempt => attempt + 1)}
+            className="px-5 py-2 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-black font-semibold transition">
+            Reintentar
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   if (!hero) return <div className="min-h-screen bg-gray-950"><DashboardSkeleton /></div>
 
   return (
@@ -176,12 +276,31 @@ export default function Dashboard() {
       )}
       <header className="border-b border-gray-800 bg-gray-900 px-6 py-3 flex items-center justify-between">
         <h1 className="text-xl font-bold text-yellow-400">⚔️ Ironhold</h1>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+          {heroRoster.length > 1 && (
+            <label className="flex items-center gap-2 text-xs text-gray-400">
+              Héroe activo
+              <select
+                aria-label="Cambiar héroe activo"
+                value={hero.id}
+                onChange={event => void switchActiveHero(event.target.value)}
+                disabled={switchingHero}
+                className="max-w-48 rounded-md border border-gray-700 bg-gray-800 px-2 py-1.5 text-sm text-gray-100 disabled:opacity-60"
+              >
+                {heroRoster.map(entry => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.class.icon} {entry.name} · Nv. {entry.level}
+                  </option>
+                ))}
+              </select>
+              {switchingHero && <span className="text-gray-500">Cambiando…</span>}
+            </label>
+          )}
           <span>{hero.name}</span>
           <span className="text-yellow-400">Nv. {hero.level}</span>
           <span className="text-yellow-300">💰 {hero.gold}</span>
           <span className="text-gray-500 text-xs">{hero.heroCount ?? 1}/{hero.maxHeroes ?? 3} héroes</span>
-          <Link href="/dungeon" className="text-gray-400 hover:text-gray-200 text-xs">🗺️ Ir al juego</Link>
+          <Link href="/adventures" className="text-gray-400 hover:text-gray-200 text-xs">🏕️ Jugar</Link>
         </div>
       </header>
 
@@ -434,6 +553,36 @@ export default function Dashboard() {
                 </div>
               </div>
             </div>
+          </div>
+
+          <div className="bg-gray-900 rounded-xl border border-amber-800/60 p-4">
+            <h3 className="text-sm font-bold text-amber-300 mb-2">🏕️ Aventuras</h3>
+            <p className="text-xs text-gray-400 mb-3">
+              {adventureStatus?.hasActiveAdventure
+                ? adventureStatus.blockingAdventureStatus === "completed"
+                  ? "Tu aventura terminó. Las recompensas están esperando."
+                  : adventureStatus.blockingAdventureStatus === "failed"
+                    ? "Hay botín pendiente de recuperar."
+                    : "Tu aventura sigue en marcha. Retomá donde la dejaste."
+                : "Elegí una expedición individual, superá sus desafíos y conseguí recompensas."}
+            </p>
+            {adventureStatus && adventureStatus.energyMax > 0 && (
+              <p className="text-[11px] text-gray-500 mb-3">
+                Energía: <span className="text-emerald-300">{adventureStatus.energy}/{adventureStatus.energyMax}</span>
+              </p>
+            )}
+            <Link
+              href={adventureStatus?.hasActiveAdventure ? "/adventures/active" : "/adventures"}
+              className="block rounded-lg bg-amber-700 px-3 py-2 text-center text-sm font-semibold text-white transition hover:bg-amber-600"
+            >
+              {adventureStatus?.hasActiveAdventure
+                ? adventureStatus.blockingAdventureStatus === "completed"
+                  ? "🎁 Reclamar recompensas"
+                  : adventureStatus.blockingAdventureStatus === "failed"
+                    ? "🎒 Recuperar botín"
+                    : "▶ Continuar aventura"
+                : "⚔️ Elegir aventura"}
+            </Link>
           </div>
 
           <div className="bg-gray-900 rounded-xl border border-gray-800 p-4">

@@ -110,6 +110,30 @@ describe('pure combat target selection', () => {
     expect(frontPlan.target).toBe(frontB)
   })
 
+  it('considers center-position enemies before crossing to the opposite line', () => {
+    const center = unit('center', 35, 'center')
+    const rear = unit('rear', 10, 'rear')
+    const frontPreferred = selectCombatTarget({
+      actor, allies: [], enemies: [rear, center],
+      targetPosition: 'auto', targetType: 'enemy_ai',
+      random: (() => {
+        const values = [0.9, 0.1]
+        let index = 0
+        return { next: () => values[index++] ?? 0.1 }
+      })(),
+    })
+    expect(frontPreferred.target).toBe(center)
+    expect(frontPreferred.candidates).toEqual([center])
+
+    const rearPreferred = selectCombatTarget({
+      actor, allies: [], enemies: [center],
+      targetPosition: 'auto', targetType: 'enemy_ai',
+      random: { next: () => 0.9 },
+    })
+    expect(rearPreferred.target).toBe(center)
+    expect(rearPreferred.candidates).toEqual([center])
+  })
+
   it('returns null when no valid target exists', () => {
     const result = selectCombatTarget({
       actor, allies: [], enemies: [unit('dead', 0, 'front')],
@@ -138,12 +162,26 @@ describe('pure combat target selection', () => {
     expect(result.target?.id).toBe('ally-valid')
   })
 
-  it('preserves the legacy fallback for target type self', () => {
+  it('selects the acting unit for a self target instead of an enemy', () => {
     const enemy = unit('enemy', 10, 'front')
     const result = selectCombatTarget({
       actor, allies: [], enemies: [enemy],
       targetPosition: 'auto', targetType: 'self',
     })
-    expect(result.target).toBe(enemy)
+    expect(result.target).toBe(actor)
+    expect(result.candidates).toEqual([actor])
+    expect(result.reason).toBe('self')
+  })
+
+  it('does not fall back to an enemy when the acting unit is defeated', () => {
+    const defeatedActor = unit('defeated-hero', 0, 'center')
+    const enemy = unit('enemy', 10, 'front')
+    const result = selectCombatTarget({
+      actor: defeatedActor, allies: [], enemies: [enemy],
+      targetPosition: 'auto', targetType: 'self',
+    })
+    expect(result.target).toBeNull()
+    expect(result.candidates).toEqual([])
+    expect(result.reason).toBe('no_valid_target')
   })
 })

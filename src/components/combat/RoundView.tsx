@@ -1,10 +1,10 @@
 "use client"
 
-import type { RoundReport } from "@/lib/combat-engine/dungeon-runner"
+import type { LogEntry, RoundReport } from "@/lib/combat-engine/dungeon-runner"
 import { StateTables } from "./StateTables"
 import { ActionCard } from "./ActionCard"
 
-export function RoundView({ round }: Readonly<{ round: RoundReport }>) {
+export function RoundView({ round, tacticWarnings = [] }: Readonly<{ round: RoundReport; tacticWarnings?: LogEntry[] }>) {
   const heroIds = new Set(round.stateBefore.heroes.map(h => h.id))
   return (
     <div className="bg-gray-900/50 rounded-lg border border-gray-800 overflow-hidden">
@@ -30,6 +30,19 @@ export function RoundView({ round }: Readonly<{ round: RoundReport }>) {
         </div>
       )}
       <div className="p-3 space-y-3">
+        {tacticWarnings.length > 0 && (
+          <section aria-label="Acciones no ejecutadas" className="space-y-2 rounded-lg border border-amber-900/30 bg-amber-950/10 p-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">Acciones no ejecutadas</h3>
+            <ol className="space-y-1.5">
+              {tacticWarnings.map((entry, index) => (
+                <li key={`${entry.timestamp}-${index}`} className="flex flex-wrap items-start gap-x-2 gap-y-0.5 text-xs">
+                  <span className="shrink-0 font-semibold text-amber-300">Ronda {entry.round}</span>
+                  <span className="text-gray-300">{entry.message}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
         <StateTables snapshot={round.stateBefore} />
         <div className="space-y-1.5">
           <div className="text-xs text-gray-500 font-semibold px-1">Acciones</div>

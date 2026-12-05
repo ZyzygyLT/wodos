@@ -65,7 +65,7 @@ function SlotCell({ slot, ei, isTwoHanded, onUnequip, onEnchant, onSocket, toggl
 
   if (ei) {
     return (
-      <button type="button" className="bg-gray-900 rounded-lg border border-yellow-700/60 p-2 flex items-center gap-2 hover:border-yellow-600 transition cursor-default"
+      <div role="group" aria-label={`${info.label}: ${ei.item.name}`} className="bg-gray-900 rounded-lg border border-yellow-700/60 p-2 flex items-center gap-2 hover:border-yellow-600 transition"
         onMouseEnter={() => onHover?.(ei)} onMouseLeave={onLeave}
         onFocus={() => onHover?.(ei)} onBlur={onLeave}>
         <span className="text-lg">{ei.item.icon}</span>
@@ -75,22 +75,22 @@ function SlotCell({ slot, ei, isTwoHanded, onUnequip, onEnchant, onSocket, toggl
           {(ei.upgradeLevel ?? 0) > 0 && <p className="text-[10px] text-orange-400">⬆ +{ei.upgradeLevel}</p>}
         </div>
         <div className="flex flex-col gap-1 shrink-0">
-          <button onClick={() => onUnequip(ei.id)}
+          <button type="button" aria-label={`Retirar ${ei.item.name}`} onClick={() => onUnequip(ei.id)}
             className="text-[10px] px-1.5 py-0.5 rounded bg-yellow-800 hover:bg-yellow-700 transition"
             disabled={toggling === ei.id}>{toggling === ei.id ? "..." : "✕"}
           </button>
-          <button onClick={() => onEnchant(ei.id)}
+          <button type="button" aria-label={`Mejorar ${ei.item.name}`} onClick={() => onEnchant(ei.id)}
             className="text-[10px] px-1.5 py-0.5 rounded bg-orange-800 hover:bg-orange-700 transition">
             +{ei.upgradeLevel ?? 0}
           </button>
           {ei.item.runeSlots > 0 && (
-            <button onClick={() => onSocket(ei.id)}
+            <button type="button" aria-label={`Engarzar runa en ${ei.item.name}`} onClick={() => onSocket(ei.id)}
               className="text-[10px] px-1.5 py-0.5 rounded bg-purple-800 hover:bg-purple-700 transition">
               💎
             </button>
           )}
         </div>
-      </button>
+      </div>
     )
   }
 
@@ -102,11 +102,9 @@ function SlotCell({ slot, ei, isTwoHanded, onUnequip, onEnchant, onSocket, toggl
   )
 }
 
-const STORAGE_BONUS: Record<number, number> = { 1: 500, 2: 1500, 3: 5000 }
-
 export default function InventoryPage() {
   const inv = useInventory()
-  const { hero, items, clan, message, dismiss, toggling, sellingItem, socketItem, setSocketItem, enchantItem, setEnchantItem, enchanting, runes, socketing, usingItem, toggleEquip, socketRune, unsocketRune, doEnchant, consumeItem, startSell, confirmSell, cancelSell } = inv
+  const { hero, items, message, dismiss, toggling, sellingItem, socketItem, setSocketItem, enchantItem, setEnchantItem, enchanting, runes, socketing, usingItem, loading, error, retry, toggleEquip, socketRune, unsocketRune, doEnchant, consumeItem, startSell, confirmSell, cancelSell } = inv
   const [hoveredItem, setHoveredItem] = useState<{ item: TooltipItem; equipped?: any } | null>(null)
   const [sellPrice, setSellPrice] = useState("")
   const anchorRefs = useRef<Map<string, HTMLElement>>(new Map())
@@ -192,13 +190,28 @@ export default function InventoryPage() {
   const accessoryCount = equipped.filter(ei => ei.item.category === 'accessory').length
   const isTwoHanded = equippedBySlot['mainHand']?.item?.twoHanded
   const hasBackpack = equippedBySlot['backpack'] != null
-  const clanStorageUpgrade = clan?.upgrades?.find((u: any) => u.upgradeId === "storage")
-  const storageBonus = clanStorageUpgrade ? (STORAGE_BONUS[clanStorageUpgrade.tier] ?? 0) : 0
-  const invMax = (hero?.inventoryMaxSize ?? 20) + storageBonus
+  const invMax = hero?.inventoryMaxSize ?? 20
   const unequipped = items.filter(i => !i.equipped)
   const rarityOrder: Record<string, number> = { common: 0, uncommon: 1, rare: 2, epic: 3, unique: 4 }
+  const hpCurrent = Number(hero?.hpCurrent ?? 0)
+  const hpMax = Number(hero?.computedHpMax ?? hero?.hpMax ?? 1)
+  const mpCurrent = Number(hero?.mpCurrent ?? 0)
+  const mpMax = Number(hero?.computedMpMax ?? hero?.mpMax ?? 1)
+  const hpPercent = hpMax > 0 ? Math.min(100, Math.max(0, (hpCurrent / hpMax) * 100)) : 0
+  const mpPercent = mpMax > 0 ? Math.min(100, Math.max(0, (mpCurrent / mpMax) * 100)) : 0
 
-  if (!hero) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
+  if (!hero && loading) return <div role="status" aria-label="Cargando inventario" className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
+  if (!hero) return (
+    <main className="min-h-screen bg-gray-950 flex items-center justify-center p-6 text-gray-200">
+      <section role="alert" className="max-w-md rounded-xl border border-red-900/60 bg-gray-900 p-6 text-center">
+        <h1 className="text-lg font-bold mb-2">No se pudo cargar el inventario</h1>
+        <p className="text-sm text-gray-400 mb-4">{error ?? "No se encontraron los datos del héroe."}</p>
+        <button type="button" onClick={retry} disabled={loading} className="rounded-lg bg-yellow-700 px-4 py-2 text-sm font-semibold hover:bg-yellow-600 disabled:opacity-50">
+          {loading ? "Reintentando..." : "Reintentar"}
+        </button>
+      </section>
+    </main>
+  )
 
   return (
     <>
@@ -207,7 +220,52 @@ export default function InventoryPage() {
           onClick={() => dismiss()}>{message}</button>
       )}
 
-      <div className="max-w-6xl mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-6 items-start">
+      <div className="max-w-6xl mx-auto p-4 sm:p-6">
+        <section aria-label="Estado del héroe" className="mb-6 rounded-xl border border-gray-800 bg-gray-900/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="font-bold text-lg">❤️ Estado del héroe</h2>
+              <p className="text-xs text-gray-500">Recursos actuales y máximos efectivos, incluyendo equipo y habilidades</p>
+            </div>
+            <span className="text-xs text-gray-500">Se actualiza al equipar objetos o usar consumibles</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <div className="flex items-baseline justify-between gap-2 mb-1">
+                <span className="text-sm font-semibold text-red-300">Puntos de vida</span>
+                <span className="text-sm tabular-nums text-gray-200">{hpCurrent} / {hpMax}</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Puntos de vida"
+                aria-valuemin={0}
+                aria-valuemax={hpMax}
+                aria-valuenow={Math.max(0, hpCurrent)}
+                className="h-2.5 overflow-hidden rounded-full bg-gray-800"
+              >
+                <div className="h-full rounded-full bg-red-500 transition-all" style={{ width: `${hpPercent}%` }} />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-baseline justify-between gap-2 mb-1">
+                <span className="text-sm font-semibold text-sky-300">Maná</span>
+                <span className="text-sm tabular-nums text-gray-200">{mpCurrent} / {mpMax}</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Maná"
+                aria-valuemin={0}
+                aria-valuemax={mpMax}
+                aria-valuenow={Math.max(0, mpCurrent)}
+                className="h-2.5 overflow-hidden rounded-full bg-gray-800"
+              >
+                <div className="h-full rounded-full bg-sky-500 transition-all" style={{ width: `${mpPercent}%` }} />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-6 items-start">
 
         <div>
           <h2 className="font-bold text-lg mb-3">⚡ Equipamiento</h2>
@@ -267,13 +325,11 @@ export default function InventoryPage() {
                 const slotInfo = ei.item.slot ? SLOT_INFO[ei.item.slot] : null
                 const isConsumable = ei.item.category === 'consumable'
                 return (
-                  <button type="button" key={ei.id}
+                  <div key={ei.id}
                     ref={el => setAnchor(`inv-${ei.id}`, el)}
                     onMouseEnter={() => showTooltip(ei)}
                     onMouseLeave={hideTooltip}
-                    onFocus={() => showTooltip(ei)}
-                    onBlur={hideTooltip}
-                    className="bg-gray-900 rounded-xl border border-gray-800 p-3 flex items-start gap-3 hover:border-gray-700 transition cursor-default">
+                    className="bg-gray-900 rounded-xl border border-gray-800 p-3 flex items-start gap-3 hover:border-gray-700 transition">
                     <span className="text-2xl">{ei.item.icon}</span>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
@@ -301,29 +357,29 @@ export default function InventoryPage() {
                       )}
                       <div className="flex gap-2 mt-2">
                         {isConsumable ? (
-                          <button onClick={() => consumeItem(ei.id)}
+                          <button type="button" onClick={() => consumeItem(ei.id)}
                             className="text-xs px-2.5 py-1 rounded bg-blue-800 hover:bg-blue-700 disabled:opacity-50 transition"
                             disabled={usingItem === ei.id}>
                             {usingItem === ei.id ? "..." : "Usar"}
                           </button>
                         ) : (
                           <>
-                            <button onClick={() => toggleEquip(ei.id, false)}
+                            <button type="button" onClick={() => toggleEquip(ei.id, false)}
                               className="text-xs px-2.5 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50 transition"
                               disabled={toggling === ei.id}>
                               {toggling === ei.id ? "..." : "Equipar"}
                             </button>
-                            <button onClick={() => setEnchantItem(ei)}
+                            <button type="button" onClick={() => setEnchantItem(ei)}
                               className="text-xs px-2 py-1 rounded bg-orange-800 hover:bg-orange-700 transition">
                               +{ei.upgradeLevel ?? 0}
                             </button>
                             {ei.item.runeSlots > 0 && (
-                              <button onClick={() => setSocketItem(ei)}
+                              <button type="button" onClick={() => setSocketItem(ei)}
                                 className="text-xs px-2 py-1 rounded bg-purple-800 hover:bg-purple-700 transition">
                                 💎
                               </button>
                             )}
-                            <button onClick={() => startSell(ei.id)}
+                            <button type="button" onClick={() => startSell(ei.id)}
                               className="text-xs px-2 py-1 rounded bg-green-800 hover:bg-green-700 transition">
                               Vender
                             </button>
@@ -331,7 +387,7 @@ export default function InventoryPage() {
                         )}
                       </div>
                     </div>
-                    </button>
+                  </div>
                   )
                 })}
             </div>
@@ -349,6 +405,7 @@ export default function InventoryPage() {
               </div>
             </div>
           )}
+        </div>
         </div>
       </div>
 
