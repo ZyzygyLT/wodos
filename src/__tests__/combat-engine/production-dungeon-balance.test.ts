@@ -1334,8 +1334,8 @@ describe('production late-game dungeon balance diagnostics', () => {
     )
 
     expect(signatureAttack).toBeDefined()
-    expect(signatureAttack?.hit).toBe(true)
-    expect(signatureAttack?.damage).toBeGreaterThan(0)
+    expect(['success', 'good_success', 'critical_success']).toContain(signatureAttack?.resultType)
+    expect(signatureAttack?.damageBreakdown?.reduce((total, part) => total + part.value, 0)).toBeGreaterThan(0)
   })
 
   it('resolves every production encounter reference to canonical seeded enemy data', () => {
