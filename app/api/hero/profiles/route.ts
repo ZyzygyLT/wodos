@@ -57,13 +57,20 @@ export async function POST(req: NextRequest) {
   const defaultSkillId = getDefaultCombatSkillId(skills)
   const healingSkill = skills.find(skill => skill.type !== 'passive' && skill.effect === 'heal')
   const roundRules = [
-    ...(healingSkill ? [{
-      priority: 1,
-      condition: { type: "hp_ally_lt", value: 30 },
-      action: { skillId: healingSkill.skillId, targetPos: "auto", targetType: "most_injured_ally" },
-    }] : []),
+    ...(healingSkill ? [
+      {
+        priority: 1,
+        condition: { type: "hp_ally_lt", value: 30 },
+        action: { skillId: healingSkill.skillId, targetPos: "auto", targetType: "most_injured_ally" },
+      },
+      {
+        priority: 2,
+        condition: { type: "hp_self_lt", value: 30 },
+        action: { skillId: healingSkill.skillId, targetPos: "auto", targetType: "self" },
+      },
+    ] : []),
     {
-      priority: healingSkill ? 2 : 1,
+      priority: healingSkill ? 3 : 1,
       condition: { type: "always" },
       action: { skillId: defaultSkillId, targetPos: "auto", targetType: "weakest" },
     },
