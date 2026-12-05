@@ -57,4 +57,31 @@ describe('POST /api/dungeon/cancel', () => {
       data: { dungeonRegisteredId: null, lastResourceRegenerationAt: expect.any(Date) },
     })
   })
+
+  it("allows a non-leader participant to cancel the shared pending expedition", async () => {
+    ;(getActiveHeroByUserId as Mock).mockResolvedValue({
+      id: "hero-2",
+      dungeonRegisteredId: "run-1",
+    })
+    ;(mockDb.dungeonRun.updateMany as Mock).mockResolvedValue({ count: 1 })
+
+    const { POST } = await import("@/app/api/dungeon/cancel/route")
+    const response = await POST()
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data).toEqual({ cancelled: true, runId: "run-1" })
+    expect(mockDb.dungeonRun.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        OR: expect.arrayContaining([
+          { participants: { some: { heroId: "hero-2" } } },
+        ]),
+      }),
+    }))
+    expect(mockDb.hero.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ["hero-1", "hero-2"] } }),
+      data: expect.objectContaining({ dungeonRegisteredId: null }),
+    }))
+  })
+
 })
