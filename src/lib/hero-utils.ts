@@ -125,13 +125,20 @@ export async function createHero(userId: string, name: string, classId: number, 
       s => s.type === "active" && s.effect === "heal" && s.tier === 1 && s.manaCost <= mpMax
     )
     const roundRules = [
-      ...(defaultHealSkill ? [{
-        priority: 1,
-        condition: { type: "hp_ally_lt", value: 30 },
-        action: { skillId: defaultHealSkill.id, targetPos: "auto", targetType: "most_injured_ally" as const },
-      }] : []),
+      ...(defaultHealSkill ? [
+        {
+          priority: 1,
+          condition: { type: "hp_ally_lt", value: 30 },
+          action: { skillId: defaultHealSkill.id, targetPos: "auto", targetType: "most_injured_ally" as const },
+        },
+        {
+          priority: 2,
+          condition: { type: "hp_self_lt", value: 30 },
+          action: { skillId: defaultHealSkill.id, targetPos: "auto", targetType: "self" as const },
+        },
+      ] : []),
       {
-        priority: defaultHealSkill ? 2 : 1,
+        priority: defaultHealSkill ? 3 : 1,
         condition: { type: "always" },
         action: { skillId: defaultAttackSkill.id, targetPos: "front", targetType: "weakest" },
       },
