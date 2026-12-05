@@ -181,13 +181,20 @@ async function buildCanonicalHero(
   const configuredHealSkill = progressionHealSkill ?? defaultHealSkill
   const configuredAttackSkill = progressionAttackSkill ?? defaultAttackSkill
   const roundRules = [
-    ...(configuredHealSkill ? [{
-      priority: 1,
-      condition: { type: 'hp_ally_lt', value: 30 },
-      action: { skillId: configuredHealSkill.id, targetPos: 'auto', targetType: 'most_injured_ally' as const },
-    }] : []),
+    ...(configuredHealSkill ? [
+      {
+        priority: 1,
+        condition: { type: 'hp_ally_lt', value: 30 },
+        action: { skillId: configuredHealSkill.id, targetPos: 'auto', targetType: 'most_injured_ally' as const },
+      },
+      {
+        priority: 2,
+        condition: { type: 'hp_self_lt', value: 30 },
+        action: { skillId: configuredHealSkill.id, targetPos: 'auto', targetType: 'self' as const },
+      },
+    ] : []),
     {
-      priority: configuredHealSkill ? 2 : 1,
+      priority: configuredHealSkill ? 3 : 1,
       condition: { type: 'always' },
       action: { skillId: configuredAttackSkill.id, targetPos: 'front', targetType: 'weakest' },
     },
