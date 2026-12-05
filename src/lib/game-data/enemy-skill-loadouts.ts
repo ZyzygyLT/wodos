@@ -17,7 +17,7 @@ export const ENEMY_SKILL_LOADOUTS: Record<string, EnemySkillLoadoutConfig> = {
   'Oso Menor': { offensiveSkillSlugs: ['mordisco'] },
   'Murciélago Gigante': { offensiveSkillSlugs: ['ala-vengativa'], hasInitiativeSkill: true },
   'Escorpión de Arena': { offensiveSkillSlugs: [], defensiveSkillSlugs: ['esquivar'] },
-  'Esqueleto Guerrero': { offensiveSkillSlugs: [], defensiveSkillSlugs: ['bloquear'] },
+  'Esqueleto Guerrero': { offensiveSkillSlugs: ['tajo-oseo'], defensiveSkillSlugs: ['bloquear'] },
   'Espectro Menor': { offensiveSkillSlugs: ['toque-espectral'], defensiveSkillSlugs: ['escudo-magico'] },
   'Troll del Pantano': { offensiveSkillSlugs: ['mordisco'], defensiveSkillSlugs: ['resistir'] },
   'Araña Sombría': { offensiveSkillSlugs: ['escupir-veneno'], defensiveSkillSlugs: ['esquivar'], hasInitiativeSkill: true },
