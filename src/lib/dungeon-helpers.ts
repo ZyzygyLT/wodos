@@ -456,6 +456,7 @@ export async function enrichDungeonLevels(dungeon: any): Promise<DungeonData> {
         if (!s) continue
         skills.push({
           skillId: s.id,
+          slug: s.slug,
           name: s.name,
           icon: s.icon,
           type: s.type,
