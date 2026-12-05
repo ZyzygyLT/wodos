@@ -347,7 +347,7 @@ function buildCanonicalEnemy(
       multiplier: skill.multiplier,
       manaCost: skill.manaCost,
       cooldownRounds: skill.cooldownRounds,
-      defenseCategory: skill.defenseCategory ?? undefined,
+      defenseCategory: 'defenseCategory' in skill ? skill.defenseCategory : undefined,
     }
   })
   skills.push(...defensiveSkills)
@@ -1232,7 +1232,7 @@ describe('production late-game dungeon balance diagnostics', () => {
   })
 
   it('includes canonical defensive passives in production enemy diagnostics', () => {
-    const scorpionSeed = STARTER_ENEMY_SEEDS.find(enemy => enemy.name === 'Escorpión de Arena')!
+    const scorpionSeed = EARLY_ENEMY_SEEDS.find(enemy => enemy.name === 'Escorpión de Arena')!
     const skeletonSeed = EARLY_ENEMY_SEEDS.find(enemy => enemy.name === 'Esqueleto Guerrero')!
     const scorpion = buildCanonicalEnemy(scorpionSeed)
     const skeleton = buildCanonicalEnemy(skeletonSeed)
