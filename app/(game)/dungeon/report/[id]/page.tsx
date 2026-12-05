@@ -160,6 +160,10 @@ export default function DungeonReport() {
             ))}
           </div>
           <p className="mt-3 text-xs text-gray-400">Podés distribuir los puntos desde la pantalla de atributos de tu héroe.</p>
+          <button type="button" onClick={() => router.push("/hero/attrs")}
+            className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-600">
+            Distribuir puntos de atributo →
+          </button>
         </section>
       )}
 
