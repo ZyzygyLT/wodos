@@ -103,10 +103,11 @@ export function selectCombatTarget<T extends TargetableUnit>(
       return { target, candidates: aliveEnemies, reason: 'fallback' }
     }
     const front = aliveEnemies.filter(unit => unit.position === 'front')
+    const center = aliveEnemies.filter(unit => unit.position === 'center')
     const rear = aliveEnemies.filter(unit => unit.position === 'rear')
     const pool = nextRandom(random) < 0.7
-      ? (front.length > 0 ? front : rear)
-      : (rear.length > 0 ? rear : front)
+      ? (front.length > 0 ? front : center.length > 0 ? center : rear)
+      : (rear.length > 0 ? rear : center.length > 0 ? center : front)
     const candidates = pool.length > 0 ? pool : aliveEnemies
     return {
       target: candidates[randomIntInclusive(random, 0, candidates.length - 1)] ?? null,
