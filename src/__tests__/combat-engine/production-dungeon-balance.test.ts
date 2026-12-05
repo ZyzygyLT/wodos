@@ -532,6 +532,17 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(starterItemSlugs).toContain('pocion-vida')
   })
 
+  it('keeps Ruinas Ancestrales as a steadily escalating mixed formation', () => {
+    expect(RUINAS_ANCESTRALES_SEED.levels.map(level => level.enemies.reduce((sum, enemy) => sum + enemy.count, 0)))
+      .toEqual([3, 4, 4])
+    expect(RUINAS_ANCESTRALES_SEED.levels.map(level => level.enemies.map(enemy => enemy.pos)))
+      .toEqual([
+        ['front', 'rear'],
+        ['front', 'rear'],
+        ['rear', 'front'],
+      ])
+  })
+
   it('uses the canonical level-one combat skills granted to every class', () => {
     for (const heroClass of HERO_CLASS_SEEDS) {
       const starterSkills = HERO_CLASS_STARTER_SKILLS.filter(skill => skill.classSlug === heroClass.slug)
