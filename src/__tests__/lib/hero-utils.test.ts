@@ -210,6 +210,66 @@ describe('createHero starter loadout', () => {
     },
   )
 
+  it('configures self-healing as a fallback for newly created solo healers', async () => {
+    const healingSkill = {
+      id: 121,
+      type: 'active',
+      effect: 'heal',
+      tier: 1,
+      manaCost: 8,
+      goldCost: 0,
+    }
+    const attackSkill = {
+      id: 122,
+      type: 'active',
+      effect: 'attack',
+      tier: 1,
+      manaCost: 0,
+      goldCost: 0,
+      tags: ['magic'],
+    }
+    prisma.class.findUnique.mockResolvedValue({
+      id: 6,
+      slug: 'clerigo',
+      position: 'rear',
+      primaryAttr: 'wi',
+      baseAttrs: { st: 4, co: 6, in: 6, dx: 4, ch: 8, ag: 3, pe: 4, wi: 10 },
+      skills: [healingSkill, attackSkill],
+    })
+    prisma.race.findUnique.mockResolvedValue({
+      id: 1,
+      attrMods: { st: 1, co: 1, in: 1, dx: 1, ch: 1, ag: 1, pe: 1, wi: 1 },
+    })
+    prisma.user.findUnique.mockResolvedValue({ currentHeroId: null, maxHeroes: 3 })
+    prisma.hero.count.mockResolvedValue(0)
+    prisma.skill.findMany.mockResolvedValue([])
+    prisma.skill.findFirst.mockResolvedValue(null)
+    prisma.hero.create.mockResolvedValue({ id: 'hero-created' })
+    prisma.item.findMany.mockResolvedValue([])
+    prisma.heroSkill.createMany.mockResolvedValue({ count: 2 })
+
+    await createHero('user-1', 'Solo Healer', 6, 1)
+
+    const profile = prisma.hero.create.mock.calls[0][0].data.combatProfiles.create
+    expect(profile.roundRules).toEqual([
+      {
+        priority: 1,
+        condition: { type: 'hp_ally_lt', value: 30 },
+        action: { skillId: 121, targetPos: 'auto', targetType: 'most_injured_ally' },
+      },
+      {
+        priority: 2,
+        condition: { type: 'hp_self_lt', value: 30 },
+        action: { skillId: 121, targetPos: 'auto', targetType: 'self' },
+      },
+      {
+        priority: 3,
+        condition: { type: 'always' },
+        action: { skillId: 122, targetPos: 'front', targetType: 'weakest' },
+      },
+    ])
+  })
+
   it('grants generic initiative and potion skills together with class starter skills', async () => {
     const starterAttack = {
       id: 101,
