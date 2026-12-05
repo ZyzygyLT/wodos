@@ -682,6 +682,12 @@ describe('production late-game dungeon balance diagnostics', () => {
       averageLevelsCleared: number
       deaths: number
       averageHpRemainingPct: number
+      averageDamageDealt: number
+      averageDamageReceived: number
+      averageHeroActions: number
+      averageIncomingAttackHits: number
+      averageHealingDone: number
+      averageRounds: number
     }> = []
 
     for (const heroClass of HERO_CLASS_SEEDS) {
