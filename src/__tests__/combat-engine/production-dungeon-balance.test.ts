@@ -868,6 +868,60 @@ describe('production late-game dungeon balance diagnostics', () => {
     )).toBe(true)
   })
 
+  it.each([
+    { dungeon: CUEVAS_OLVIDADAS_SEED, slug: 'cuevas-olvidadas' },
+    { dungeon: RUINAS_ANCESTRALES_SEED, slug: 'ruinas-ancestrales' },
+  ])('measures five-hero reference-party outcomes in $slug', async ({ dungeon: dungeonSeed }) => {
+    const level = dungeonSeed.recommendedLevel
+    const classSlugs = ['guerrero', 'clerigo', 'mago', 'arquero', 'asesino'] as const
+    const party = await Promise.all(classSlugs.map(async (slug, index) => {
+      const heroClass = HERO_CLASS_SEEDS.find(candidate => candidate.slug === slug)
+      if (!heroClass) throw new Error(`Missing canonical hero class ${slug}`)
+      const freePoints = level * 5
+      const constitutionPoints = Math.floor(freePoints * 0.5)
+      return (await buildCanonicalHero(heroClass, index + 1, {
+        level,
+        attributeAllocation: {
+          co: constitutionPoints,
+          [heroClass.primaryAttr]: freePoints - constitutionPoints,
+        },
+      })).hero
+    }))
+    const dungeon = buildCanonicalEarlyDungeon(dungeonSeed)
+    const randomSeeds = [11, 29, 47, 83, 101, 127, 149, 173, 197, 223]
+    const outcomes = []
+
+    for (const seed of randomSeeds) {
+      const result = await runDungeon(structuredClone(party), structuredClone(dungeon), { random: createSeededRandom(seed) })
+      outcomes.push({
+        victory: result.victory,
+        levelsCleared: result.levelsCleared,
+        deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
+        survivors: result.heroesFinalState.filter(hero => hero.hp > 0).length,
+      })
+    }
+
+    console.info('[early-dungeon-reference-party-balance]', JSON.stringify({
+      dungeon: dungeonSeed.slug,
+      level,
+      partySize: party.length,
+      composition: classSlugs,
+      runs: outcomes.length,
+      wins: outcomes.filter(outcome => outcome.victory).length,
+      averageLevelsCleared: Number((outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length).toFixed(2)),
+      averageDeaths: Number((outcomes.reduce((sum, outcome) => sum + outcome.deaths, 0) / outcomes.length).toFixed(2)),
+      outcomes,
+    }))
+    expect(outcomes).toHaveLength(randomSeeds.length)
+    expect(outcomes.every(outcome =>
+      Number.isInteger(outcome.levelsCleared) &&
+      outcome.levelsCleared >= 0 &&
+      outcome.deaths >= 0 &&
+      outcome.survivors >= 0 &&
+      outcome.deaths + outcome.survivors === party.length
+    )).toBe(true)
+  })
+
   it('builds legal level-eight and level-fifteen progression profiles from canonical costs and prerequisites', async () => {
     expect(HERO_CLASS_PROGRESSION_SKILLS).toHaveLength(55)
     expect(HERO_PROGRESSION_ITEM_SEEDS).toHaveLength(9)
