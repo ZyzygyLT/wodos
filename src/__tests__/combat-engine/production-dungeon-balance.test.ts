@@ -1270,6 +1270,74 @@ describe('production late-game dungeon balance diagnostics', () => {
     })
   })
 
+  it('executes the Skeleton Warrior signature attack in a real combat round', async () => {
+    const skeletonSeed = EARLY_ENEMY_SEEDS.find(enemy => enemy.name === 'Esqueleto Guerrero')!
+    const skeleton = { ...buildCanonicalEnemy(skeletonSeed), hp: 5000 }
+    const hero: HeroData = {
+      id: 'skeleton-skill-regression-hero',
+      name: 'Skeleton Skill Regression Hero',
+      level: 4,
+      attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+      hpMax: 10000,
+      mpMax: 100,
+      hpCurrent: 10000,
+      mpCurrent: 100,
+      gold: 0,
+      combatProfile: {
+        position: 'front',
+        initiativeSkill: 'organization',
+        prelimRules: [],
+        roundRules: [{
+          priority: 1,
+          condition: { type: 'always' },
+          action: { skillId: 1, targetPos: 'front', targetType: 'weakest' },
+        }],
+        defenseSkills: {},
+      },
+      skills: [{
+        skillId: 1,
+        slug: 'regression-strike',
+        type: 'active',
+        name: 'Regression Strike',
+        multiplier: 1,
+        manaCost: 0,
+        effect: 'attack',
+        rank: 1,
+        formula: {
+          attrCoeffs: { st: 0.1 },
+          skillRankCoeff: 0,
+          diceSides: 0,
+          diceCount: 0,
+          flatBonus: 0,
+        },
+        tags: ['melee'],
+        cooldownRounds: 0,
+      }],
+      equipStats: {},
+    }
+    const dungeon: DungeonData = {
+      id: 9903,
+      name: 'Skeleton Skill Regression',
+      levels: [{ number: 1, enemies: [skeleton], epReward: 0, goldReward: 0 }],
+      epReward: 0,
+      goldReward: 0,
+      fameReward: 0,
+      lootTable: [],
+      recommendedLevel: 4,
+      difficulty: 3,
+    }
+
+    const result = await runDungeon([hero], dungeon, { random: { next: () => 0.5 } })
+    const actions = result.levelReports.flatMap(level => level.rounds.flatMap(round => round.actions))
+    const signatureAttack = actions.find(action =>
+      action.actorName === 'Esqueleto Guerrero' && action.skillName === 'Tajo Óseo'
+    )
+
+    expect(signatureAttack).toBeDefined()
+    expect(signatureAttack?.hit).toBe(true)
+    expect(signatureAttack?.damage).toBeGreaterThan(0)
+  })
+
   it('resolves every production encounter reference to canonical seeded enemy data', () => {
     for (const dungeon of LATE_GAME_DUNGEON_SEEDS) {
       for (const level of dungeon.levels) {
