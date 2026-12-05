@@ -100,6 +100,7 @@ export interface HeroData {
 
 export interface EnemySkillRef {
   skillId: number
+  slug?: string
   name: string
   icon: string
   type?: 'basic' | 'active' | 'passive'
@@ -771,7 +772,7 @@ function enemyToUnit(e: EnemyData, idx: number, random: RandomSource): CombatUni
       : (e.dx ?? 5) * 2
     if (defSkill) {
       defenseSkillNames[cat] = defSkill.name ?? ''
-      defenseEffects[cat] = defSkill.effect ?? ''
+      defenseEffects[cat] = getDefenseReaction(defSkill.effect, defSkill.slug) ?? ''
     }
   }
   return {
