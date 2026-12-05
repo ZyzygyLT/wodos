@@ -334,6 +334,23 @@ function buildCanonicalEnemy(
       attackCategory: skill.attackCategory ?? undefined,
     }
   })
+  const defensiveSkills: EnemySkillRef[] = loadout.defensiveSkillSlugs.map((slug, index) => {
+    const skill = HERO_CLASS_STARTER_SKILLS.find(candidate => candidate.slug === slug)
+    if (!skill) throw new Error(`Missing canonical enemy defensive skill ${slug}`)
+    return {
+      skillId: 3000 + index,
+      slug: skill.slug,
+      name: skill.name,
+      icon: skill.icon,
+      type: skill.type,
+      effect: skill.effect,
+      multiplier: skill.multiplier,
+      manaCost: skill.manaCost,
+      cooldownRounds: skill.cooldownRounds,
+      defenseCategory: skill.defenseCategory ?? undefined,
+    }
+  })
+  skills.push(...defensiveSkills)
   if (loadout.hasInitiativeSkill) {
     const initiativeSkill = HERO_STARTER_GENERIC_SKILL_SEEDS[0]
     skills.unshift({
@@ -1212,6 +1229,21 @@ describe('production late-game dungeon balance diagnostics', () => {
     )).toBe(true)
     expect(HERO_RACE_SEEDS.find(race => race.slug === 'humano')?.attrMods)
       .toEqual({ st: 1, co: 1, dx: 1, ag: 1, in: 1, wi: 1, ch: 1, pe: 1 })
+  })
+
+  it('includes canonical defensive passives in production enemy diagnostics', () => {
+    const scorpionSeed = STARTER_ENEMY_SEEDS.find(enemy => enemy.name === 'Escorpión de Arena')!
+    const skeletonSeed = EARLY_ENEMY_SEEDS.find(enemy => enemy.name === 'Esqueleto Guerrero')!
+    const scorpion = buildCanonicalEnemy(scorpionSeed)
+    const skeleton = buildCanonicalEnemy(skeletonSeed)
+
+    expect(scorpion.skills?.map(skill => skill.slug)).toContain('esquivar')
+    expect(skeleton.skills?.map(skill => skill.slug)).toContain('bloquear')
+    expect(scorpion.skills?.find(skill => skill.slug === 'esquivar')).toMatchObject({
+      type: 'passive',
+      effect: 'defense',
+      defenseCategory: 'ranged',
+    })
   })
 
   it('resolves every production encounter reference to canonical seeded enemy data', () => {
