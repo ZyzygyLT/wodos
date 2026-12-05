@@ -1257,6 +1257,12 @@ describe('production late-game dungeon balance diagnostics', () => {
 
     expect(scorpion.skills?.map(skill => skill.slug)).toContain('esquivar')
     expect(skeleton.skills?.map(skill => skill.slug)).toContain('bloquear')
+    expect(skeleton.skills?.map(skill => skill.slug)).toContain('tajo-oseo')
+    expect(skeleton.skills?.find(skill => skill.slug === 'tajo-oseo')).toMatchObject({
+      type: 'active',
+      effect: 'attack',
+      attackCategory: 'melee',
+    })
     expect(scorpion.skills?.find(skill => skill.slug === 'esquivar')).toMatchObject({
       type: 'passive',
       effect: 'defense',
