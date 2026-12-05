@@ -98,6 +98,11 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     const nameMap = new Map(items.map(item => [item.id, item.name]))
     lootItems = rawLoot.map(loot => ({ ...loot, name: nameMap.get(loot.itemId) ?? `Item #${loot.itemId}` }))
   }
+  const hasOwnedLoot = lootItems.some(loot =>
+    loot.heroId
+      ? ownedHeroIds.has(loot.heroId)
+      : run.heroId != null && ownedHeroIds.has(run.heroId)
+  )
 
   const postPayload = run.postProcessing?.payload as { levelUps?: Array<{ heroId: string; result?: { leveledUp?: boolean; levelsGained?: number; newLevel?: number; pointsAwarded?: number; effectiveHpMax?: number; effectiveMpMax?: number } }> } | null
   const levelUps = Array.isArray(postPayload?.levelUps)
@@ -133,6 +138,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     goldGained: run.goldGained,
     fameGained: run.fameGained,
     loot: lootItems,
+    hasOwnedLoot,
     recentLog: report ? report.slice(-20) : null,
     fullReport: report,
     levelReports: run.levelReports as any,
