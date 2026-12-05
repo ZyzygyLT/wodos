@@ -56,7 +56,7 @@ describe('enrichDungeonLevels', () => {
     const dungeon = await enrichDungeonLevels({
       id: 1,
       name: 'Test Dungeon',
-      levels: [{ number: 1, enemies: [{ id: 7 }] }],
+      levels: [{ number: 1, enemies: [{ id: 7, pos: 'center' }] }],
       epReward: 0,
       goldReward: 0,
       fameReward: 0,
@@ -65,6 +65,7 @@ describe('enrichDungeonLevels', () => {
 
     const enemy = dungeon.levels[0]?.enemies[0]
     expect(enemy).toMatchObject({
+      position: 'center',
       skillName: 'Fire Wraith',
       skillIcon: '👻',
       damageType: 'physical',
