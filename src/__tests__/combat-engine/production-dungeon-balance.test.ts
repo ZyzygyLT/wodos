@@ -574,7 +574,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     const outcomes: Array<{ seed: number; victory: boolean; levelsCleared: number; hp: number }> = []
 
     for (let seed = 1; seed <= 10; seed++) {
-      const result = await runDungeon([hero], dungeon, { random: createSeededRandom(seed) })
+      const result = await runDungeon(structuredClone([hero]), structuredClone(dungeon), { random: createSeededRandom(seed) })
       outcomes.push({
         seed,
         victory: result.victory,
@@ -603,7 +603,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     const outcomes: Array<{ seed: number; victory: boolean; levelsCleared: number; hp: number }> = []
 
     for (let seed = 1; seed <= 10; seed++) {
-      const result = await runDungeon([build.hero], dungeon, { random: createSeededRandom(seed) })
+      const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), { random: createSeededRandom(seed) })
       outcomes.push({
         seed,
         victory: result.victory,
@@ -643,7 +643,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     const outcomes: Array<{ seed: number; victory: boolean; levelsCleared: number; hp: number }> = []
 
     for (let seed = 1; seed <= 10; seed++) {
-      const result = await runDungeon([build.hero], dungeon, { random: createSeededRandom(seed) })
+      const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), { random: createSeededRandom(seed) })
       outcomes.push({
         seed,
         victory: result.victory,
@@ -730,7 +730,7 @@ describe('production late-game dungeon balance diagnostics', () => {
           totalRounds: number
         }> = []
         for (const seed of randomSeeds) {
-          const result = await runDungeon([build.hero], dungeon, { random: createSeededRandom(seed) })
+          const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), { random: createSeededRandom(seed) })
           const initialHp = result.levelReports[0]?.rounds[0]?.stateBefore.heroes[0]?.maxHp ?? build.hero.hpMax
           const heroId = build.hero.id
           const actions = result.levelReports.flatMap(floor => floor.rounds.flatMap(round => round.actions))
@@ -976,7 +976,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       }> = []
 
       for (const seed of randomSeeds) {
-        const result = await runDungeon(party, dungeon, { random: createSeededRandom(seed) })
+        const result = await runDungeon(structuredClone(party), structuredClone(dungeon), { random: createSeededRandom(seed) })
         const initialHp = result.levelReports[0]?.rounds[0]?.stateBefore.heroes
           .reduce((sum, hero) => sum + hero.maxHp, 0) ?? 0
         expect(initialHp).toBeGreaterThan(0)
@@ -1091,7 +1091,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         const traceSeed = randomSeeds[0]
         const traceRun = runs.find(run => run.seed === traceSeed)
         if (traceRun) {
-          const traceResult = await runDungeon(party, dungeon, { random: createSeededRandom(traceSeed) })
+          const traceResult = await runDungeon(structuredClone(party), structuredClone(dungeon), { random: createSeededRandom(traceSeed) })
           const bossFloor = traceResult.levelReports.find(floor => floor.levelNumber === 3)
           const bossTrace = {
             seed: traceSeed,
