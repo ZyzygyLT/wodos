@@ -92,9 +92,9 @@ export const RUINAS_ANCESTRALES_SEED = {
   goldReward: 120,
   fameReward: 5,
   levels: [
-    { number: 1, locationName: 'Patio de las Ruinas', enemies: [{ id: 5, count: 2, pos: 'front' }], epReward: 15, goldReward: 35 },
-    { number: 2, locationName: 'Sala Principal', enemies: [{ id: 5, count: 2, pos: 'front' }, { id: 6, count: 1, pos: 'rear' }], epReward: 17, goldReward: 45 },
-    { number: 3, locationName: 'Cripta del Rey', enemies: [{ id: 6, count: 2, pos: 'rear' }, { id: 5, count: 1, pos: 'front' }], epReward: 18, goldReward: 40 },
+    { number: 1, locationName: 'Patio de las Ruinas', enemies: [{ id: 5, count: 2, pos: 'front' }, { id: 6, count: 1, pos: 'rear' }], epReward: 15, goldReward: 35 },
+    { number: 2, locationName: 'Sala Principal', enemies: [{ id: 5, count: 2, pos: 'front' }, { id: 6, count: 2, pos: 'rear' }], epReward: 17, goldReward: 45 },
+    { number: 3, locationName: 'Cripta del Rey', enemies: [{ id: 6, count: 2, pos: 'rear' }, { id: 5, count: 2, pos: 'front' }], epReward: 18, goldReward: 40 },
   ],
   lootTable: [
     { chance: 0.5, itemSlug: 'pocion-vida', minQty: 2, maxQty: 4 },
