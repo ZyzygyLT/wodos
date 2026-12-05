@@ -898,10 +898,18 @@ describe('production late-game dungeon balance diagnostics', () => {
         },
       })
       const outcomes = []
+      const actionSkillCounts: Record<string, number> = {}
+      const fallbackCounts: Record<string, number> = {}
       for (const seed of randomSeeds) {
         const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), {
           random: createSeededRandom(seed),
         })
+        for (const action of result.levelReports.flatMap(report => report.rounds.flatMap(round => round.actions))) {
+          actionSkillCounts[action.skillName] = (actionSkillCounts[action.skillName] ?? 0) + 1
+          if (action.skillFallback) {
+            fallbackCounts[action.skillFallback] = (fallbackCounts[action.skillFallback] ?? 0) + 1
+          }
+        }
         outcomes.push({
           victory: result.victory,
           levelsCleared: result.levelsCleared,
@@ -917,6 +925,8 @@ describe('production late-game dungeon balance diagnostics', () => {
           outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length
         ).toFixed(2)),
         deaths: outcomes.filter(outcome => outcome.hp <= 0).length,
+        actionSkillCounts,
+        fallbackCounts,
       })
     }
 
