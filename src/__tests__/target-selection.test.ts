@@ -116,7 +116,11 @@ describe('pure combat target selection', () => {
     const frontPreferred = selectCombatTarget({
       actor, allies: [], enemies: [rear, center],
       targetPosition: 'auto', targetType: 'enemy_ai',
-      random: { next: () => 0.9 },
+      random: (() => {
+        const values = [0.9, 0.1]
+        let index = 0
+        return { next: () => values[index++] ?? 0.1 }
+      })(),
     })
     expect(frontPreferred.target).toBe(center)
     expect(frontPreferred.candidates).toEqual([center])
