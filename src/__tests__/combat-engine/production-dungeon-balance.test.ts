@@ -879,6 +879,56 @@ describe('production late-game dungeon balance diagnostics', () => {
     )).toBe(true)
   })
 
+  it('measures level-four solo outcomes after buying the first class progression skill', async () => {
+    const level = CUEVAS_OLVIDADAS_SEED.recommendedLevel
+    const dungeon = buildCanonicalEarlyDungeon(CUEVAS_OLVIDADAS_SEED)
+    const randomSeeds = [11, 29, 47, 83, 101, 127, 149, 173, 197, 223]
+    const results = []
+
+    for (const heroClass of HERO_CLASS_SEEDS) {
+      const freePoints = level * 5
+      const primaryPoints = Math.floor(freePoints * 0.7)
+      const skillSlug = CLASS_PROGRESSION_SKILL_PATHS[heroClass.slug][0]
+      const build = await buildCanonicalHero(heroClass, 1, {
+        level,
+        skillSlugs: [skillSlug],
+        attributeAllocation: {
+          [heroClass.primaryAttr]: primaryPoints,
+          [heroClass.secondaryAttr]: freePoints - primaryPoints,
+        },
+      })
+      const outcomes = []
+      for (const seed of randomSeeds) {
+        const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), {
+          random: createSeededRandom(seed),
+        })
+        outcomes.push({
+          victory: result.victory,
+          levelsCleared: result.levelsCleared,
+          hp: result.heroesFinalState[0]?.hp ?? 0,
+        })
+      }
+      results.push({
+        class: heroClass.slug,
+        skill: skillSlug,
+        wins: outcomes.filter(outcome => outcome.victory).length,
+        runs: outcomes.length,
+        averageLevelsCleared: Number((
+          outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length
+        ).toFixed(2)),
+        deaths: outcomes.filter(outcome => outcome.hp <= 0).length,
+      })
+    }
+
+    console.info('[early-dungeon-progression-skill-balance]', JSON.stringify({
+      dungeon: CUEVAS_OLVIDADAS_SEED.slug,
+      level,
+      results,
+    }))
+    expect(results).toHaveLength(HERO_CLASS_SEEDS.length)
+    expect(results.every(result => result.runs === randomSeeds.length)).toBe(true)
+  })
+
   it.each([
     { name: 'balanced', classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
     { name: 'defensive-support', classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida'] },
