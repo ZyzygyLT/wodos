@@ -277,10 +277,15 @@ describe('buildTurnQueue enemy initiative', () => {
       attrs: { ag: 2, pe: 2 },
     })
 
-    const queue = buildTurnQueue([], [slowEnemy, agileEnemy], { next: () => 0 })
+    const rolls = [0.99, 0]
+    let rollIndex = 0
+    const queue = buildTurnQueue([], [slowEnemy, agileEnemy], {
+      next: () => rolls[rollIndex++],
+    })
 
+    expect(rollIndex).toBe(2)
     expect(queue.map(actor => actor.unit.id)).toEqual(['agile-enemy', 'slow-enemy'])
-    expect(queue.map(actor => actor.initiative)).toEqual([25, 3])
+    expect(queue.map(actor => actor.initiative)).toEqual([25, 22])
   })
 })
 
