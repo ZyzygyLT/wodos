@@ -1404,6 +1404,9 @@ describe('production late-game dungeon balance diagnostics', () => {
         healingDone: number
         actionsByClass: Record<string, number>
         roundsByLevel: Array<{ level: number; rounds: number; victory: boolean }>
+        bossActions: number
+        bossBreathCasts: number
+        bossBreathTargets: number
       }> = []
 
       for (const seed of randomSeeds) {
@@ -1412,6 +1415,10 @@ describe('production late-game dungeon balance diagnostics', () => {
           .reduce((sum, hero) => sum + hero.maxHp, 0) ?? 0
         expect(initialHp).toBeGreaterThan(0)
         const actions = result.levelReports.flatMap(floor => floor.rounds.flatMap(round => round.actions))
+        const bossActions = actions.filter(action => action.actorName === 'Dragón Joven')
+        const bossBreathActions = bossActions.filter(action => action.skillName === 'Aliento de Dragón')
+        const bossBreathTargets = bossBreathActions.reduce((sum, action) =>
+          sum + (action.targetResults?.length ?? (action.targetId ? 1 : 0)), 0)
         // Use the combat event journal: on_damage records HP actually removed,
         // unlike action damage breakdowns, which can include lethal overkill.
         const damageReceived = result.eventJournal.events.reduce((sum, envelope) => {
@@ -1464,6 +1471,9 @@ describe('production late-game dungeon balance diagnostics', () => {
           incomingAttackHits,
           healingDone,
           actionsByClass,
+          bossActions: bossActions.length,
+          bossBreathCasts: bossBreathActions.length,
+          bossBreathTargets,
           roundsByLevel: result.levelResults.map(floor => ({
             level: floor.level,
             rounds: floor.rounds,
@@ -1499,6 +1509,9 @@ describe('production late-game dungeon balance diagnostics', () => {
         averageIncomingAttackAttempts: mean(runs.map(run => run.incomingAttackAttempts)),
         averageIncomingAttackHits: mean(runs.map(run => run.incomingAttackHits)),
         averageHealingDone: mean(runs.map(run => run.healingDone)),
+        averageBossActions: mean(runs.map(run => run.bossActions)),
+        averageBossBreathCasts: mean(runs.map(run => run.bossBreathCasts)),
+        averageBossBreathTargets: mean(runs.map(run => run.bossBreathTargets)),
         averageActionsByClass: Object.fromEntries([...new Set(composition.classSlugs)].map(classSlug => [
           classSlug,
           mean(runs.map(run => run.actionsByClass[classSlug] ?? 0)),
