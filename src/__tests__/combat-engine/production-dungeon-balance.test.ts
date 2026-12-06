@@ -1007,14 +1007,17 @@ describe('production late-game dungeon balance diagnostics', () => {
           }
           return sum + (action.targetId === heroId && action.resultType !== 'failed' ? 1 : 0)
         }, 0)
-        const healingDone = actions.reduce((sum, action) => {
-          if (action.healingResults) {
-            return sum + action.healingResults
-              .filter(target => target.targetId === heroId)
-              .reduce((targetSum, target) => targetSum + target.amount, 0)
-          }
-          return sum + (action.targetId === heroId ? action.healAmount ?? 0 : 0)
+        const healingDone = result.eventJournal.events.reduce((sum, envelope) => {
+          const event = envelope.event
+          return event.type === 'healing_applied' && event.targetId === heroId
+            ? sum + event.healing
+            : sum
         }, 0)
+        const regenerationTicks = result.eventJournal.events.filter(envelope =>
+          envelope.event.type === 'healing_applied' &&
+          envelope.event.sourceId === heroId &&
+          envelope.event.targetId === heroId
+        ).length
         outcomes.push({
           victory: result.victory,
           levelsCleared: result.levelsCleared,
@@ -1025,6 +1028,7 @@ describe('production late-game dungeon balance diagnostics', () => {
           incomingAttackAttempts,
           incomingAttackHits,
           healingDone,
+          regenerationTicks,
           heroActions: actions.filter(action => action.actorId === heroId).length,
           totalRounds: result.totalRounds,
         })
@@ -1045,6 +1049,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         averageIncomingAttackAttempts: Number(mean(outcomes.map(outcome => outcome.incomingAttackAttempts)).toFixed(1)),
         averageIncomingAttackHits: Number(mean(outcomes.map(outcome => outcome.incomingAttackHits)).toFixed(1)),
         averageHealingDone: Number(mean(outcomes.map(outcome => outcome.healingDone)).toFixed(1)),
+        averageRegenerationTicks: Number(mean(outcomes.map(outcome => outcome.regenerationTicks)).toFixed(1)),
         averageHeroActions: Number(mean(outcomes.map(outcome => outcome.heroActions)).toFixed(1)),
         averageRounds: Number(mean(outcomes.map(outcome => outcome.totalRounds)).toFixed(1)),
         actionSkillCounts,
