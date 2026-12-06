@@ -859,6 +859,9 @@ describe('production late-game dungeon balance diagnostics', () => {
           averageDamageReceived: Number(mean(outcomes.map(outcome => outcome.damageReceived)).toFixed(1)),
           averageHeroActions: Number(mean(outcomes.map(outcome => outcome.heroActions)).toFixed(1)),
           averageIncomingAttackHits: Number(mean(outcomes.map(outcome => outcome.incomingAttackHits)).toFixed(1)),
+        averageIncomingDefenseValue: incomingDefenseValueCount > 0 ? Number((incomingDefenseValueTotal / incomingDefenseValueCount).toFixed(1)) : null,
+        incomingDefenseSkillCounts,
+        incomingDefenseEffectCounts,
           averageHealingDone: Number(mean(outcomes.map(outcome => outcome.healingDone)).toFixed(1)),
           averageRounds: Number(mean(outcomes.map(outcome => outcome.totalRounds)).toFixed(1)),
         })
@@ -900,6 +903,10 @@ describe('production late-game dungeon balance diagnostics', () => {
       const outcomes = []
       const actionSkillCounts: Record<string, number> = {}
       const fallbackCounts: Record<string, number> = {}
+      const incomingDefenseSkillCounts: Record<string, number> = {}
+      const incomingDefenseEffectCounts: Record<string, number> = {}
+      let incomingDefenseValueTotal = 0
+      let incomingDefenseValueCount = 0
       for (const seed of randomSeeds) {
         const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), {
           random: createSeededRandom(seed),
@@ -975,6 +982,35 @@ describe('production late-game dungeon balance diagnostics', () => {
         const actions = result.levelReports.flatMap(report => report.rounds.flatMap(round => round.actions))
         const heroId = build.hero.id
         const initialHp = result.levelReports[0]?.rounds[0]?.stateBefore.heroes[0]?.maxHp ?? build.hero.hpMax
+        const incomingDefenseRecords = actions.flatMap(action => {
+          if (action.actorId === heroId) return []
+          if (action.targetResults?.length) {
+            return action.targetResults
+              .filter(target => target.targetId === heroId)
+              .map(target => ({
+                defenseSkill: target.defenseSkill ?? action.defenseSkill,
+                defenseEffect: target.defenseEffect ?? action.defenseEffect,
+                defenseValue: target.defenseValue ?? action.defenseValue,
+              }))
+          }
+          return action.targetId === heroId
+            ? [{
+                defenseSkill: action.defenseSkill,
+                defenseEffect: action.defenseEffect,
+                defenseValue: action.defenseValue,
+              }]
+            : []
+        })
+        for (const incoming of incomingDefenseRecords) {
+          const skill = incoming.defenseSkill ?? 'untrained'
+          const effect = incoming.defenseEffect ?? 'none'
+          incomingDefenseSkillCounts[skill] = (incomingDefenseSkillCounts[skill] ?? 0) + 1
+          incomingDefenseEffectCounts[effect] = (incomingDefenseEffectCounts[effect] ?? 0) + 1
+          if (typeof incoming.defenseValue === 'number') {
+            incomingDefenseValueTotal += incoming.defenseValue
+            incomingDefenseValueCount++
+          }
+        }
         for (const action of actions) {
           actionSkillCounts[action.skillName] = (actionSkillCounts[action.skillName] ?? 0) + 1
           if (action.skillFallback) {
