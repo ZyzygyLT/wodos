@@ -524,6 +524,17 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
               {buttonLabel(enterLoading === selected.id, selected.isInstant, selected.isRegistered, selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id, selected.levelReq > heroLevel)}
             </button>
           </div>
+        ) : (
+          <div className="w-full rounded-xl border border-gray-700 bg-gray-900 p-6 text-center space-y-3">
+            <p className="text-sm text-gray-300">No hay mazmorras que coincidan con los filtros seleccionados.</p>
+            <button
+              type="button"
+              onClick={() => { setDiffFilter("all"); setLevelMin(""); setLevelMax("") }}
+              className="rounded-lg bg-gray-700 px-3 py-2 text-xs font-medium text-gray-100 hover:bg-gray-600 transition"
+            >
+              Limpiar filtros
+            </button>
+          </div>
         )}
       </div>
     </div>
