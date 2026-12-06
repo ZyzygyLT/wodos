@@ -150,6 +150,27 @@ describe('DungeonMap', () => {
     expect(screen.getByRole('button', { name: 'Entrar ahora' })).toBeTruthy()
   })
 
+  it('moves the detail panel to a visible dungeon when a filter hides the current selection', () => {
+    render(
+      <DungeonMap
+        dungeons={mockDungeons}
+        heroLevel={5}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={vi.fn()}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar mazmorra Ruinas Abandonadas' }))
+    expect(screen.getByRole('heading', { name: 'Ruinas Abandonadas' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fácil' }))
+
+    expect(screen.getByRole('heading', { name: 'Cueva de Arañas' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Entrar ahora' })).toBeTruthy()
+  })
+
   it('allows dungeon nodes to be selected with the keyboard', () => {
     render(
       <DungeonMap
