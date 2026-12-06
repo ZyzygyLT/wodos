@@ -2176,4 +2176,76 @@ describe('dungeon fame settlement', () => {
     expect(result.levelsCleared).toBe(3)
     expect(result.fameGained).toBe(2)
   })
+  it('redirects an enemy single-target melee attack to a Paladin using Interponerse', async () => {
+    const mage = makeHero({
+      id: 'mage',
+      name: 'Mago',
+      hpMax: 500,
+      hpCurrent: 300,
+      combatProfile: {
+        position: 'rear',
+        prelimRules: [],
+        roundRules: [],
+        defenseSkills: {},
+      },
+    })
+    const paladin = makeHero2({
+      id: 'paladin',
+      name: 'Paladín',
+      hpMax: 500,
+      hpCurrent: 500,
+      combatProfile: {
+        position: 'front',
+        prelimRules: [],
+        roundRules: [],
+        defenseSkills: { melee: 99 },
+      },
+      skills: [
+        ...makeHero().skills,
+        {
+          skillId: 99,
+          slug: 'interponer',
+          name: 'Interponerse',
+          type: 'passive',
+          effect: 'defense',
+          multiplier: 1,
+          manaCost: 0,
+        },
+      ],
+    })
+    const dungeon = makeDungeon({
+      lootTable: [],
+      levels: [{
+        number: 1,
+        enemies: [{
+          id: 9,
+          name: 'Guardia de Entrenamiento',
+          icon: '🗡️',
+          hp: 10000,
+          mp: 0,
+          atk: 100,
+          def: 0,
+          dx: 1,
+          ag: 1,
+          level: 1,
+          position: 'front',
+          ai: { type: 'weakest' },
+        }],
+        epReward: 0,
+        goldReward: 0,
+      }],
+    })
+
+    const result = await runDungeon([mage, paladin], dungeon, { random: { next: () => 0.5 } })
+    const enemyAction = result.levelReports[0]?.rounds
+      .flatMap(round => round.actions)
+      .find(action => action.actorId.startsWith('enemy_'))
+
+    expect(enemyAction?.targetId).toBe('paladin')
+    expect(enemyAction?.targetName).toBe('Paladín')
+    expect(enemyAction?.message).toContain('Paladín se interpone por Mago')
+    expect(result.levelReports[0]?.rounds[0]?.stateAfter.heroes.find(hero => hero.id === 'paladin')?.hp)
+      .toBeLessThan(500)
+  })
+
 })
