@@ -201,6 +201,7 @@ describe('POST /api/dungeon/register', () => {
     expect(res.status).toBe(200)
     expect(mockDb.hero.findFirst).toHaveBeenCalledWith({
       where: { id: 'selected-hero', userId: FAKE_USER_ID },
+      select: { id: true },
     })
     expect(processInstantDungeon).toHaveBeenCalledWith({
       heroId: 'selected-hero',
