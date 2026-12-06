@@ -501,7 +501,7 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(getDefenseReaction('defense', 'esquivar')).toBe('dodge')
     expect(getDefenseReaction('defense', 'esquivar-sombras')).toBe('dodge')
     expect(getDefenseReaction('defense', 'escudo-magico')).toBe('barrier')
-    expect(getDefenseReaction('defense', 'interponer')).toBeUndefined()
+    expect(getDefenseReaction('defense', 'interponer')).toBe('interpose')
     expect(getDefenseReaction('custom', 'escudo-magico')).toBe('custom')
     expect(calculateDefense({ attributes }).values).toEqual({
       melee: 20,
