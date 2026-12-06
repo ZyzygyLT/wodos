@@ -213,10 +213,10 @@ describe('updateQuestProgress', () => {
     expect(mockApplyLevelUpInTransaction).toHaveBeenCalledWith(mockDb, 'hero-1')
     expect(mockPublishLevelUpEffects).toHaveBeenCalledWith('hero-1', mockLevelUpResult, undefined)
     expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
-      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
     )
     expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
-      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
     )
     expect(mockDb.heroQuest.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -249,10 +249,10 @@ describe('updateQuestProgress', () => {
     await updateQuestProgress('hero-1', { type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas' })
 
     expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
-      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
     )
     expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
-      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
     )
     expect(mockDb.quest.findUnique).toHaveBeenCalledWith({ where: { slug: 'follow-up-quest' } })
     expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
@@ -316,6 +316,42 @@ describe('updateQuestProgress', () => {
       update: {},
       create: { heroId: 'hero-1', questId: 'q-2', progress: { 'next-objective': 0 } },
     })
+  })
+
+  it('grants faction reputation again for a later repeatable quest cycle', async () => {
+    const repeatableQuest = {
+      ...baseQuest,
+      type: 'daily',
+      objectives: [{ id: 'daily-kills', type: 'total_kills', required: 1 }],
+    }
+    const heroQuest = {
+      ...baseHq({ objectives: repeatableQuest.objectives }),
+      quest: repeatableQuest,
+    }
+    mockDb.heroQuest.findMany.mockResolvedValue([heroQuest])
+    mockDb.heroQuest.findUnique.mockResolvedValue(heroQuest)
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.hero.update.mockResolvedValue({})
+
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-01T12:00:00.000Z'))
+      await updateQuestProgress('hero-1', {
+        type: 'total_kills', kills: 1, sourceRunId: 'daily-run-1',
+      })
+      vi.setSystemTime(new Date('2026-12-02T12:00:00.000Z'))
+      await updateQuestProgress('hero-1', {
+        type: 'total_kills', kills: 1, sourceRunId: 'daily-run-2',
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    const sourceIds = mockAdjustRepInTransaction.mock.calls.map(call => call[4].sourceId)
+    expect(sourceIds).toHaveLength(2)
+    expect(sourceIds[0]).toBe('hq-1:2026-12-01T12:00:00.000Z')
+    expect(sourceIds[1]).toBe('hq-1:2026-12-02T12:00:00.000Z')
+    expect(sourceIds[0]).not.toBe(sourceIds[1])
   })
 
   it('clamps progress to required value', async () => {
@@ -396,7 +432,7 @@ describe('updateQuestProgress', () => {
     })
     expect(mockApplyLevelUpInTransaction).toHaveBeenCalledWith(mockDb, 'hero-1')
     expect(mockAdjustRepInTransaction).toHaveBeenCalledWith(
-      mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: 'hq-1' },
+      mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
     )
     expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
       where: { heroId_questId: { heroId: 'hero-1', questId: 'q-2' } },
