@@ -1379,6 +1379,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       })),
       { label: 'solo-paladin-defensive-support', classSlugs: ['paladin'], supportSkillSlug: 'escudo-fe' },
       { label: 'solo-paladin-emergency-support', classSlugs: ['paladin'], supportSkillSlug: 'escudo-fe', supportCondition: { type: 'hp_self_lt', value: 70 } },
+      { label: 'solo-paladin-critical-support', classSlugs: ['paladin'], supportSkillSlug: 'escudo-fe', supportCondition: { type: 'hp_self_lt', value: 30 } },
       { label: 'complementary-4', classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-5', classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-10', classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
