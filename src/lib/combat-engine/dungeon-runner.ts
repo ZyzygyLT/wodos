@@ -216,6 +216,8 @@ export interface TargetResult {
   defenseRoll?: number
   defenseSkill?: string
   defenseEffect?: string
+  /** True only when an incoming attack was actually evaded after its hit check. */
+  defenseDodged?: boolean
   resultType?: 'failed' | 'success' | 'good_success' | 'critical_success'
   damageBreakdown?: DamageBreakdown[]
   absorbed?: number
@@ -255,6 +257,8 @@ export interface DetailedAction {
   defenseSkillIcon?: string
   defenseEquipment?: string
   defenseEffect?: string
+  /** True only when an incoming attack was actually evaded after its hit check. */
+  defenseDodged?: boolean
   resultType?: 'failed' | 'success' | 'good_success' | 'critical_success'
   damageBreakdown?: DamageBreakdown[]
   targetResults?: TargetResult[]
@@ -1793,6 +1797,7 @@ function processEnemyAoeTarget(hero: CombatUnit, enemy: EnemyData, enemyUnit: Co
     targetId: hero.id, targetName: hero.name,
     defenseValue: defVal, defenseRoll: defDice, defenseSkill: hero.defenseSkillNames?.[aCat],
     defenseEffect: defEff,
+    defenseDodged: resolved.dodged,
     resultType: critRoll ? 'critical_success' : 'success',
     damageBreakdown: [{ type: dt, value: finalDmg }],
   }
@@ -1874,7 +1879,8 @@ function executeEnemySingleTargetAttack(
   applyEnemyPostDamageEffects(target, damageType, enemy, enemyUnit, resolved, ctx, state, heroUnits, allEnemyUnits)
 
   const sk = makeEnemySkillObj(chosenSkill, enemy, skillName, chosenSkill?.icon ?? enemy.skillIcon, damageType)
-  const detail = makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: finalDmg > 0 ? finalDmg : dmg, hit: true, crit, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: target.defenseSkillNames?.[aCat], defEffect: defEff, defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
+  const detail = makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: finalDmg, hit: true, crit, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: target.defenseSkillNames?.[aCat], defEffect: defEff, defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
+  detail.defenseDodged = resolved.dodged
   if (absorbed > 0) detail.absorbed = absorbed
   if (resolved.absorbed > 0) detail.absorbed = (detail.absorbed ?? 0) + resolved.absorbed
   return detail
