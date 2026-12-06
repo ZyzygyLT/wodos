@@ -1247,7 +1247,21 @@ describe('production late-game dungeon balance diagnostics', () => {
     }))
     const dungeon = buildCanonicalEarlyDungeon(dungeonSeed)
     const randomSeeds = [11, 29, 47, 83, 101, 127, 149, 173, 197, 223]
-    const outcomes = []
+    const outcomes: Array<{
+      victory: boolean
+      levelsCleared: number
+      deaths: number
+      survivors: number
+      partySize: number
+      heroMetrics: Array<{
+        classSlug: string
+        damageDealt: number
+        damageReceived: number
+        healingProvided: number
+        hpRemaining: number
+        interpositions: number
+      }>
+    }> = []
 
     for (const seed of randomSeeds) {
       const result = await runDungeon(structuredClone(party), structuredClone(dungeon), { random: createSeededRandom(seed) })
