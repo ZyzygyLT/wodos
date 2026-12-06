@@ -28,7 +28,7 @@ import {
   HERO_STARTER_LOADOUTS,
 } from '@/lib/game-data/character-seed'
 import { normalizeEnemyCombatSkillFormula, buildHeroData } from '@/lib/dungeon-helpers'
-import { calcHpMax, calcMpMax } from '@/lib/combat-engine/formulas'
+import { applyDiceMultiplier, calcHpMax, calcMpMax } from '@/lib/combat-engine/formulas'
 import { mergeAttrs, selectDefaultAttackSkill, selectStarterClassSkills } from '@/lib/hero-utils'
 import { totalEpForLevel } from '@/lib/level-up'
 import { createSeededRandom } from '@/engine/core/random/random-source'
@@ -1620,6 +1620,8 @@ describe('production late-game dungeon balance diagnostics', () => {
       diceSides: 6,
       diceDivisor: 20,
     })
+    expect(applyDiceMultiplier(100, 4, 4, 6, 20)).toBe(50)
+    expect(applyDiceMultiplier(100, 24, 4, 6, 20)).toBe(150)
   })
 
   it('includes canonical defensive passives in production enemy diagnostics', () => {
