@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react"
 import { LevelUpCelebration } from "@/components/game/LevelUpCelebration"
 import { useToast } from "@/hooks/useToast"
 import logger from "@/lib/logger"
+import { getQuestObjectiveLabel } from "@/lib/quests/presentation"
 
 const QUEST_TYPE_BADGES: Record<string, { label: string; color: string }> = {
   main: { label: "📜 Principal", color: "border-amber-700/50 bg-amber-900/20 text-amber-400" },
@@ -186,7 +187,7 @@ export default function QuestsPage() {
                           <div key={obj.id} className="flex items-center gap-2 text-sm">
                             <span className={objDone ? "text-green-400" : "text-gray-500"}>{objDone ? "✅" : "⬜"}</span>
                             <div className="flex-1 min-w-0">
-                              <span className={objDone ? "text-gray-400 line-through" : "text-gray-300"}>{obj.text}</span>
+                              <span className={objDone ? "text-gray-400 line-through" : "text-gray-300"}>{getQuestObjectiveLabel(obj)}</span>
                               <div className="h-1 bg-gray-800 rounded-full overflow-hidden mt-1">
                                 <div
                                   className={`h-full rounded-full transition-all ${objDone ? "bg-green-500" : "bg-amber-600"}`}
