@@ -229,9 +229,9 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
         <span className="text-[10px] text-gray-600">{filteredSlugs.size} mazmorras</span>
       </div>
 
-      <div className="flex gap-4">
+      <div className="flex flex-col gap-4">
         {/* Map */}
-        <div className="flex-1 overflow-auto border border-gray-700 rounded-xl bg-gray-900">
+        <div className="min-w-0 max-w-full overflow-auto border border-gray-700 rounded-xl bg-gray-900">
           <svg width={800} height={650} viewBox="0 0 800 650" className="block">
             {REGIONS.map(r => (
               <g key={r.label}>
@@ -296,7 +296,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
 
         {/* Detail panel */}
         {selected && (
-          <div className="w-80 shrink-0 border border-gray-700 rounded-xl bg-gray-900 p-4 space-y-3 max-h-[680px] overflow-y-auto">
+          <div className="w-full min-w-0 border border-gray-700 rounded-xl bg-gray-900 p-4 space-y-3 max-h-[680px] overflow-y-auto">
             <div className="text-3xl text-center">{selected.icon}</div>
             <h2 className="font-semibold text-gray-100 text-center">{selected.name}</h2>
             <p className="text-xs text-center">
