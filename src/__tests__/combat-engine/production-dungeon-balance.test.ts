@@ -1159,7 +1159,8 @@ describe('production late-game dungeon balance diagnostics', () => {
         damageReceived: number
         healingProvided: number
         hpRemaining: number
-        interpositions: number
+        interpositionsProvided: number
+        interpositionsReceived: number
       }>
     }> = []
 
@@ -1188,10 +1189,13 @@ describe('production late-game dungeon balance diagnostics', () => {
           damageReceived,
           healingProvided,
           hpRemaining: finalState?.hp ?? 0,
-          interpositions: actions.filter(action =>
+          interpositionsProvided: actions.filter(action =>
             action.actorId.startsWith('enemy_') &&
-            action.message.includes('se interpone por') &&
-            action.message.includes(hero.name)
+            action.message.includes(`${hero.name} se interpone por`)
+          ).length,
+          interpositionsReceived: actions.filter(action =>
+            action.actorId.startsWith('enemy_') &&
+            action.message.includes(`se interpone por ${hero.name}`)
           ).length,
         }
       })
@@ -1215,7 +1219,8 @@ describe('production late-game dungeon balance diagnostics', () => {
         averageDamageReceived: mean(metric => metric.damageReceived),
         averageHealingProvided: mean(metric => metric.healingProvided),
         averageHpRemaining: mean(metric => metric.hpRemaining),
-        interpositions: runs.reduce((sum, metric) => sum + metric.interpositions, 0),
+        interpositionsProvided: runs.reduce((sum, metric) => sum + metric.interpositionsProvided, 0),
+        interpositionsReceived: runs.reduce((sum, metric) => sum + metric.interpositionsReceived, 0),
       }
     })
 
