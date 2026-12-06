@@ -69,6 +69,7 @@ type DiagnosticBuildOptions = {
   itemSlugs?: readonly string[]
   attributeAllocation?: Record<string, number>
   goldBudget?: number
+  supportSkillSlug?: string
 }
 
 type DiagnosticBuildResult = {
@@ -180,21 +181,38 @@ async function buildCanonicalHero(
   )
   const configuredHealSkill = progressionHealSkill ?? defaultHealSkill
   const configuredAttackSkill = progressionAttackSkill ?? defaultAttackSkill
+  const configuredSupportSkill = options.supportSkillSlug
+    ? starterClassSkills.find(skill => skill.slug === options.supportSkillSlug)
+    : undefined
+  if (options.supportSkillSlug && (
+    !configuredSupportSkill ||
+    !['party_attack_up', 'defense_up'].includes(configuredSupportSkill.effect) ||
+    configuredSupportSkill.manaCost > mpMax
+  )) {
+    throw new Error(`Unsupported or unaffordable diagnostic support skill ${options.supportSkillSlug}`)
+  }
+  const supportPriority = configuredSupportSkill ? 1 : 0
+  const healPriority = supportPriority + 1
   const roundRules = [
+    ...(configuredSupportSkill ? [{
+      priority: supportPriority,
+      condition: { type: 'always' },
+      action: { skillId: configuredSupportSkill.id, targetPos: 'auto', targetType: 'weakest' as const },
+    }] : []),
     ...(configuredHealSkill ? [
       {
-        priority: 1,
+        priority: healPriority,
         condition: { type: 'hp_ally_lt', value: 30 },
         action: { skillId: configuredHealSkill.id, targetPos: 'auto', targetType: 'most_injured_ally' as const },
       },
       {
-        priority: 2,
+        priority: healPriority + 1,
         condition: { type: 'hp_self_lt', value: 30 },
         action: { skillId: configuredHealSkill.id, targetPos: 'auto', targetType: 'self' as const },
       },
     ] : []),
     {
-      priority: configuredHealSkill ? 3 : 1,
+      priority: healPriority + (configuredHealSkill ? 2 : 0),
       condition: { type: 'always' },
       action: { skillId: configuredAttackSkill.id, targetPos: 'front', targetType: 'weakest' },
     },
@@ -1358,6 +1376,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         label: `solo-${heroClass.slug}`,
         classSlugs: [heroClass.slug],
       })),
+      { label: 'solo-paladin-defensive-support', classSlugs: ['paladin'], supportSkillSlug: 'escudo-fe' },
       { label: 'complementary-4', classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-5', classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-10', classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
@@ -1385,6 +1404,7 @@ describe('production late-game dungeon balance diagnostics', () => {
             [heroClass.secondaryAttr]: freePoints - primaryPoints,
           },
           goldBudget: diagnosticGoldBudget(level),
+          supportSkillSlug: 'supportSkillSlug' in composition ? composition.supportSkillSlug : undefined,
         })
       }))
       const party = builds.map(build => build.hero)
@@ -1407,6 +1427,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         bossActions: number
         bossBreathCasts: number
         bossBreathTargets: number
+        supportSkillCasts: number
       }> = []
 
       for (const seed of randomSeeds) {
@@ -1474,6 +1495,9 @@ describe('production late-game dungeon balance diagnostics', () => {
           bossActions: bossActions.length,
           bossBreathCasts: bossBreathActions.length,
           bossBreathTargets,
+          supportSkillCasts: actions.filter(action =>
+            heroIds.has(action.actorId) && action.skillName === 'Escudo de Fe'
+          ).length,
           roundsByLevel: result.levelResults.map(floor => ({
             level: floor.level,
             rounds: floor.rounds,
@@ -1512,6 +1536,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         averageBossActions: mean(runs.map(run => run.bossActions)),
         averageBossBreathCasts: mean(runs.map(run => run.bossBreathCasts)),
         averageBossBreathTargets: mean(runs.map(run => run.bossBreathTargets)),
+        averageSupportSkillCasts: mean(runs.map(run => run.supportSkillCasts)),
         averageActionsByClass: Object.fromEntries([...new Set(composition.classSlugs)].map(classSlug => [
           classSlug,
           mean(runs.map(run => run.actionsByClass[classSlug] ?? 0)),
