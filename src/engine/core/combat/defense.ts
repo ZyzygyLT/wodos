@@ -65,7 +65,9 @@ export function getDefenseReaction(effect: string | undefined, skillSlug: string
     case 'escudo-magico':
     case 'bendicion':
       return 'barrier'
-    // Interponerse is ally protection; it needs target redirection rather than self-blocking.
+    case 'interponer':
+      return 'interpose'
+    // Interponerse redirects eligible melee attacks instead of reducing damage.
     default:
       return undefined
   }
