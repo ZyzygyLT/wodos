@@ -1151,14 +1151,59 @@ describe('production late-game dungeon balance diagnostics', () => {
 
     for (const seed of randomSeeds) {
       const result = await runDungeon(structuredClone(party), structuredClone(dungeon), { random: createSeededRandom(seed) })
+      const actions = result.levelReports.flatMap(report => report.rounds.flatMap(round => round.actions))
+      const heroMetrics = party.map((hero, index) => {
+        const classSlug = classSlugs[index]
+        const events = result.eventJournal.events.map(envelope => envelope.event)
+        const damageDealt = events.reduce((sum, event) =>
+          event.type === 'on_damage' && event.sourceId === hero.id && event.targetId !== hero.id
+            ? sum + (event.damage ?? 0)
+            : sum, 0)
+        const damageReceived = events.reduce((sum, event) =>
+          event.type === 'on_damage' && event.targetId === hero.id && event.sourceId !== hero.id
+            ? sum + (event.damage ?? 0)
+            : sum, 0)
+        const healingProvided = events.reduce((sum, event) =>
+          event.type === 'healing_applied' && event.sourceId === hero.id && event.targetId !== hero.id
+            ? sum + event.healing
+            : sum, 0)
+        const finalState = result.heroesFinalState.find(candidate => candidate.id === hero.id)
+        return {
+          classSlug,
+          damageDealt,
+          damageReceived,
+          healingProvided,
+          hpRemaining: finalState?.hp ?? 0,
+          interpositions: actions.filter(action =>
+            action.actorId.startsWith('enemy_') &&
+            action.message.includes('se interpone por') &&
+            action.message.includes(hero.name)
+          ).length,
+        }
+      })
       outcomes.push({
         victory: result.victory,
         levelsCleared: result.levelsCleared,
         deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
         survivors: result.heroesFinalState.filter(hero => hero.hp > 0).length,
         partySize: result.heroesFinalState.length,
+        heroMetrics,
       })
     }
+
+    const classContribution = classSlugs.map(classSlug => {
+      const runs = outcomes.flatMap(outcome => outcome.heroMetrics).filter(metric => metric.classSlug === classSlug)
+      const mean = (selector: (metric: (typeof runs)[number]) => number) =>
+        Number((runs.reduce((sum, metric) => sum + selector(metric), 0) / outcomes.length).toFixed(1))
+      return {
+        classSlug,
+        averageDamageDealt: mean(metric => metric.damageDealt),
+        averageDamageReceived: mean(metric => metric.damageReceived),
+        averageHealingProvided: mean(metric => metric.healingProvided),
+        averageHpRemaining: mean(metric => metric.hpRemaining),
+        interpositions: runs.reduce((sum, metric) => sum + metric.interpositions, 0),
+      }
+    })
 
     console.info('[early-dungeon-party-balance]', JSON.stringify({
       dungeon: CUEVAS_OLVIDADAS_SEED.slug,
@@ -1168,6 +1213,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       wins: outcomes.filter(outcome => outcome.victory).length,
       averageLevelsCleared: Number((outcomes.reduce((sum, outcome) => sum + outcome.levelsCleared, 0) / outcomes.length).toFixed(2)),
       averageDeaths: Number((outcomes.reduce((sum, outcome) => sum + outcome.deaths, 0) / outcomes.length).toFixed(2)),
+      classContribution,
       outcomes,
     }))
     expect(outcomes).toHaveLength(randomSeeds.length)
