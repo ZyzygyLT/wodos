@@ -312,7 +312,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
         </div>
 
         {/* Detail panel */}
-        {selected && (
+        {selected ? (
           <div className="w-full min-w-0 border border-gray-700 rounded-xl bg-gray-900 p-4 space-y-3 max-h-[680px] overflow-y-auto">
             <div className="text-3xl text-center">{selected.icon}</div>
             <h2 className="font-semibold text-gray-100 text-center">{selected.name}</h2>
