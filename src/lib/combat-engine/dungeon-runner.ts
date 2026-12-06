@@ -1874,7 +1874,7 @@ function executeEnemySingleTargetAttack(
   applyEnemyPostDamageEffects(target, damageType, enemy, enemyUnit, resolved, ctx, state, heroUnits, allEnemyUnits)
 
   const sk = makeEnemySkillObj(chosenSkill, enemy, skillName, chosenSkill?.icon ?? enemy.skillIcon, damageType)
-  const detail = makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: finalDmg > 0 ? finalDmg : dmg, hit: true, crit, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: undefined, defEffect: defEff, defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
+  const detail = makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: finalDmg > 0 ? finalDmg : dmg, hit: true, crit, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: target.defenseSkillNames?.[aCat], defEffect: defEff, defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
   if (absorbed > 0) detail.absorbed = absorbed
   if (resolved.absorbed > 0) detail.absorbed = (detail.absorbed ?? 0) + resolved.absorbed
   return detail
@@ -1890,7 +1890,7 @@ function makeEnemyMissDetail(
   const msg = `${enemyUnit.name} ataca (${skillName}/${attackTotal}) → ${target.name}: fallo`
   addLog(ctx.log, 'miss', ctx.round, ctx.level, 'combat', msg, { actor: enemyUnit.name, target: target.name })
   const sk = makeEnemySkillObj(chosenSkill, enemy, skillName, chosenSkill?.icon ?? enemy.skillIcon, damageType)
-  return makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: null, hit: false, crit: null, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: undefined, defEffect: target.defenseEffects?.[aCat], defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
+  return makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: null, hit: false, crit: null, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: target.defenseSkillNames?.[aCat], defEffect: target.defenseEffects?.[aCat], defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
 }
 
 function buildEnemyDefSuffix(resolved: { dodged: boolean; absorbed: number }, absorbed: number): string {
