@@ -122,4 +122,50 @@ describe("createHero player onboarding", () => {
     expect(mockDb.heroItem.createMany).not.toHaveBeenCalled()
     expect(mockDb.user.update).not.toHaveBeenCalled()
   })
+
+  it("configures starter healing before the default attack when the class has a usable heal", async () => {
+    ;(mockDb.class.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...warriorClass,
+      slug: "clerigo",
+      primaryAttr: "wi",
+      position: "rear",
+      baseAttrs: { st: 4, co: 6, in: 6, dx: 4, ch: 8, ag: 3, pe: 4, wi: 10 },
+      skills: [
+        { id: 10, tier: 1, goldCost: 0, type: "active", effect: "attack", manaCost: 0, tags: ["magic"] },
+        { id: 11, tier: 1, goldCost: 0, type: "active", effect: "heal", manaCost: 1, tags: ["magic"] },
+      ],
+    })
+
+    await expect(createHero("user-1", "Aldric", 6, 1)).resolves.toEqual({ id: "new-hero" })
+
+    expect(mockDb.hero.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        classId: 6,
+        combatProfiles: {
+          create: expect.objectContaining({
+            name: "Estándar",
+            position: "rear",
+            roundRules: [
+              {
+                priority: 1,
+                condition: { type: "hp_ally_lt", value: 30 },
+                action: { skillId: 11, targetPos: "auto", targetType: "most_injured_ally" },
+              },
+              {
+                priority: 2,
+                condition: { type: "hp_self_lt", value: 30 },
+                action: { skillId: 11, targetPos: "auto", targetType: "self" },
+              },
+              {
+                priority: 3,
+                condition: { type: "always" },
+                action: { skillId: 10, targetPos: "front", targetType: "weakest" },
+              },
+            ],
+          }),
+        },
+      }),
+    })
+  })
+
 })
