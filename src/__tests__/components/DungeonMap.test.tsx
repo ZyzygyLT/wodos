@@ -206,6 +206,8 @@ describe('DungeonMap', () => {
     const node = screen.getByRole('button', { name: 'Seleccionar mazmorra Ruinas Abandonadas' })
     expect(node.getAttribute('tabindex')).toBe('0')
     expect(node.getAttribute('aria-pressed')).toBe('false')
+    expect(node.getAttribute('aria-keyshortcuts')).toBe('Enter Space')
+    expect(node.querySelector('rect')?.getAttribute('class')).toContain('group-focus-visible:stroke-white')
 
     fireEvent.keyDown(node, { key: 'Enter' })
 
