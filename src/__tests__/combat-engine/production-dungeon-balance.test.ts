@@ -1038,6 +1038,12 @@ describe('production late-game dungeon balance diagnostics', () => {
         class: heroClass.slug,
         skill: skillSlug,
         items: itemSlugs,
+        position: build.hero.combatProfile.position,
+        attributes: build.hero.attrs,
+        defenseSkills: build.hero.combatProfile.defenseSkills,
+        selectedDefenseSkills: build.hero.skills
+          .filter(heroSkill => Object.values(build.hero.combatProfile.defenseSkills).includes(heroSkill.skillId))
+          .map(({ skillId, slug, name, effect, rank }) => ({ skillId, slug, name, effect, rank })),
         goldSpent: build.progression.goldSpent,
         wins: outcomes.filter(outcome => outcome.victory).length,
         runs: outcomes.length,
