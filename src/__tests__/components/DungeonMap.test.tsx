@@ -150,6 +150,28 @@ describe('DungeonMap', () => {
     expect(screen.getByRole('button', { name: 'Entrar ahora' })).toBeTruthy()
   })
 
+  it('allows dungeon nodes to be selected with the keyboard', () => {
+    render(
+      <DungeonMap
+        dungeons={mockDungeons}
+        heroLevel={5}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={vi.fn()}
+      />
+    )
+
+    const node = screen.getByRole('button', { name: 'Seleccionar mazmorra Ruinas Abandonadas' })
+    expect(node.getAttribute('tabindex')).toBe('0')
+    expect(node.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.keyDown(node, { key: 'Enter' })
+
+    expect(screen.getByRole('heading', { name: 'Ruinas Abandonadas' })).toBeTruthy()
+    expect(node.getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('shows detail panel when a dungeon is clicked', () => {
     render(
       <DungeonMap
