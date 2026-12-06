@@ -48,6 +48,7 @@ import { resolveEnemyFallbackDamage } from '../../engine/core/combat/damage-reso
 import { nextRandom, randomIntInclusive, type RandomSource } from '../../engine/core/random/random-source'
 import { advanceSkillCooldowns, getDefaultCombatSkillId, isBasicSkill, isSkillOnCooldown, normalizeSkillCooldown, resolveSkillMana, setSkillCooldown } from '../../engine/core/skills/skill-availability'
 import { calculatePartyBuffBonus, isSupportedSkillEffect, resolveSkillExecution } from '../../engine/core/skills/skill-execution'
+import { redirectToInterposingProtector } from '../../engine/core/skills/target-selection'
 import { dispatchSkillExecutionPlan } from '../../engine/core/skills/skill-plan-dispatch'
 import { resolveCombatRoundStatus } from '../../engine/core/combat/round-control'
 import { executeCombatTurnQueue } from '../../engine/core/combat/turn-scheduler'
@@ -1844,6 +1845,9 @@ function executeEnemySingleTargetAttack(
   aCat: string
  ): DetailedAction | null {
   const allEnemyUnits = state.enemies
+  const originallyTargeted = target
+  const interpose = redirectToInterposingProtector(target, heroUnits, aCat)
+  target = interpose.target
   const actionId = startAttack(ctx, enemyUnit.id, [target.id])
   const { total: defVal, dice: defDice } = getDefenseValue(target, aCat, ctx.random)
   const { hit, rollBase, rollDice, attackTotal } = computeEnemyHitValues(fResult, adjAttack, enemy, defVal, ctx.random)
@@ -1874,7 +1878,10 @@ function executeEnemySingleTargetAttack(
   applyCounterAttack(target, enemyUnit, appliedDamage, aCat, ctx, heroUnits, allEnemyUnits)
 
   const defSuffix = buildEnemyDefSuffix(resolved, absorbed)
-  const msg = buildEnemyAttackMessage(enemyUnit, skillName, attackTotal, crit, finalDmg, defSuffix, target)
+  const interposeNote = interpose.redirected
+    ? ` — ${target.name} se interpone por ${originallyTargeted.name}`
+    : ''
+  const msg = `${buildEnemyAttackMessage(enemyUnit, skillName, attackTotal, crit, finalDmg, defSuffix, target)}${interposeNote}`
   addLog(ctx.log, crit ? 'crit' : 'hit', ctx.round, ctx.level, 'combat', msg, { actor: enemyUnit.name, target: target.name, value: finalDmg })
   applyEnemyPostDamageEffects(target, damageType, enemy, enemyUnit, resolved, ctx, state, heroUnits, allEnemyUnits)
 
