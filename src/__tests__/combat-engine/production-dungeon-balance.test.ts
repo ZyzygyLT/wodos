@@ -1015,7 +1015,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         }, 0)
         const regenerationTicks = result.eventJournal.events.filter(envelope =>
           envelope.event.type === 'healing_applied' &&
-          envelope.event.sourceId === heroId &&
+          envelope.event.sourceId === `status:${heroId}` &&
           envelope.event.targetId === heroId
         ).length
         outcomes.push({
