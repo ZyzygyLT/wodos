@@ -1612,6 +1612,16 @@ describe('production late-game dungeon balance diagnostics', () => {
       .toEqual({ st: 1, co: 1, dx: 1, ag: 1, in: 1, wi: 1, ch: 1, pe: 1 })
   })
 
+  it('keeps Dragon Breath multi-die variance within a controlled range', () => {
+    const breath = ENEMY_SKILL_SEEDS.find(skill => skill.slug === 'aliento-dragon')!
+    expect(breath.formula).toMatchObject({
+      damageType: 'fire',
+      diceCount: 4,
+      diceSides: 6,
+      diceDivisor: 20,
+    })
+  })
+
   it('includes canonical defensive passives in production enemy diagnostics', () => {
     const scorpionSeed = EARLY_ENEMY_SEEDS.find(enemy => enemy.name === 'Escorpión de Arena')!
     const skeletonSeed = EARLY_ENEMY_SEEDS.find(enemy => enemy.name === 'Esqueleto Guerrero')!
