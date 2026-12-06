@@ -469,4 +469,49 @@ describe("persistRunResult", () => {
     expect(persistedItems.every(item => [101, 102, 103].includes(item.itemId))).toBe(true)
   })
 
+  it("does not grant rewards or persist loot when another worker already finalized the run", async () => {
+    const updateMany = vi.fn(async () => ({ count: 0 }))
+    const heroUpdate = vi.fn()
+    const deleteMany = vi.fn()
+    const createMany = vi.fn()
+    const postProcessingCreate = vi.fn()
+    const tx = {
+      dungeonRun: {
+        updateMany,
+        postProcessing: { create: postProcessingCreate },
+      },
+      hero: { update: heroUpdate },
+      heroItem: { deleteMany, createMany },
+    }
+    const result = {
+      victory: true,
+      levelsCleared: 1,
+      totalRounds: 1,
+      epGained: 100,
+      goldGained: 50,
+      fameGained: 10,
+      loot: [{ itemId: 101, qty: 1, heroId: "hero-1" }],
+      heroesFinalState: [{ id: "hero-1", hp: 80, mp: 15 }],
+      consumedConsumables: [{ heroId: "hero-1", heroItemId: "potion-1" }],
+      log: [],
+      levelReports: [],
+    } as unknown as RunResult
+
+    await expect(persistRunResult(tx as unknown as Parameters<typeof persistRunResult>[0], {
+      runId: "already-finalized-run",
+      result,
+      heroesData: [{ id: "hero-1" } as HeroData],
+      totalHeroes: 1,
+      dungeon: { id: 1, name: "Crypt", slug: "crypt" },
+    })).rejects.toThrow("DUNGEON_RUN_ALREADY_FINALIZED")
+
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "already-finalized-run", status: "running" },
+    }))
+    expect(heroUpdate).not.toHaveBeenCalled()
+    expect(deleteMany).not.toHaveBeenCalled()
+    expect(createMany).not.toHaveBeenCalled()
+    expect(postProcessingCreate).not.toHaveBeenCalled()
+  })
+
 })
