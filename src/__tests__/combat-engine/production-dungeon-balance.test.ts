@@ -1532,7 +1532,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       process.stdout.write(`[wodos-progression-diagnostic] ${JSON.stringify(diagnostic)}\n`)
 
       if (slug === 'montana-dragon' && composition.label === 'solo-paladin' && runs.length > 0) {
-        const traceSeed = randomSeeds[0]
+        const traceSeed = runs.find(run => !run.victory)?.seed ?? randomSeeds[0]
         const traceRun = runs.find(run => run.seed === traceSeed)
         if (traceRun) {
           const traceResult = await runDungeon(structuredClone(party), structuredClone(dungeon), { random: createSeededRandom(traceSeed) })
