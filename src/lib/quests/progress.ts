@@ -84,9 +84,10 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
           return null
         }
 
+        const completedAt = new Date()
         const claimed = await tx.heroQuest.updateMany({
           where: { id: current.id, status: "active" },
-          data: { status: "completed", progress, completedAt: new Date() },
+          data: { status: "completed", progress, completedAt },
         })
         if (claimed.count !== 1) return null
 
@@ -101,7 +102,8 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
         })
         await grantQuestItemRewards(tx, heroId, rewards)
         const levelUp = await applyLevelUpInTransaction(tx, heroId)
-        const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, current.id)
+        const completionSourceId = `${current.id}:${completedAt.toISOString()}`
+        const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, completionSourceId)
         await chainNextQuest(tx, heroId, current.quest)
         return { quest: current.quest, rewards, heroQuestId: current.id, levelUp, factionUpdates }
       })
@@ -145,9 +147,9 @@ async function grantFactionRepForQuest(
   tx: Prisma.TransactionClient,
   heroId: string,
   questType: string,
-  heroQuestId: string,
+  completionSourceId: string,
 ): Promise<{ factionId: number; result: FactionRepUpdateResult | null }[]> {
-  const source = { sourceType: "quest_completion", sourceId: heroQuestId }
+  const source = { sourceType: "quest_completion", sourceId: completionSourceId }
   const rewards = questType === "main"
     ? [{ factionId: 1, amount: 10 }, { factionId: 5, amount: 5 }]
     : questType === "daily"
@@ -211,9 +213,10 @@ export async function completeQuestManually(heroId: string, questId: string) {
     const allDone = objectives.every(obj => (progress[obj.id] || 0) >= (obj.required || 1))
     if (!allDone) return { error: "objectives_incomplete" as const }
 
+    const completedAt = new Date()
     const claimed = await tx.heroQuest.updateMany({
       where: { id: current.id, status: "active" },
-      data: { status: "completed", completedAt: new Date() },
+      data: { status: "completed", completedAt },
     })
     if (claimed.count !== 1) return { error: "already_completed" as const }
 
@@ -228,7 +231,8 @@ export async function completeQuestManually(heroId: string, questId: string) {
     })
     await grantQuestItemRewards(tx, heroId, rewards)
     const levelUp = await applyLevelUpInTransaction(tx, heroId)
-    const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, current.id)
+    const completionSourceId = `${current.id}:${completedAt.toISOString()}`
+    const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, completionSourceId)
     await chainNextQuest(tx, heroId, current.quest)
     return { quest: current.quest, rewards, levelUp, factionUpdates }
   })
