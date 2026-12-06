@@ -1544,7 +1544,8 @@ describe('production late-game dungeon balance diagnostics', () => {
             hero: {
               ...traceResult.heroesFinalState[0],
               attrs: party[0].attrs,
-              hpMax: party[0].hpMax,
+              configuredHpMax: party[0].hpMax,
+              effectiveHpMax: bossFloor?.rounds[0]?.stateBefore.heroes[0]?.maxHp,
               mpMax: party[0].mpMax,
               skills: party[0].skills.map(skill => ({
                 slug: skill.slug,
@@ -1558,8 +1559,8 @@ describe('production late-game dungeon balance diagnostics', () => {
               victory: bossFloor.victory,
               rounds: bossFloor.rounds.map(round => ({
                 round: round.roundNumber,
-                heroesBefore: round.stateBefore.heroes.map(hero => ({ hp: hero.hp, mp: hero.mp })),
-                heroesAfter: round.stateAfter.heroes.map(hero => ({ hp: hero.hp, mp: hero.mp })),
+                heroesBefore: round.stateBefore.heroes.map(hero => ({ hp: hero.hp, maxHp: hero.maxHp, mp: hero.mp, maxMp: hero.maxMp })),
+                heroesAfter: round.stateAfter.heroes.map(hero => ({ hp: hero.hp, maxHp: hero.maxHp, mp: hero.mp, maxMp: hero.maxMp })),
                 enemiesBefore: round.stateBefore.enemies.map(enemy => ({ name: enemy.name, hp: enemy.hp, mp: enemy.mp })),
                 enemiesAfter: round.stateAfter.enemies.map(enemy => ({ name: enemy.name, hp: enemy.hp, mp: enemy.mp })),
                 actions: round.actions.map(action => ({
@@ -1568,7 +1569,15 @@ describe('production late-game dungeon balance diagnostics', () => {
                   selectedSkillName: action.selectedSkillName,
                   skillFallback: action.skillFallback,
                   mpCost: action.mpCost,
+                  attackRollBase: action.attackRollBase,
+                  attackRollDice: action.attackRollDice,
                   attackRollTotal: action.attackRollTotal,
+                  defenseValue: action.defenseValue,
+                  defenseRoll: action.defenseRoll,
+                  defenseSkill: action.defenseSkill,
+                  defenseEffect: action.defenseEffect,
+                  resultType: action.resultType,
+                  damageBreakdown: action.damageBreakdown,
                   targetResults: action.targetResults?.map(target => ({
                     targetName: target.targetName,
                     resultType: target.resultType,
