@@ -12,8 +12,8 @@ import {
 
 import {
   evalTactics, buildTurnQueue,
-  CombatState, CombatUnit, RoundRule, TacticAction, StatusEffect,
-  BuffEntry, PassiveEffect,
+  CombatState, CombatUnit, RoundRule, TacticAction, TacticCondition, TacticRuleEvaluation, StatusEffect,
+  BuffEntry, PassiveEffect, recordDamageThisRound,
 } from './tactics-evaluator'
 
 import {
@@ -21,7 +21,10 @@ import {
   advanceLegacyNonPeriodicStatusRound,
   applyLegacyStatusEffect,
   calculateLegacyStatusDamage,
+  calculateLegacyStatusHealing,
+  type LegacyCombatStatusEffect,
   isLegacyCombatUnitDisabled,
+  consumeLegacyIncapacitatingStatusTurn,
   applyLegacyStatusStatModifiers,
 } from '../../engine/adapters/combat/status-effect-adapter'
 
@@ -40,40 +43,56 @@ import { createCombatActionResult, type CombatActionKind, type CombatActionOutco
 import { markUnitDefeated } from '../../engine/core/combat/defeat'
 import { resolveIncomingDamage } from '../../engine/core/combat/incoming-damage'
 import { resolveAttackHit, resolveCritical } from '../../engine/core/combat/attack-resolution'
+import { getDefenseBaseValue, getDefenseReaction } from '../../engine/core/combat/defense'
 import { resolveEnemyFallbackDamage } from '../../engine/core/combat/damage-resolution'
 import { nextRandom, randomIntInclusive, type RandomSource } from '../../engine/core/random/random-source'
-import { advanceSkillCooldowns, isSkillOnCooldown, normalizeSkillCooldown, resolveSkillMana, setSkillCooldown } from '../../engine/core/skills/skill-availability'
-import { resolveSkillExecution } from '../../engine/core/skills/skill-execution'
+import { advanceSkillCooldowns, getDefaultCombatSkillId, isBasicSkill, isSkillOnCooldown, normalizeSkillCooldown, resolveSkillMana, setSkillCooldown } from '../../engine/core/skills/skill-availability'
+import { calculatePartyBuffBonus, isSupportedSkillEffect, resolveSkillExecution } from '../../engine/core/skills/skill-execution'
+import { redirectToInterposingProtector } from '../../engine/core/skills/target-selection'
 import { dispatchSkillExecutionPlan } from '../../engine/core/skills/skill-plan-dispatch'
 import { resolveCombatRoundStatus } from '../../engine/core/combat/round-control'
 import { executeCombatTurnQueue } from '../../engine/core/combat/turn-scheduler'
 import { dispatchCombatActorTurn } from '../../engine/core/combat/actor-turn'
 import { executeEnemyTurnPipeline, executeHeroTurnPipeline } from '../../engine/core/combat/actor-action'
-import { resolveStatusApplication } from '../../engine/core/effects/status-application'
+import { resolveStatusApplication, shouldApplyControlStatus } from '../../engine/core/effects/status-application'
 import { applyStatModifiers, applyStatModifiersToRecord, statRecordToFlatModifiers, type StatModifier } from '../../engine/core/stats/stat-modifier'
 import { applyInitiativeSkillModifiers, calculateEffectiveResourceMaxima } from '../../engine/core/stats/derived-stats'
+import { splitIntegerReward } from '../reward-distribution'
 
 // ─── TIPOS DE ENTRADA ─────────────────────────────────────────────────────────
 
 export interface HeroData {
   id: string
+  profileId?: string
   name: string
   level: number
   attrs: Record<string, number>
   hpMax: number
   mpMax: number
-  /** Persisted HP at participant load time; simulation still starts at max HP. */
+  /** Persisted HP and MP at participant load time; values are clamped to effective maxima. */
   hpCurrent?: number
+  mpCurrent?: number
   gold: number
   groupAtkBonus?: number
   combatProfile: {
     position: string
+    initiativeSkill?: string
     prelimRules: any[]
     roundRules: RoundRule[]
     defenseSkills: Record<string, number | null>
+    /** Per-dungeon-floor settings override the selected base profile when present. */
+    levelOverrides?: Record<number, Partial<{
+      position: string
+      initiativeSkill: string
+      prelimRules: Array<{ skillId?: number; itemId?: number }>
+      roundRules: RoundRule[]
+      defenseSkills: Record<string, number | null>
+    }>>
   }
-  skills: Array<{ skillId: number; multiplier: number; manaCost: number; healPct?: number; cooldownRounds?: number; effect?: string; rank?: number; formula?: SkillFormula; tags?: string[]; name?: string; icon?: string }>
+  skills: Array<{ skillId: number; slug?: string; type?: 'basic' | 'active' | 'passive'; multiplier: number; manaCost: number; healPct?: number; cooldownRounds?: number; effect?: string; rank?: number; formula?: SkillFormula; tags?: string[]; name?: string; icon?: string }>
   equipStats?: Record<string, number>
+  /** Fingerprint of equipped item rows used to build this expedition participant. */
+  equipmentFingerprint?: string
   consumables?: Array<{ heroItemId: string; itemId: number; healHp?: number; healMp?: number }>
   /** Inventory row IDs removed by this in-memory simulation. */
   consumedConsumableIds?: string[]
@@ -82,8 +101,10 @@ export interface HeroData {
 
 export interface EnemySkillRef {
   skillId: number
+  slug?: string
   name: string
   icon: string
+  type?: 'basic' | 'active' | 'passive'
   effect?: string
   multiplier: number
   manaCost: number
@@ -104,6 +125,7 @@ export interface EnemyData {
   def: number
   dx: number
   ag: number
+  pe?: number
   /** Optional canonical attributes for hero-derived arena opponents. */
   attrs?: Record<string, number>
   level: number
@@ -195,6 +217,8 @@ export interface TargetResult {
   defenseRoll?: number
   defenseSkill?: string
   defenseEffect?: string
+  /** True only when an incoming attack was actually evaded after its hit check. */
+  defenseDodged?: boolean
   resultType?: 'failed' | 'success' | 'good_success' | 'critical_success'
   damageBreakdown?: DamageBreakdown[]
   absorbed?: number
@@ -214,6 +238,14 @@ export interface DetailedAction {
   skillName: string
   skillIcon?: string
   mpCost?: number
+  /** Why the selected skill was replaced or forced during action resolution. */
+  skillFallback?: 'free_basic' | 'basic' | 'forced' | 'cooldown' | 'buff_active' | 'no_target'
+  selectedSkillName?: string
+  /** The configured rule that selected this action, before any execution fallback. */
+  tacticRulePriority?: number
+  tacticCondition?: TacticCondition
+  /** Exact rule checks performed by the evaluator before choosing this action. */
+  tacticRuleEvaluationTrace?: TacticRuleEvaluation[]
   targetId?: string
   targetName?: string
   attackValue?: number
@@ -226,14 +258,25 @@ export interface DetailedAction {
   defenseSkillIcon?: string
   defenseEquipment?: string
   defenseEffect?: string
+  /** True only when an incoming attack was actually evaded after its hit check. */
+  defenseDodged?: boolean
   resultType?: 'failed' | 'success' | 'good_success' | 'critical_success'
   damageBreakdown?: DamageBreakdown[]
   targetResults?: TargetResult[]
   healAmount?: number
   healType?: 'hp' | 'mp'
+  /** Per-unit healing breakdown for group and periodic healing actions. */
+  healingResults?: Array<{ targetId: string; targetName: string; amount: number }>
+  appliedStatus?: string
   buffName?: string
   buffValue?: number
   itemName?: string
+  /** Potion-use audit fields persisted in the combat replay. */
+  potionSkillName?: string
+  potionSkillRank?: number
+  potionWisdom?: number
+  potionBaseHeal?: number
+  potionSkillBonus?: number
   absorbed?: number
   fled?: boolean
   message: string
@@ -251,6 +294,10 @@ export interface LevelReport {
   levelNumber: number
   victory: boolean
   rounds: RoundReport[]
+  /** Actual preliminary-phase log entries for this floor, in execution order. */
+  preliminaryLog?: LogEntry[]
+  /** Tactical decisions that could not produce an action and therefore have no action card. */
+  tacticWarnings?: LogEntry[]
   epGained: number
   goldGained: number
   narrative?: string
@@ -275,6 +322,8 @@ export interface LogEntry {
   skill?: string
   target?: string
   targetId?: string
+  /** Marks a defeated enemy as a boss for event progression. */
+  isBoss?: boolean
   value?: number
   message: string
   timestamp: number
@@ -295,6 +344,7 @@ export interface RunResult {
   fameGained: number
   loot: Array<{ itemId: number; qty: number; heroId?: string; heroName?: string }>
   heroesFinalState: HeroFinalState[]
+  consumedConsumables?: Array<{ heroId: string; heroItemId: string }>
   log: LogEntry[]
   levelResults: Array<{ level: number; victory: boolean; rounds: number }>
   levelReports: LevelReport[]
@@ -303,6 +353,8 @@ export interface RunResult {
 
 type HeroSkill = {
   skillId: number
+  slug?: string
+  type?: 'basic' | 'active' | 'passive'
   multiplier: number
   manaCost: number
   healPct?: number
@@ -373,8 +425,9 @@ function applyHealingWithEvent(unit: CombatUnit, amount: number, sourceId: strin
   const result = applyHpHealing(unit.hp, unit.maxHp, amount)
   unit.hp = result.currentHp
   if (result.applied > 0) {
+    unit.condition = getCondition(result.currentHp, unit.maxHp)
     dispatchCombatEvent(ctx, { type: 'healing_applied', sourceId, targetId: unit.id, healing: result.applied })
-    emitUnitStateChanged(ctx, unit, { hp: result.currentHp, defeated: result.defeated })
+    emitUnitStateChanged(ctx, unit, { hp: result.currentHp, condition: unit.condition, defeated: result.defeated })
   }
   return result.applied
 }
@@ -516,12 +569,26 @@ const POSITION_ORDER: Record<string, number> = {
   front: 0, left_flank: 1, right_flank: 2, center: 3, rear: 4,
 }
 
-function scaleEnemy(enemy: EnemyData, effectiveLevel: number, difficultyMod: number, dungeonGrowth?: number): EnemyData {
+export function calculateDungeonDifficultyMultiplier(difficulty: number): number {
+  return Math.max(0.5, 1 + (difficulty - 3) * 0.15)
+}
+
+export function calculateEnemyStatMultiplier(
+  enemy: Pick<EnemyData, 'baseLevel' | 'level' | 'growthFactor'>,
+  effectiveLevel: number,
+  difficultyMod: number,
+  dungeonGrowth?: number
+): number {
   const baseLevel = enemy.baseLevel ?? enemy.level ?? 1
   const growth = enemy.growthFactor ?? dungeonGrowth ?? 6
-  const diff = effectiveLevel - baseLevel
-  const scale = 1 + diff * growth / 100
-  const clamped = Math.max(0.3, Math.min(3, scale)) * difficultyMod
+  const rawScale = 1 + (effectiveLevel - baseLevel) * growth / 100
+  const clampedScale = Math.max(0.3, Math.min(3, rawScale))
+  return clampedScale * difficultyMod
+}
+
+function scaleEnemy(enemy: EnemyData, effectiveLevel: number, difficultyMod: number, dungeonGrowth?: number): EnemyData {
+  const baseLevel = enemy.baseLevel ?? enemy.level ?? 1
+  const clamped = calculateEnemyStatMultiplier(enemy, effectiveLevel, difficultyMod, dungeonGrowth)
   return {
     ...enemy,
     hp: Math.round(enemy.hp * clamped),
@@ -530,6 +597,7 @@ function scaleEnemy(enemy: EnemyData, effectiveLevel: number, difficultyMod: num
     def: Math.round(enemy.def * clamped),
     dx: Math.round(enemy.dx * clamped),
     ag: Math.round(enemy.ag * clamped),
+    ...(typeof enemy.pe === 'number' ? { pe: Math.round(enemy.pe * clamped) } : {}),
     level: Math.ceil(enemy.isBoss ? Math.max(effectiveLevel, baseLevel) : effectiveLevel),
   }
 }
@@ -539,7 +607,7 @@ function mergeHeroAttrs(hero: HeroData, equip: Record<string, number>): Record<s
   return applyStatModifiersToRecord(hero.attrs, equipmentModifiers)
 }
 
-function applyHeroSkillModifiers(skills: HeroSkill[], merged: Record<string, number>, baseHp: number, baseMp: number, level: number): { finalHp: number; finalMp: number; merged: Record<string, number>; heroDef: number; defenseBonus: number; thornsPct: number; vampirePct: number; counterPct: number } {
+function applyHeroSkillModifiers(skills: HeroSkill[], merged: Record<string, number>, baseHp: number, baseMp: number, level: number, initiativeSkill = 'organization'): { finalHp: number; finalMp: number; merged: Record<string, number>; heroDef: number; defenseBonus: number; thornsPct: number; vampirePct: number; counterPct: number } {
   let finalHp = baseHp
   let finalMp = baseMp
   const baseDefense = calcDefenseBase(merged as any) + level * 2
@@ -565,7 +633,7 @@ function applyHeroSkillModifiers(skills: HeroSkill[], merged: Record<string, num
 
   const modifiedAttrs = applyInitiativeSkillModifiers(
     applyStatModifiersToRecord(merged, skillModifiers),
-    skills.map(skill => skill.effect)
+    skills.filter(skill => skill.type === 'passive' && skill.slug === initiativeSkill).map(skill => skill.effect)
   )
   const heroDef = applyStatModifiers(baseDefense, defenseModifiers)
   return { finalHp, finalMp, merged: modifiedAttrs, heroDef, defenseBonus: heroDef - baseDefense, thornsPct, vampirePct, counterPct }
@@ -580,12 +648,12 @@ function buildHeroDefenseValues(ds: Record<string, number | null>, skills: HeroS
     const heroSkill = skillId ? skills.find(s => s.skillId === skillId) : null
     const formulaValue = heroSkill?.formula
       ? evalDefenseFormula(heroSkill.formula, merged, heroSkill.rank ?? 1, random)
-      : (merged.dx ?? 5) * 2
+      : getDefenseBaseValue(merged, cat)
     // Flat defense bonuses apply regardless of whether the category uses a skill formula or the DX fallback.
     defenseValues[cat] = formulaValue + flatBonus
     if (heroSkill) {
       defenseSkillNames[cat] = heroSkill.name ?? ''
-      defenseEffects[cat] = heroSkill.effect ?? ''
+      defenseEffects[cat] = getDefenseReaction(heroSkill.effect, heroSkill.slug) ?? ''
     }
   }
   return { defenseValues, defenseSkillNames, defenseEffects }
@@ -625,7 +693,8 @@ function toUnit(hero: HeroData, hp: number, mp: number, random: RandomSource): C
     merged,
     resources.hpMax,
     resources.mpMax,
-    hero.level
+    hero.level,
+    hero.combatProfile.initiativeSkill ?? 'organization'
   )
   const equipmentDefense = Number.isFinite(equip.def) ? equip.def! : 0
   const { defenseValues, defenseSkillNames, defenseEffects } = buildHeroDefenseValues(
@@ -634,8 +703,8 @@ function toUnit(hero: HeroData, hp: number, mp: number, random: RandomSource): C
   const resistances = buildHeroResistances(equip)
   return {
     id: hero.id, name: hero.name, icon: '🧙', level: hero.level,
-    hp: finalHp, maxHp: finalHp,
-    mp: finalMp, maxMp: finalMp,
+    hp: Math.min(finalHp, Math.max(0, hero.hpCurrent ?? finalHp)), maxHp: finalHp,
+    mp: Math.min(finalMp, Math.max(0, hero.mpCurrent ?? finalMp)), maxMp: finalMp,
     isHero: true, isAlly: false,
     position: hero.combatProfile.position,
     condition: 'ready',
@@ -652,6 +721,51 @@ function toUnit(hero: HeroData, hp: number, mp: number, random: RandomSource): C
   }
 }
 
+function applyLevelCombatProfile(
+  hero: HeroData,
+  unit: CombatUnit & { attrs: Record<string, number> },
+  baseProfile: HeroData['combatProfile'],
+  levelNumber: number,
+  baseDefense: Pick<CombatUnit, 'defenseValues' | 'defenseSkillNames' | 'defenseEffects'>,
+  random: RandomSource,
+): void {
+  const override = baseProfile.levelOverrides?.[levelNumber]
+  hero.combatProfile = {
+    position: override?.position ?? baseProfile.position,
+    prelimRules: override?.prelimRules ?? baseProfile.prelimRules,
+    roundRules: override?.roundRules ?? baseProfile.roundRules,
+    defenseSkills: override?.defenseSkills ?? baseProfile.defenseSkills,
+    initiativeSkill: override?.initiativeSkill ?? baseProfile.initiativeSkill ?? 'organization',
+    levelOverrides: baseProfile.levelOverrides,
+  }
+  unit.position = hero.combatProfile.position
+  const equip = hero.equipStats ?? {}
+  const merged = mergeHeroAttrs(hero, equip)
+  const initiativeStats = applyHeroSkillModifiers(
+    hero.skills, merged, hero.hpMax, hero.mpMax, hero.level, hero.combatProfile.initiativeSkill
+  )
+  unit.attrs = initiativeStats.merged
+
+  if (override?.defenseSkills || override?.initiativeSkill !== undefined) {
+    const equip = hero.equipStats ?? {}
+    const merged = mergeHeroAttrs(hero, equip)
+    const { merged: mergedMod, defenseBonus } = applyHeroSkillModifiers(
+      hero.skills, merged, hero.hpMax, hero.mpMax, hero.level, hero.combatProfile.initiativeSkill
+    )
+    const equipmentDefense = Number.isFinite(equip.def) ? equip.def! : 0
+    const defense = buildHeroDefenseValues(
+      hero.combatProfile.defenseSkills, hero.skills, mergedMod, random, defenseBonus + equipmentDefense
+    )
+    unit.defenseValues = defense.defenseValues
+    unit.defenseSkillNames = defense.defenseSkillNames
+    unit.defenseEffects = defense.defenseEffects
+  } else {
+    unit.defenseValues = { ...baseDefense.defenseValues }
+    unit.defenseSkillNames = { ...baseDefense.defenseSkillNames }
+    unit.defenseEffects = { ...baseDefense.defenseEffects }
+  }
+}
+
 function enemyToUnit(e: EnemyData, idx: number, random: RandomSource): CombatUnit {
   const defenseValues: Record<string, number> = {}
   const defenseSkillNames: Record<string, string> = {}
@@ -663,7 +777,7 @@ function enemyToUnit(e: EnemyData, idx: number, random: RandomSource): CombatUni
       : (e.dx ?? 5) * 2
     if (defSkill) {
       defenseSkillNames[cat] = defSkill.name ?? ''
-      defenseEffects[cat] = defSkill.effect ?? ''
+      defenseEffects[cat] = getDefenseReaction(defSkill.effect, defSkill.slug) ?? ''
     }
   }
   return {
@@ -672,11 +786,17 @@ function enemyToUnit(e: EnemyData, idx: number, random: RandomSource): CombatUni
     hp: e.hp ?? 10, maxHp: e.hp ?? 10,
     mp: Math.max(0, e.mp ?? 0), maxMp: Math.max(1, e.mp ?? 0),
     isHero: false, isAlly: false,
+    isBoss: e.isBoss ?? false,
     trap: e.isTrap ?? false,
     passiveEffects: e.passiveEffects,
     position: e.position ?? 'front',
     condition: 'ready',
-    attrs: e.attrs,
+    attrs: (e.attrs || typeof e.pe === 'number')
+      ? applyInitiativeSkillModifiers(
+          e.attrs ?? { ag: e.ag ?? 0, pe: e.pe! },
+          (e.skills ?? []).filter(skill => skill.type === 'passive').map(skill => skill.effect)
+        )
+      : undefined,
     def: e.def ?? 5,
     armorName: e.armorName,
     attackSkillName: e.skillName,
@@ -714,7 +834,9 @@ function assignLootToHeroes(
   random: RandomSource,
 ): Array<{ itemId: number; qty: number; heroId: string; heroName: string }> {
   const alive = heroUnits.filter(h => h.hp > 0)
-  if (alive.length === 0) return rawLoot.map(l => ({ ...l, heroId: '', heroName: '' }))
+  // A completed level requires at least one living hero. Never create loot
+  // records without a valid participant if this invariant is violated.
+  if (alive.length === 0) return []
 
   return rawLoot.map(l => {
     const hero = alive[randomIntInclusive(random, 0, alive.length - 1)]
@@ -780,7 +902,7 @@ function buildStateSnapshot(
 function getSkill(hero: HeroData, skillId: number) {
   const found = hero.skills.find(s => s.skillId === skillId)
   if (found) return found
-  const basic = hero.skills.find(s => s.effect === 'attack' || !s.effect)
+  const basic = hero.skills.find(s => isBasicSkill(s))
   if (basic) return basic
   // Fallback genérico clase-neutral
   return { skillId: 1, name: 'Ataque', multiplier: 1, manaCost: 5, effect: 'attack' as const, rank: 1, cooldownRounds: 0, formula: { attrCoeffs: { st: 1, dx: 1, in: 1, wi: 1 }, skillRankCoeff: 1, diceSides: 6, diceCount: 1, diceDivisor: 6, flatBonus: 3 } }
@@ -788,6 +910,25 @@ function getSkill(hero: HeroData, skillId: number) {
 
 function getItem(consumables: Array<{ heroItemId: string; itemId: number; healHp?: number; healMp?: number }>, itemId: number) {
   return consumables.find(c => c.itemId === itemId)
+}
+
+function getPotionSkill(hero: HeroData) {
+  return hero.skills.find(skill => skill.effect === 'use_potion')
+}
+
+function calculatePotionHpHealing(
+  baseHeal: number,
+  heroUnit: CombatUnit & { attrs: Record<string, number> },
+  skill: NonNullable<ReturnType<typeof getPotionSkill>>,
+) {
+  const rank = Math.max(1, skill.rank ?? 1)
+  const wisdom = Math.max(0, heroUnit.attrs.wi ?? 0)
+  const formula = skill.formula
+  const wisdomBonus = wisdom * (formula?.attrCoeffs?.wi ?? 0)
+  const rankBonus = rank * (formula?.skillRankCoeff ?? 0)
+  const flatBonus = formula?.flatBonus ?? 0
+  const bonus = Math.max(0, Math.round(wisdomBonus + rankBonus + flatBonus))
+  return { amount: Math.max(0, baseHeal + bonus), rank, wisdom, bonus }
 }
 
 function consumeItem(hero: HeroData, itemId: number) {
@@ -829,15 +970,32 @@ function applyPrelimItem(
 ) {
   const item = getItem(hero.consumables ?? [], rule.itemId)
   if (!item) return
+  const potionSkill = getPotionSkill(hero)
+  if (!potionSkill) {
+    addLog(log, 'tactic_eval', 0, level, 'prelim', `${heroUnit.name} no puede usar item_${item.itemId}: necesita aprender Tomar poción`, { actor: heroUnit.name })
+    return
+  }
+  let totalRecovered = 0
   if (item.healHp) {
-    const actual = Math.min(item.healHp, heroUnit.maxHp - heroUnit.hp)
-    heroUnit.hp = applyHpHealing(heroUnit.hp, heroUnit.maxHp, actual).currentHp
-    addLog(log, 'heal', 0, level, 'prelim', `${heroUnit.name} usa item_${item.itemId} → recupera ${actual} HP`, { actor: heroUnit.name, skill: `item_${item.itemId}`, value: actual })
+    const scaling = calculatePotionHpHealing(item.healHp, heroUnit, potionSkill)
+    const actual = Math.max(0, Math.min(scaling.amount, heroUnit.maxHp - heroUnit.hp))
+    if (actual > 0) {
+      heroUnit.hp = applyHpHealing(heroUnit.hp, heroUnit.maxHp, actual).currentHp
+      totalRecovered += actual
+      addLog(log, 'heal', 0, level, 'prelim', heroUnit.name + ' usa item_' + item.itemId + ' con Tomar poción R' + scaling.rank + ' (Sabiduría ' + scaling.wisdom + '): ' + item.healHp + ' + ' + scaling.bonus + ' = ' + actual + ' HP', { actor: heroUnit.name, skill: 'item_' + item.itemId, value: actual })
+    }
   }
   if (item.healMp) {
-    const actual = Math.min(item.healMp, heroUnit.maxMp - heroUnit.mp)
-    heroUnit.mp = Math.min(heroUnit.maxMp, heroUnit.mp + actual)
-    addLog(log, 'heal', 0, level, 'prelim', `${heroUnit.name} usa item_${item.itemId} → recupera ${actual} MP`, { actor: heroUnit.name, skill: `item_${item.itemId}`, value: actual })
+    const actual = Math.max(0, Math.min(item.healMp, heroUnit.maxMp - heroUnit.mp))
+    if (actual > 0) {
+      heroUnit.mp = Math.min(heroUnit.maxMp, heroUnit.mp + actual)
+      totalRecovered += actual
+      addLog(log, 'heal', 0, level, 'prelim', heroUnit.name + ' usa item_' + item.itemId + ' → recupera ' + actual + ' MP', { actor: heroUnit.name, skill: 'item_' + item.itemId, value: actual })
+    }
+  }
+  if (totalRecovered <= 0) {
+    addLog(log, 'tactic_eval', 0, level, 'prelim', heroUnit.name + ' conserva item_' + item.itemId + ': no necesita recuperar HP ni MP', { actor: heroUnit.name, skill: 'item_' + item.itemId })
+    return
   }
   consumeItem(hero, rule.itemId)
 }
@@ -850,20 +1008,21 @@ function applyPrelimSkill(
   level: number
 ) {
   if (skill.effect === 'party_attack_up') {
-    const bonus = Math.round((skill.multiplier || 1.5) * 10)
+    const bonus = calculatePartyBuffBonus('party_attack_up', skill.multiplier, skill.rank)
     addBuff(state, 'atk', bonus, skill.name ?? 'ATK grupal', 'hero', BUFF_DURATION)
     addLog(log, 'buff', 0, level, 'prelim', `${heroUnit.name} usa skill_${skill.skillId} → +${bonus}% ATK grupal`, { actor: heroUnit.name, skill: `skill_${skill.skillId}`, value: bonus })
     return
   }
   if (skill.effect === 'defense_up') {
-    const bonus = Math.round((skill.multiplier || 1) * 10)
+    const bonus = calculatePartyBuffBonus('defense_up', skill.multiplier, skill.rank)
     addBuff(state, 'def', bonus, skill.name ?? 'DEF grupal', 'hero', BUFF_DURATION)
     addLog(log, 'buff', 0, level, 'prelim', `${heroUnit.name} usa skill_${skill.skillId} → +${bonus}% DEF grupal`, { actor: heroUnit.name, skill: `skill_${skill.skillId}`, value: bonus })
     return
   }
   if (skill.effect === 'heal' && skill.healPct) {
     const healed = calcHeal(heroUnit.maxHp, skill.healPct)
-    const actual = Math.min(healed, heroUnit.maxHp - heroUnit.hp)
+    const actual = Math.max(0, Math.min(healed, heroUnit.maxHp - heroUnit.hp))
+    if (actual <= 0) return
     heroUnit.hp = applyHpHealing(heroUnit.hp, heroUnit.maxHp, actual).currentHp
     addLog(log, 'heal', 0, level, 'prelim', `${heroUnit.name} usa skill_${skill.skillId} → recupera ${actual} HP`, { actor: heroUnit.name, skill: `skill_${skill.skillId}`, value: actual })
   }
@@ -898,7 +1057,7 @@ function applyDamageToTarget(target: CombatUnit, dmg: number, ctx: CombatCtx, ac
   const appliedDamage = applyDamageWithEvent(target, dmg, attacker?.id ?? `actor:${actor}`, ctx, actionId)
   target.condition = getCondition(target.hp, target.maxHp)
   emitUnitStateChanged(ctx, target, { condition: target.condition })
-  ctx.state!.damagedThisRound = appliedDamage > 0
+  recordDamageThisRound(ctx.state!, appliedDamage)
   // Every attack route using this helper must notify the damaged unit's passives,
   // including area attacks from either side. Keep this before defeat handling.
   if (appliedDamage > 0) {
@@ -990,29 +1149,71 @@ function executeHeroItemAction(
 ): DetailedAction | null {
   if (action.itemId == null) return null
   const itemId: number = action.itemId
-  const consumables = hero.consumables ?? []
-  const item = getItem(consumables, itemId)
-  if (!item) return null
+  const item = getItem(hero.consumables ?? [], itemId)
+  const potionSkill = getPotionSkill(hero)
+  if (!item || !potionSkill) return null
+
   const itemName = `item_${item.itemId}`
-  if (item.healHp) {
-    const actual = Math.min(item.healHp, heroUnit.maxHp - heroUnit.hp)
-    applyHealingWithEvent(heroUnit, actual, heroUnit.id, ctx)
-    const msg = `${heroUnit.name} usa ${itemName} → recupera ${actual} HP`
-    addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat', msg, { actor: heroUnit.name, skill: itemName, value: actual })
-    consumeItem(hero, itemId)
-    return makeDetail({ skill: null, heroUnit, target: null, action, initiative, actionNum, total: totalActions, dmg: null, hit: null, crit: null, healA: actual, healT: 'hp', buffN: null, buffV: null, itemN: itemName, defVal: undefined, defRoll: undefined, defSkill: undefined, defEffect: undefined, defEquip: undefined, msg })
+  let healedHp = 0
+  let healedMp = 0
+  const scaling = item.healHp
+    ? calculatePotionHpHealing(item.healHp, heroUnit, potionSkill)
+    : null
+
+  if (item.healHp && scaling) {
+    healedHp = Math.max(0, Math.min(scaling.amount, heroUnit.maxHp - heroUnit.hp))
+    if (healedHp > 0) {
+      applyHealingWithEvent(heroUnit, healedHp, heroUnit.id, ctx)
+      addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat',
+        `${heroUnit.name} usa ${itemName} con Tomar poción R${scaling.rank} (Sabiduría ${scaling.wisdom}): ${item.healHp} + ${scaling.bonus} = ${healedHp} HP`,
+        { actor: heroUnit.name, skill: itemName, value: healedHp })
+    }
   }
+
   if (item.healMp) {
     const previousMp = heroUnit.mp
-    const actual = Math.min(item.healMp, heroUnit.maxMp - heroUnit.mp)
-    heroUnit.mp = Math.min(heroUnit.maxMp, heroUnit.mp + actual)
-    if (heroUnit.mp !== previousMp) emitUnitStateChanged(ctx, heroUnit, { mp: heroUnit.mp })
-    const msg = `${heroUnit.name} usa ${itemName} → recupera ${actual} MP`
-    addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat', msg, { actor: heroUnit.name, skill: itemName, value: actual })
-    consumeItem(hero, itemId)
-    return makeDetail({ skill: null, heroUnit, target: null, action, initiative, actionNum, total: totalActions, dmg: null, hit: null, crit: null, healA: actual, healT: 'mp', buffN: null, buffV: null, itemN: itemName, defVal: undefined, defRoll: undefined, defSkill: undefined, defEffect: undefined, defEquip: undefined, msg })
+    healedMp = Math.max(0, Math.min(item.healMp, heroUnit.maxMp - heroUnit.mp))
+    heroUnit.mp = Math.min(heroUnit.maxMp, heroUnit.mp + healedMp)
+    if (heroUnit.mp !== previousMp) {
+      emitUnitStateChanged(ctx, heroUnit, { mp: heroUnit.mp })
+      addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat',
+        `${heroUnit.name} usa ${itemName} → recupera ${healedMp} MP`,
+        { actor: heroUnit.name, skill: itemName, value: healedMp })
+    }
   }
-  return null
+
+  if (healedHp <= 0 && healedMp <= 0) {
+    addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+      `${heroUnit.name} conserva ${itemName}: no necesita recuperar HP ni MP`,
+      { actor: heroUnit.name, skill: itemName })
+    return null
+  }
+
+  consumeItem(hero, itemId)
+  const primaryHeal = healedHp > 0 || !healedMp ? healedHp : healedMp
+  const primaryHealType = healedHp > 0 || !healedMp ? 'hp' : 'mp'
+  const effects = [
+    ...(healedHp > 0 ? [`${healedHp} HP`] : []),
+    ...(healedMp > 0 ? [`${healedMp} MP`] : []),
+  ]
+  const msg = `${heroUnit.name} usa ${itemName} → recupera ${effects.join(' y ')}`
+
+  const detail = makeDetail({
+    skill: null, heroUnit, target: null, action, initiative, actionNum,
+    total: totalActions, dmg: null, hit: null, crit: null,
+    healA: primaryHeal, healT: primaryHealType,
+    buffN: null, buffV: null, itemN: itemName,
+    defVal: undefined, defRoll: undefined, defSkill: undefined,
+    defEffect: undefined, defEquip: undefined, msg,
+  })
+  if (scaling) {
+    detail.potionSkillName = potionSkill.name ?? 'Tomar poción'
+    detail.potionSkillRank = scaling.rank
+    detail.potionWisdom = scaling.wisdom
+    detail.potionBaseHeal = item.healHp
+    detail.potionSkillBonus = scaling.bonus
+  }
+  return detail
 }
 
 function handleHeroSkillMana(
@@ -1020,12 +1221,14 @@ function handleHeroSkillMana(
   hero: HeroData,
   skill: HeroSkill,
   ctx: CombatCtx,
-): { skill: HeroSkill; mpCost: number } {
+): { skill: HeroSkill; mpCost: number; fallback: 'free_basic' | 'basic' | 'forced' | null; selectedSkillName: string } {
   const rank = skill.rank ?? 1
   const previousMp = heroUnit.mp
   const resolution = resolveSkillMana({
     selectedSkill: skill,
-    availableSkills: hero.skills,
+    availableSkills: hero.skills.filter(skill =>
+      !isSkillOnCooldown(ctx.state?.skillCooldowns, heroUnit.id, skill.skillId)
+    ),
     currentMp: heroUnit.mp,
     rank,
   })
@@ -1040,7 +1243,75 @@ function handleHeroSkillMana(
   }
   heroUnit.mp = resolution.remainingMp
   if (heroUnit.mp !== previousMp) emitUnitStateChanged(ctx, heroUnit, { mp: heroUnit.mp })
-  return { skill: resolution.skill, mpCost: resolution.mpCost }
+  return {
+    skill: resolution.skill,
+    mpCost: resolution.mpCost,
+    fallback: resolution.fallback,
+    selectedSkillName: skill.name ?? `skill_${skill.skillId}`,
+  }
+}
+
+function executeHeroGroupHealAction(
+  heroUnit: CombatUnit & { attrs: Record<string, number> },
+  skill: HeroSkill,
+  skillName: string,
+  ctx: CombatCtx,
+  meta: ActionMeta,
+  targets: readonly CombatUnit[],
+  healPct: number,
+): DetailedAction {
+  const healingResults: Array<{ targetId: string; targetName: string; amount: number }> = []
+  for (const target of targets) {
+    const amount = calculateEffectiveHealing(target.hp, target.maxHp, calcHeal(target.maxHp, healPct))
+    const healed = applyHealingWithEvent(target, amount, heroUnit.id, ctx)
+    if (healed <= 0) continue
+    healingResults.push({ targetId: target.id, targetName: target.name, amount: healed })
+    addLog(ctx.log, 'heal', ctx.round, ctx.level, 'combat',
+      `${heroUnit.name} usa ${skillName} → ${target.name} recupera ${healed} HP`,
+      { actor: heroUnit.name, target: target.name, skill: skillName, value: healed })
+  }
+  const totalHealed = healingResults.reduce((total, result) => total + result.amount, 0)
+  const message = totalHealed > 0
+    ? `${heroUnit.name} usa ${skillName} → cura a ${healingResults.length} aliado(s), ${totalHealed} HP en total`
+    : `${heroUnit.name} usa ${skillName} — ningún aliado necesita curación`
+  const detail = makeDetail({ skill, heroUnit, target: null, action: meta.action!, initiative: meta.initiative,
+    actionNum: meta.actionNum, total: meta.totalActions, dmg: null, hit: null, crit: null,
+    healA: totalHealed > 0 ? totalHealed : null, healT: totalHealed > 0 ? 'hp' : null,
+    buffN: null, buffV: null, itemN: null, defVal: undefined, defRoll: undefined,
+    defSkill: undefined, defEffect: undefined, defEquip: undefined, msg: message, mpCost: meta.mpCost })
+  detail.healingResults = healingResults
+  return detail
+}
+
+function executeHeroHealOverTimeAction(
+  heroUnit: CombatUnit & { attrs: Record<string, number> },
+  skill: HeroSkill,
+  skillName: string,
+  ctx: CombatCtx,
+  meta: ActionMeta,
+  target: CombatUnit | null,
+  healPct: number,
+  ticks: number,
+): DetailedAction {
+  if (!target || target.hp <= 0 || target.hp >= target.maxHp || healPct <= 0) {
+    return makeDetail({ skill, heroUnit, target: null, action: meta.action!, initiative: meta.initiative,
+      actionNum: meta.actionNum, total: meta.totalActions, dmg: null, hit: null, crit: null,
+      healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal: undefined,
+      defRoll: undefined, defSkill: undefined, defEffect: undefined, defEquip: undefined,
+      msg: `${heroUnit.name} usa ${skillName} — sin objetivo para regenerar`, mpCost: meta.mpCost })
+  }
+  const healingPerTick = calcHeal(target.maxHp, healPct)
+  applyStatusEffect(target, 'regen', healingPerTick, ticks, skillName, ctx)
+  const message = `${heroUnit.name} usa ${skillName} → ${target.name} recibe regeneración de ${healingPerTick} HP al inicio de las próximas ${ticks} rondas`
+  addLog(ctx.log, 'buff', ctx.round, ctx.level, 'combat', message,
+    { actor: heroUnit.name, target: target.name, skill: skillName, value: healingPerTick })
+  const detail = makeDetail({ skill, heroUnit, target, action: meta.action!, initiative: meta.initiative,
+    actionNum: meta.actionNum, total: meta.totalActions, dmg: null, hit: null, crit: null,
+    healA: null, healT: null, buffN: 'Regeneración', buffV: healingPerTick, itemN: null,
+    defVal: undefined, defRoll: undefined, defSkill: undefined, defEffect: undefined,
+    defEquip: undefined, msg: message, mpCost: meta.mpCost })
+  detail.appliedStatus = 'regen'
+  return detail
 }
 
 function executeHeroHealAction(
@@ -1084,6 +1355,44 @@ function executeHeroBuffAction(
   return makeDetail({ skill, heroUnit, target: null, action: meta.action!, initiative: meta.initiative, actionNum: meta.actionNum, total: meta.totalActions, dmg: null, hit: null, crit: null, healA: null, healT: null, buffN: label, buffV: bonus, itemN: null, defVal: undefined, defRoll: undefined, defSkill: undefined, defEffect: undefined, defEquip: undefined, msg, mpCost: meta.mpCost })
 }
 
+function executeHeroSelfBuffAction(
+  heroUnit: CombatUnit & { attrs: Record<string, number> },
+  skill: HeroSkill,
+  skillName: string,
+  ctx: CombatCtx,
+  meta: ActionMeta,
+  buffs: readonly { readonly buff: 'atk' | 'def'; readonly bonus: number }[],
+): DetailedAction {
+  // Two round ticks include the application round and preserve one complete
+  // following hero turn, matching Venganza's one-turn design.
+  const remainingRounds = 2
+  let statuses: readonly LegacyCombatStatusEffect[] = heroUnit.statusEffects ?? []
+  for (const { buff, bonus } of buffs) {
+    statuses = applyLegacyStatusEffect(statuses, {
+      type: buff === 'atk' ? 'atk_up' : 'def_up',
+      remainingRounds,
+      value: bonus,
+      source: skillName,
+      sourceName: skillName,
+    })
+  }
+  heroUnit.statusEffects = [...statuses]
+  emitUnitStateChanged(ctx, heroUnit, { statusEffects: heroUnit.statusEffects.map(effect => ({ ...effect })) })
+  const buffSummary = buffs.map(({ buff, bonus }) =>
+    `+${bonus}% ${buff === 'atk' ? 'ATK propio' : 'DEF propia'}`
+  ).join(' y ')
+  const buffLabels = buffs.map(({ buff }) => buff === 'atk' ? 'ATK propio' : 'DEF propia')
+  const msg = `${heroUnit.name} usa ${skillName} → ${buffSummary} durante su próximo turno`
+  const primaryBonus = buffs[0]?.bonus ?? 0
+  addLog(ctx.log, 'buff', ctx.round, ctx.level, 'combat', msg,
+    { actor: heroUnit.name, skill: skillName, value: primaryBonus })
+  return makeDetail({ skill, heroUnit, target: null, action: meta.action!, initiative: meta.initiative,
+    actionNum: meta.actionNum, total: meta.totalActions, dmg: null, hit: null, crit: null,
+    healA: null, healT: null, buffN: buffLabels.join(' + '), buffV: primaryBonus, itemN: null,
+    defVal: undefined, defRoll: undefined, defSkill: undefined, defEffect: undefined,
+    defEquip: undefined, msg, mpCost: meta.mpCost })
+}
+
 function processAoeTarget(
   enemy: CombatUnit,
   heroUnit: CombatUnit & { attrs: Record<string, number> },
@@ -1092,6 +1401,8 @@ function processAoeTarget(
 ): TargetResult {
   const { actionId, skill, skillName, aCat, atkTotal, adjAttack, isArmorPen, isCritAuto, formula, statusBase } = cfg
   const state = ctx.state!
+  const allHeroUnits = [state.hero, ...state.allies]
+  const allEnemyUnits = state.enemies
   const { total: defVal, dice: defDice } = getDefenseValue(enemy, aCat, ctx.random)
   const hit = resolveAttackHit({ attackTotal: atkTotal, defenseValue: defVal }).hit
   if (!hit) {
@@ -1150,6 +1461,10 @@ function executeHeroAoeAttack(
   const actionId = targets.length > 0 ? startAttack(ctx, heroUnit.id, targets.map(target => target.id)) : undefined
   const targetResults: TargetResult[] = []
   for (const enemy of targets) {
+    // Reactions and on-death passives can defeat the attacker mid-AoE.
+    if (heroUnit.hp <= 0) break
+    // Earlier targets can trigger on-death passives that defeat later AoE targets.
+    if (enemy.hp <= 0) continue
     const aoeCfg: HeroAoeProcessConfig = { actionId, skill, skillName, aCat, atkTotal, adjAttack, isArmorPen, isCritAuto, formula, statusBase }
     const tr = processAoeTarget(enemy, heroUnit, aoeCfg, ctx)
     targetResults.push(tr)
@@ -1169,7 +1484,10 @@ function buildHeroAttackLogMessage(heroUnit: CombatUnit & { attrs: Record<string
 
 function applyStatusEffectFromDamage(dt: string, atkOrBase: number, target: CombatUnit, sourceName: string, ctx: CombatCtx): void {
   const se = resolveStatusApplication(dt, atkOrBase)
-  if (se) applyStatusEffect(target, se.type, se.value, se.rounds, sourceName, ctx)
+  if (!se) return
+  if ((se.type === 'stun' || se.type === 'freeze') &&
+    !shouldApplyControlStatus(nextRandom(ctx.random ?? { next: () => Math.random() }))) return
+  applyStatusEffect(target, se.type, se.value, se.rounds, sourceName, ctx)
 }
 
 function executeHeroSingleTargetAttack(
@@ -1213,7 +1531,7 @@ function executeHeroSingleTargetAttack(
 
   const appliedDamage = applyDamageWithEvent(target, finalDmg, heroUnit.id, ctx, actionId)
   target.condition = getCondition(target.hp, target.maxHp)
-  state.damagedThisRound = appliedDamage > 0
+  recordDamageThisRound(state, appliedDamage)
   // Resolve damage passives at the HP-loss boundary, matching AoE, enemy, and DoT paths.
   if (appliedDamage > 0) {
     processPassiveEffects('on_damage', target, allHeroUnits, allEnemyUnits, heroUnit, ctx)
@@ -1243,26 +1561,111 @@ function executeHeroAction(
 ): DetailedAction | null {
   const state = ctx.state!
   const action = meta.action!
-  if (action.itemId) return executeHeroItemAction(heroUnit, hero, action, ctx, meta.initiative, meta.actionNum, meta.totalActions)
+  if (action.itemId != null) {
+    const item = getItem(hero.consumables ?? [], action.itemId)
+    const potionSkill = getPotionSkill(hero)
+    if (!item || !potionSkill) {
+      const reason = !item ? 'el consumible ya no está disponible' : 'no conoce la habilidad Tomar poción'
+      addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+        `${heroUnit.name} no puede usar item_${action.itemId}: ${reason}. Ejecuta un ataque básico`,
+        { actor: heroUnit.name, skill: 'Tomar poción' })
+      // A failed consumable action becomes a normal basic attack; never carry the
+      // consumable's self-target setting into that offensive fallback.
+      const fallbackAction = {
+        ...action,
+        itemId: undefined,
+        skillId: getDefaultCombatSkillId(hero.skills),
+        targetPos: 'auto' as const,
+        targetType: 'weakest' as const,
+      }
+      const fallbackResult = executeHeroAction(
+        heroUnit, hero, { ...meta, action: fallbackAction }, ctx, extraUnits,
+      )
+      if (fallbackResult) {
+        fallbackResult.skillFallback = 'forced'
+        fallbackResult.selectedSkillName = 'Tomar poción'
+      }
+      return fallbackResult
+    }
+    return executeHeroItemAction(heroUnit, hero, action, ctx, meta.initiative, meta.actionNum, meta.totalActions)
+  }
 
   let skill = getSkill(hero, action.skillId)
+  if (isSkillOnCooldown(ctx.state?.skillCooldowns, heroUnit.id, skill.skillId)) {
+    const skillName = skill.name ?? `skill_${skill.skillId}`
+    addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+      `${heroUnit.name} no puede usar ${skillName}: está en enfriamiento.`,
+      { actor: heroUnit.name, skill: skillName })
+    return null
+  }
+  if (!isSupportedSkillEffect(skill.effect, skill.slug)) {
+    const skillName = skill.name ?? `skill_${skill.skillId}`
+    addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+      `${heroUnit.name} no puede ejecutar ${skillName}: el efecto "${skill.effect}" todavía no está implementado. No consume maná ni aplica un ataque alternativo.`,
+      { actor: heroUnit.name, skill: skillName })
+    return null
+  }
+  if (skill.effect === 'heal' && Number.isFinite(skill.healPct) && (skill.healPct ?? 0) > 0) {
+    const healingCandidates = action.targetType === 'self' ? [heroUnit] : [heroUnit, ...state.allies]
+    const hasHealingTarget = healingCandidates.some(unit =>
+      Number.isFinite(unit.hp) && Number.isFinite(unit.maxHp) &&
+      unit.hp > 0 && unit.maxHp > 0 && unit.hp < unit.maxHp
+    )
+    if (!hasHealingTarget) {
+      const fallbackSkill = hero.skills.find(candidate =>
+        candidate.skillId !== skill.skillId &&
+        isBasicSkill(candidate) &&
+        ['attack', 'armor_penetration', 'critical_attack', 'aoe_attack'].includes(candidate.effect ?? 'attack') &&
+        !isSkillOnCooldown(state.skillCooldowns, heroUnit.id, candidate.skillId)
+      )
+      if (!fallbackSkill) {
+        addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+          `${heroUnit.name} no puede usar ${skill.name ?? `skill_${skill.skillId}`}: no hay objetivo herido ni ataque básico disponible. No consume recursos.`,
+          { actor: heroUnit.name, skill: skill.name ?? `skill_${skill.skillId}` })
+        return null
+      }
+
+      addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+        `${heroUnit.name} no puede usar ${skill.name ?? `skill_${skill.skillId}`}: no hay objetivo herido. Ejecuta ${fallbackSkill.name ?? 'Ataque básico'}.`,
+        { actor: heroUnit.name, skill: fallbackSkill.name ?? 'Ataque básico' })
+      const fallbackAction: TacticAction = {
+        ...action,
+        skillId: fallbackSkill.skillId,
+        targetPos: 'auto',
+        targetType: 'weakest',
+      }
+      const fallbackResult = executeHeroAction(
+        heroUnit, hero, { ...meta, action: fallbackAction }, ctx, extraUnits,
+      )
+      if (fallbackResult) {
+        fallbackResult.skillFallback = 'no_target'
+        fallbackResult.selectedSkillName = skill.name ?? `skill_${skill.skillId}`
+      }
+      return fallbackResult
+    }
+  }
+
+  const { skill: resolvedSkill, mpCost, fallback, selectedSkillName } = handleHeroSkillMana(heroUnit, hero, skill, ctx)
+  skill = resolvedSkill
+
+  // Formula, rank and report identity must follow the skill actually executed.
+  // A low-mana fallback can replace the selected skill with a basic attack.
   const skillName = skill.name ?? `skill_${skill.skillId}`
   const rank = skill.rank ?? 1
   const formula = skill.formula
-
-  const { skill: resolvedSkill, mpCost } = handleHeroSkillMana(heroUnit, hero, skill, ctx)
-  skill = resolvedSkill
 
   // Legacy attack formulas consume their dice before random target selection.
   // Keep that order so seeded combat streams remain compatible.
   const isSupportSkill = (skill.effect === 'heal' && !!skill.healPct)
     || skill.effect === 'party_attack_up'
     || skill.effect === 'defense_up'
+    || (skill.effect === 'buff' && (skill.slug === 'venganza' || skill.slug === 'forma-salvaje'))
   const fResult = isSupportSkill ? null : evaluateFormula(formula, heroUnit.attrs, rank, ctx.random)
 
   const plan = resolveSkillExecution({
     skill: {
       skillId: skill.skillId,
+      slug: skill.slug,
       name: skill.name,
       effect: skill.effect,
       multiplier: skill.multiplier,
@@ -1278,9 +1681,12 @@ function executeHeroAction(
   })
 
   const skillInfo: HeroSkillAttackInfo = { skill, skillName, formula }
-  return dispatchSkillExecutionPlan(plan, {
+  const detailedAction = dispatchSkillExecutionPlan(plan, {
     heal: target => executeHeroHealAction(heroUnit, skill, skillName, ctx, { ...meta, mpCost }, target),
+    group_heal: (targets, healPct) => executeHeroGroupHealAction(heroUnit, skill, skillName, ctx, { ...meta, mpCost }, targets, healPct),
+    heal_over_time: (target, healPct, ticks) => executeHeroHealOverTimeAction(heroUnit, skill, skillName, ctx, { ...meta, mpCost }, target, healPct, ticks),
     party_buff: (buff, bonus) => executeHeroBuffAction(heroUnit, skill, skillName, ctx, { ...meta, mpCost }, buff, bonus),
+    self_buff: buffs => executeHeroSelfBuffAction(heroUnit, skill, skillName, ctx, { ...meta, mpCost }, buffs),
     area_attack: (targets, armorPenetration, critical) => {
       const resolvedFormula = fResult!
       const adjAttack = applyDiceMultiplier(resolvedFormula.base, resolvedFormula.diceTotal, formula?.diceCount ?? 0, formula?.diceSides ?? 0, formula?.diceDivisor)
@@ -1293,7 +1699,13 @@ function executeHeroAction(
       const atkValues: AttackValues = { fResult: resolvedFormula, adjAttack, isArmorPen: armorPenetration, isCritAuto: critical }
       return executeHeroSingleTargetAttack(heroUnit, skillInfo, ctx, { ...meta, mpCost }, atkValues, target, extraUnits)
     },
+    unsupported: () => null,
   })
+  if (detailedAction && fallback) {
+    detailedAction.skillFallback = fallback
+    detailedAction.selectedSkillName = selectedSkillName
+  }
+  return detailedAction
 }
 
 // ─── ACCIÓN DEL ENEMIGO (IA SIMPLE) ─────────────────────────────────────────
@@ -1303,7 +1715,7 @@ function isEnemySkillOnCooldown(state: CombatState, actorId: string, skillId: nu
 }
 
 function pickEnemySkill(enemy: EnemyData, enemyUnit: CombatUnit, state: CombatState, round: number): EnemySkillRef | null {
-  const enemySkills = (enemy.skills ?? []).filter(s => !isEnemySkillOnCooldown(state, enemyUnit.id, s.skillId))
+  const enemySkills = (enemy.skills ?? []).filter(s => s.type !== 'passive' && !isEnemySkillOnCooldown(state, enemyUnit.id, s.skillId))
   if (enemyUnit.hp < enemyUnit.maxHp * 0.4) {
     const heal = enemySkills.find(s => s.effect === 'heal')
     if (heal) return heal
@@ -1349,6 +1761,8 @@ function executeEnemyHealEffect(enemy: EnemyData, enemyUnit: CombatUnit, target:
 function processEnemyAoeTarget(hero: CombatUnit, enemy: EnemyData, enemyUnit: CombatUnit, cfg: EnemyAoeProcessConfig, ctx: CombatCtx): TargetResult {
   const { actionId, chosenSkill, skillName, aCat, atkTotal, adjAttack, isArmorPen } = cfg
   const state = ctx.state!
+  const heroUnits = [state.hero, ...state.allies]
+  const allEnemyUnits = state.enemies
   const { total: defVal, dice: defDice } = getDefenseValue(hero, aCat, ctx.random)
   const hit = defVal <= atkTotal
   if (!hit) {
@@ -1384,6 +1798,7 @@ function processEnemyAoeTarget(hero: CombatUnit, enemy: EnemyData, enemyUnit: Co
     targetId: hero.id, targetName: hero.name,
     defenseValue: defVal, defenseRoll: defDice, defenseSkill: hero.defenseSkillNames?.[aCat],
     defenseEffect: defEff,
+    defenseDodged: resolved.dodged,
     resultType: critRoll ? 'critical_success' : 'success',
     damageBreakdown: [{ type: dt, value: finalDmg }],
   }
@@ -1404,12 +1819,15 @@ function executeEnemyAoeAttack(
 ): DetailedAction {
   const { chosenSkill, skillName } = actionSkill
   const { fResult, adjAttack, isArmorPen } = atkValues
-  const state = ctx.state!
   const atkTotal = adjAttack
   const aCat = inferAttackCategory(chosenSkill ?? undefined, enemyUnit.position)
   const actionId = targets.length > 0 ? startAttack(ctx, enemyUnit.id, targets.map(target => target.id)) : undefined
   const targetResults: TargetResult[] = []
   for (const hero of targets) {
+    // Reactions and on-death passives can defeat the attacker mid-AoE.
+    if (enemyUnit.hp <= 0) break
+    // Earlier targets can trigger on-death passives that defeat later AoE targets.
+    if (hero.hp <= 0) continue
     const aoeCfg: EnemyAoeProcessConfig = { actionId, chosenSkill, skillName, aCat, atkTotal, adjAttack, isArmorPen }
     const tr = processEnemyAoeTarget(hero, enemy, enemyUnit, aoeCfg, ctx)
     targetResults.push(tr)
@@ -1425,7 +1843,11 @@ function executeEnemySingleTargetAttack(
   target: CombatUnit, state: CombatState, ctx: CombatCtx,
   initiative: number, actionNum: number, totalActions: number,
   aCat: string
-): DetailedAction | null {
+ ): DetailedAction | null {
+  const allEnemyUnits = state.enemies
+  const originallyTargeted = target
+  const interpose = redirectToInterposingProtector(target, heroUnits, aCat)
+  target = interpose.target
   const actionId = startAttack(ctx, enemyUnit.id, [target.id])
   const { total: defVal, dice: defDice } = getDefenseValue(target, aCat, ctx.random)
   const { hit, rollBase, rollDice, attackTotal } = computeEnemyHitValues(fResult, adjAttack, enemy, defVal, ctx.random)
@@ -1446,7 +1868,7 @@ function executeEnemySingleTargetAttack(
 
   const appliedDamage = applyDamageWithEvent(target, finalDmg, enemyUnit.id, ctx, actionId)
   target.condition = getCondition(target.hp, target.maxHp)
-  state.damagedThisRound = appliedDamage > 0
+  recordDamageThisRound(state, appliedDamage)
   if (appliedDamage > 0) {
     processPassiveEffects('on_damage', target, heroUnits, allEnemyUnits, enemyUnit, ctx)
   }
@@ -1456,12 +1878,16 @@ function executeEnemySingleTargetAttack(
   applyCounterAttack(target, enemyUnit, appliedDamage, aCat, ctx, heroUnits, allEnemyUnits)
 
   const defSuffix = buildEnemyDefSuffix(resolved, absorbed)
-  const msg = buildEnemyAttackMessage(enemyUnit, skillName, attackTotal, crit, finalDmg, defSuffix, target)
+  const interposeNote = interpose.redirected
+    ? ` — ${target.name} se interpone por ${originallyTargeted.name}`
+    : ''
+  const msg = `${buildEnemyAttackMessage(enemyUnit, skillName, attackTotal, crit, finalDmg, defSuffix, target)}${interposeNote}`
   addLog(ctx.log, crit ? 'crit' : 'hit', ctx.round, ctx.level, 'combat', msg, { actor: enemyUnit.name, target: target.name, value: finalDmg })
   applyEnemyPostDamageEffects(target, damageType, enemy, enemyUnit, resolved, ctx, state, heroUnits, allEnemyUnits)
 
   const sk = makeEnemySkillObj(chosenSkill, enemy, skillName, chosenSkill?.icon ?? enemy.skillIcon, damageType)
-  const detail = makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: finalDmg > 0 ? finalDmg : dmg, hit: true, crit, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: undefined, defEffect: defEff, defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
+  const detail = makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: finalDmg, hit: true, crit, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: target.defenseSkillNames?.[aCat], defEffect: defEff, defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
+  detail.defenseDodged = resolved.dodged
   if (absorbed > 0) detail.absorbed = absorbed
   if (resolved.absorbed > 0) detail.absorbed = (detail.absorbed ?? 0) + resolved.absorbed
   return detail
@@ -1477,7 +1903,7 @@ function makeEnemyMissDetail(
   const msg = `${enemyUnit.name} ataca (${skillName}/${attackTotal}) → ${target.name}: fallo`
   addLog(ctx.log, 'miss', ctx.round, ctx.level, 'combat', msg, { actor: enemyUnit.name, target: target.name })
   const sk = makeEnemySkillObj(chosenSkill, enemy, skillName, chosenSkill?.icon ?? enemy.skillIcon, damageType)
-  return makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: null, hit: false, crit: null, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: undefined, defEffect: target.defenseEffects?.[aCat], defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
+  return makeDetail({ skill: sk, heroUnit: enemyUnit, target, action: { skillId: enemy.id, targetPos: 'auto', targetType: 'weakest' }, initiative, actionNum, total: totalActions, dmg: null, hit: false, crit: null, healA: null, healT: null, buffN: null, buffV: null, itemN: null, defVal, defRoll: defDice, defSkill: target.defenseSkillNames?.[aCat], defEffect: target.defenseEffects?.[aCat], defEquip: target.armorName, msg, rollBase, rollDice, attackTotal, actionId })
 }
 
 function buildEnemyDefSuffix(resolved: { dodged: boolean; absorbed: number }, absorbed: number): string {
@@ -1541,7 +1967,7 @@ function computeEnemyHitValues(fResult: { base: number; diceTotal: number } | nu
 
 function applyManaShieldAbsorption(target: CombatUnit, state: CombatState, dmg: number, ctx: CombatCtx): { absorbed: number; finalDmg: number } {
   const result = resolveManaShield({
-    enabled: state.manaShield,
+    enabled: state.manaShield ?? false,
     currentMp: target.mp,
     incomingDamage: dmg,
   })
@@ -1557,6 +1983,8 @@ function applyManaShieldAbsorption(target: CombatUnit, state: CombatState, dmg: 
 }
 
 function applyThornsReflect(target: CombatUnit, enemyUnit: CombatUnit, finalDmg: number, ctx: CombatCtx, heroUnits: CombatUnit[], enemyUnits: CombatUnit[]): void {
+  // A defeated defender cannot trigger a reactive thorns strike after taking fatal damage.
+  if (target.hp <= 0) return
   const reflected = calculateThornsDamage({
     enabled: !!target.thornsPct,
     incomingDamage: finalDmg,
@@ -1583,6 +2011,26 @@ function applyCounterAttack(target: CombatUnit, enemyUnit: CombatUnit, finalDmg:
   if (enemyUnit.hp <= 0) processUnitDefeat(enemyUnit, target, heroUnits, enemyUnits, ctx)
 }
 
+export function buildEnemyCombatAttributes(
+  enemy: Pick<EnemyData, 'level' | 'atk' | 'def' | 'dx' | 'ag' | 'hp' | 'attrs'>
+): Record<string, number> {
+  const level = enemy.level
+  return {
+    atk: enemy.atk,
+    def: enemy.def,
+    dx: enemy.dx,
+    ag: enemy.ag,
+    level,
+    st: Math.round(level * 2 + enemy.dx * 0.5),
+    co: Math.round((enemy.hp ?? 50) / 10),
+    in: Math.round(level * 1.5 + enemy.dx * 0.3),
+    ch: Math.round(level * 0.8),
+    pe: Math.round(enemy.dx * 0.5 + enemy.ag * 0.5),
+    wi: Math.round(level * 1.2 + enemy.def * 0.3),
+    ...(enemy.attrs ?? {}),
+  }
+}
+
 function executeEnemyAction(
   enemy: EnemyData,
   enemyUnit: CombatUnit,
@@ -1593,19 +2041,15 @@ function executeEnemyAction(
   totalActions: number
 ): DetailedAction | null {
   const state = ctx.state!
-  const lvl = enemy.level
-  const enemyAttrs = {
-    atk: enemy.atk, def: enemy.def, dx: enemy.dx, ag: enemy.ag, level: lvl,
-    st: Math.round(lvl * 2 + enemy.dx * 0.5),
-    co: Math.round((enemy.hp ?? 50) / 10),
-    in: Math.round(lvl * 1.5 + enemy.dx * 0.3),
-    ch: Math.round(lvl * 0.8),
-    pe: Math.round(enemy.dx * 0.5 + enemy.ag * 0.5),
-    wi: Math.round(lvl * 1.2 + enemy.def * 0.3),
-    ...(enemy.attrs ?? {}),
-  }
+  const enemyAttrs = buildEnemyCombatAttributes(enemy)
 
-  const chosenSkill = pickEnemySkill(enemy, enemyUnit, state, ctx.round)
+  let chosenSkill = pickEnemySkill(enemy, enemyUnit, state, ctx.round)
+  if (chosenSkill && !isSupportedSkillEffect(chosenSkill.effect)) {
+    addLog(ctx.log, 'tactic_eval', ctx.round, ctx.level, 'combat',
+      `${enemyUnit.name} omite ${chosenSkill.name ?? 'una habilidad'}: efecto "${chosenSkill.effect}" no implementado; ejecuta su ataque básico.`,
+      { actor: enemyUnit.name, skill: chosenSkill.name ?? `skill_${chosenSkill.skillId}` })
+    chosenSkill = null
+  }
   const skillName = chosenSkill?.name ?? enemy.skillName ?? 'Ataque'
   const damageType = (chosenSkill?.damageType ?? enemy.damageType ?? 'physical') as DamageType
 
@@ -1668,9 +2112,11 @@ function executeEnemyAction(
         skill: { ...executionSkill, effect: 'attack' },
       })
     : plan
-  return dispatchSkillExecutionPlan(singlePlan, {
+  return dispatchSkillExecutionPlan<CombatUnit, DetailedAction | null>(singlePlan, {
     heal: () => null,
     party_buff: () => null,
+    // Enemy self-buffs are not part of the supported enemy skill set yet.
+    self_buff: () => null,
     area_attack: targets => fResult
       ? executeEnemyAoeAttack(enemy, enemyUnit, heroUnits, { chosenSkill, skillName }, { fResult, adjAttack, isArmorPen: false }, ctx, { initiative, actionNum, totalActions }, targets)
       : null,
@@ -1679,6 +2125,7 @@ function executeEnemyAction(
       const aCat = inferAttackCategory(chosenSkill ?? undefined, enemy.position)
       return executeEnemySingleTargetAttack(enemy, enemyUnit, heroUnits, chosenSkill, skillName, damageType, fResult, adjAttack, armorPenetration, target, state, ctx, initiative, actionNum, totalActions, aCat)
     },
+    unsupported: () => null,
   })
 }
 
@@ -1704,19 +2151,34 @@ function processDotDamage(
 ): number {
   if (!unit.statusEffects || unit.hp <= 0) return 0
   const doT = calculateLegacyStatusDamage(unit.statusEffects)
-  if (doT <= 0) return 0
-
-  const appliedDamage = applyDamageWithEvent(unit, doT, `status:${unit.id}`, ctx)
-  unit.condition = getCondition(unit.hp, unit.maxHp)
-  if (appliedDamage > 0) {
-    ctx.state!.damagedThisRound = true
-    processPassiveEffects('on_damage', unit, heroUnits, enemyUnits, undefined, ctx)
-    addLog(log, 'hit', round, level, 'combat',
-      `☠️ ${unitName} recibe ${appliedDamage} daño de efectos`,
-      { target: unitName, value: appliedDamage })
+  let appliedDamage = 0
+  if (doT > 0) {
+    appliedDamage = applyDamageWithEvent(unit, doT, `status:${unit.id}`, ctx)
+    unit.condition = getCondition(unit.hp, unit.maxHp)
+    if (appliedDamage > 0) {
+      ctx.state!.damagedThisRound = true
+      processPassiveEffects('on_damage', unit, heroUnits, enemyUnits, undefined, ctx)
+      addLog(log, 'hit', round, level, 'combat',
+        `☠️ ${unitName} recibe ${appliedDamage} daño de efectos`,
+        { target: unitName, value: appliedDamage })
+    }
+    if (unit.hp <= 0) {
+      processUnitDefeat(unit, undefined, heroUnits, enemyUnits, ctx, `💀 ${unitName} derribado por efectos`)
+    }
   }
-  if (unit.hp <= 0) {
-    processUnitDefeat(unit, undefined, heroUnits, enemyUnits, ctx, `💀 ${unitName} derribado por efectos`)
+
+  // Regeneration ticks at round start before duration decay; defeated units never revive.
+  if (unit.hp > 0) {
+    const regeneration = calculateLegacyStatusHealing(unit.statusEffects)
+    if (regeneration > 0) {
+      const healed = applyHealingWithEvent(unit, regeneration, `status:${unit.id}`, ctx)
+      if (healed > 0) {
+        unit.condition = getCondition(unit.hp, unit.maxHp)
+        addLog(log, 'heal', round, level, 'combat',
+          `🌿 ${unitName} recupera ${healed} HP por regeneración`,
+          { target: unitName, value: healed, skill: 'Regeneración' })
+      }
+    }
   }
   return appliedDamage
 }
@@ -1791,6 +2253,9 @@ function buildNaturalResistances(faction?: string): Partial<Record<DamageType, n
 }
 
 
+// A critical-hit stun now reliably removes a future actor turn, so keep this control proc rare.
+const CRITICAL_STUN_CHANCE = 0.05
+
 function applyCritEffects(
   isCrit: boolean,
   target: CombatUnit,
@@ -1801,7 +2266,7 @@ function applyCritEffects(
   if (!isCrit || damage <= 0 || target.hp <= 0) return
   const bleedDmg = Math.max(1, Math.round(damage * 0.2))
   applyStatusEffect(target, 'bleed', bleedDmg, 2, sourceName, ctx)
-  if (nextRandom(ctx.random ?? { next: () => Math.random() }) < 0.15) {
+  if (nextRandom(ctx.random ?? { next: () => Math.random() }) < CRITICAL_STUN_CHANCE) {
     applyStatusEffect(target, 'stun', 0, 1, sourceName, ctx)
   }
 }
@@ -1966,7 +2431,11 @@ function processUnitDefeat(
   if (!markUnitDefeated(processed, unit.id, unit.hp <= 0)) return false
   unit.condition = getCondition(unit.hp, unit.maxHp)
   emitUnitStateChanged(ctx, unit, { condition: unit.condition, defeated: true })
-  addLog(ctx.log, 'death', ctx.round, ctx.level, 'combat', message, { target: unit.name, targetId: unit.id })
+  addLog(ctx.log, 'death', ctx.round, ctx.level, 'combat', message, {
+    target: unit.name,
+    targetId: unit.id,
+    ...(unit.isBoss ? { isBoss: true } : {}),
+  })
   processPassiveEffects('on_death', unit, heroUnits, enemyUnits, attacker, ctx)
   return true
 }
@@ -2087,16 +2556,23 @@ function applyClanBonuses(heroes: HeroData[], clan: Record<string, number>): voi
   }
 }
 
+export function calculatePartyEffectiveLevel(recommendedLevel: number, heroLevels: number[]): number {
+  const heroCount = heroLevels.length
+  if (heroCount === 0) return recommendedLevel
+  const actualTotal = heroLevels.reduce((sum, level) => sum + level, 0)
+  const baselineTotal = recommendedLevel * 5
+  return actualTotal > 0 && baselineTotal > 0
+    ? recommendedLevel * (actualTotal / baselineTotal)
+    : recommendedLevel
+}
+
 function scaleEnemiesToParty(dungeon: DungeonData, heroes: HeroData[]): void {
   if (dungeon.recommendedLevel == null || dungeon.difficulty == null) return
-  const heroCount = heroes.length
-  const avgLevel = heroes.reduce((sum, h) => sum + h.level, 0) / heroCount
-  const baselineTotal = dungeon.recommendedLevel * 5
-  const actualTotal = avgLevel * heroCount
-  const effectiveLevel = actualTotal > 0 && baselineTotal > 0
-    ? dungeon.recommendedLevel * (actualTotal / baselineTotal)
-    : dungeon.recommendedLevel
-  const difficultyMod = Math.max(0.5, 1 + (dungeon.difficulty - 3) * 0.15)
+  const effectiveLevel = calculatePartyEffectiveLevel(
+    dungeon.recommendedLevel,
+    heroes.map(hero => hero.level)
+  )
+  const difficultyMod = calculateDungeonDifficultyMultiplier(dungeon.difficulty)
   for (const lvl of dungeon.levels) {
     lvl.enemies = lvl.enemies.map(e => scaleEnemy(e, effectiveLevel, difficultyMod, dungeon.growthFactor))
   }
@@ -2105,9 +2581,32 @@ function scaleEnemiesToParty(dungeon: DungeonData, heroes: HeroData[]): void {
 function resolveCooldownOverride(hero: HeroData, action: TacticAction, state: CombatState, actorUnit: CombatUnit, log: LogEntry[], round: number, levelNum: number): TacticAction {
   const heroCooldowns = state.skillCooldowns?.[actorUnit.id] ?? {}
   if (!isSkillOnCooldown(state.skillCooldowns, actorUnit.id, action.skillId)) return action
-  const available = hero.skills.find(s => !heroCooldowns[s.skillId] && (s.effect === 'attack' || !s.effect))
+
+  // Prefer a free/basic attack, but many canonical classes only have active
+  // attacks with a mana cost. Do not waste the turn when one of those is ready.
+  const available = hero.skills.find(skill =>
+    !heroCooldowns[skill.skillId] && isBasicSkill(skill)
+  ) ?? hero.skills.find(skill =>
+    !heroCooldowns[skill.skillId] &&
+    ['attack', 'armor_penetration', 'critical_attack', 'aoe_attack'].includes(skill.effect ?? '')
+  )
   if (!available) return action
-  const override: TacticAction = { skillId: available.skillId, targetPos: 'front', targetType: 'weakest' }
+
+  const selectedSkill = hero.skills.find(s => s.skillId === action.skillId)
+  const isSupportSkill = selectedSkill?.effect === 'heal'
+    || selectedSkill?.effect === 'buff'
+    || selectedSkill?.effect === 'party_attack_up'
+    || selectedSkill?.effect === 'defense_up'
+  const fallbackTarget = isSupportSkill
+    ? { targetPos: 'auto' as const, targetType: 'weakest' as const }
+    : {}
+  const override: TacticAction = {
+    ...action,
+    ...fallbackTarget,
+    skillId: available.skillId,
+    fallbackReason: 'cooldown',
+    selectedSkillId: action.skillId,
+  }
   addLog(log, 'tactic_eval', round, levelNum, 'combat',
     `⏳ ${actorUnit.name} — skill_${action.skillId} en cooldown, usando skill_${available.skillId}`,
     { actor: actorUnit.name, skill: `skill_${available.skillId}` })
@@ -2118,11 +2617,28 @@ function resolveBuffOverride(hero: HeroData, action: TacticAction, state: Combat
   const chosenBuffSkill = hero.skills.find(s => s.skillId === action.skillId)
   if (!chosenBuffSkill || (chosenBuffSkill.effect !== 'party_attack_up' && chosenBuffSkill.effect !== 'defense_up')) return action
   const isAtk = chosenBuffSkill.effect === 'party_attack_up'
-  const heroBuffBonuses = groupBuffBonusesForSide(state, 'hero')
-  if (isAtk ? heroBuffBonuses.atk <= 0 : heroBuffBonuses.def <= 0) return action
-  const ataque = hero.skills.find(s => s.effect === 'attack' || !s.effect)
+  const buffType = isAtk ? 'atk' : 'def'
+  const currentBuffs = (state.buffs ?? []).filter(buff =>
+    buff.side === 'hero' && buff.type === buffType &&
+    (buff.remainingRounds === null || buff.remainingRounds > 0)
+  )
+  const currentBuffValue = currentBuffs.reduce((maximum, buff) => Math.max(maximum, buff.value), 0)
+  if (currentBuffValue <= 0) return action
+
+  const selectedBuffValue = calculatePartyBuffBonus(chosenBuffSkill.effect, chosenBuffSkill.multiplier, chosenBuffSkill.rank)
+  // A stronger buff, or an equal/stronger buff that expires sooner, is still useful.
+  // The stacking adapter preserves the strongest value and extends finite duration.
+  const existingCoversDuration = currentBuffs.some(buff =>
+    buff.value >= selectedBuffValue &&
+    (buff.remainingRounds === null || buff.remainingRounds >= BUFF_DURATION)
+  )
+  if (selectedBuffValue > currentBuffValue || !existingCoversDuration) return action
+
+  const ataque = hero.skills.find(s =>
+    isBasicSkill(s) && !isSkillOnCooldown(state.skillCooldowns, actorUnit.id, s.skillId)
+  )
   if (!ataque) return action
-  const override: TacticAction = { skillId: ataque.skillId, targetPos: 'front', targetType: 'weakest' }
+  const override: TacticAction = { ...action, skillId: ataque.skillId, fallbackReason: 'buff_active', selectedSkillId: action.skillId }
   addLog(log, 'tactic_eval', round, levelNum, 'combat',
     `⏭️ ${actorUnit.name} — ${chosenBuffSkill.name ?? 'buff'} ya activo, usando ${ataque.name ?? 'Ataque básico'}`,
     { actor: actorUnit.name, skill: `skill_${ataque.skillId}` })
@@ -2244,7 +2760,7 @@ function runHeroTurn(
   actorUnit: CombatUnit & { attrs: Record<string, number> },
   actor: any, heroes: HeroData[], heroUnits: CombatUnit[], enemyUnits: CombatUnit[],
   state: CombatState, log: LogEntry[], round: number, levelNum: number,
-  fallbackSkillId: number, ai: number, totalActors: number,
+  ai: number, totalActors: number,
   roundActions: DetailedAction[],
   random: RandomSource,
   combatCtx: CombatCtx,
@@ -2254,8 +2770,8 @@ function runHeroTurn(
   if (!hero) return null
 
   const perHeroState = buildPerHeroState(actorUnit, heroUnits, enemyUnits, state)
-  return executeHeroTurnPipeline({
-    selectAction: () => evalTactics(hero.combatProfile.roundRules, perHeroState, fallbackSkillId),
+  const result = executeHeroTurnPipeline({
+    selectAction: () => evalTactics(hero.combatProfile.roundRules, perHeroState, getDefaultCombatSkillId(hero.skills)),
     recordSelection: action => addLog(
       log, 'tactic_eval', round, levelNum, 'combat',
       `⚡ Táctica: ${actorUnit.name} → skill_${action.skillId} → ${action.targetType}`,
@@ -2263,22 +2779,47 @@ function runHeroTurn(
     ),
     applyCooldownOverride: action => resolveCooldownOverride(hero, action, state, actorUnit, log, round, levelNum),
     applyBuffOverride: action => resolveBuffOverride(hero, action, state, actorUnit, log, round, levelNum),
-    execute: finalAction => executeHeroAction(
-      actorUnit, hero,
-      { action: finalAction, initiative: actor.initiative, actionNum: ai + 1, totalActions: totalActors },
-      { ...combatCtx, state: perHeroState },
-      { allHeroUnits: heroUnits, allEnemyUnits: enemyUnits }
-    ),
-    afterSuccessfulExecution: finalAction => applySkillCooldown(
-      state, actorUnit, hero, finalAction.skillId, undefined, combatCtx
+    execute: finalAction => {
+      const result = executeHeroAction(
+        actorUnit, hero,
+        { action: finalAction, initiative: actor.initiative, actionNum: ai + 1, totalActions: totalActors },
+        { ...combatCtx, state: perHeroState },
+        { allHeroUnits: heroUnits, allEnemyUnits: enemyUnits }
+      )
+      if (result) {
+        if (finalAction.matchedRulePriority !== undefined) {
+          result.tacticRulePriority = finalAction.matchedRulePriority
+        }
+        if (finalAction.matchedCondition) {
+          result.tacticCondition = finalAction.matchedCondition
+        }
+        if (finalAction.ruleEvaluationTrace?.length) {
+          result.tacticRuleEvaluationTrace = finalAction.ruleEvaluationTrace
+        }
+        if (finalAction.fallbackReason && finalAction.selectedSkillId !== undefined) {
+          result.skillFallback = finalAction.fallbackReason
+          const selectedSkill = hero.skills.find(skill => skill.skillId === finalAction.selectedSkillId)
+          result.selectedSkillName = selectedSkill?.name ?? `skill_${finalAction.selectedSkillId}`
+        }
+      }
+      return result
+    },
+    afterSuccessfulExecution: (finalAction, result) => applySkillCooldown(
+      state, actorUnit, hero, result.skillId || finalAction.skillId, undefined, combatCtx
     ),
   })
+
+  // Hero actions run against a per-actor view; publish its round damage flag
+  // so later heroes evaluate damaged_this_round against the shared round state.
+  if (perHeroState.damagedThisRound) state.damagedThisRound = true
+  return result
 }
 
 function buildPerHeroState(actorUnit: CombatUnit, heroUnits: CombatUnit[], enemyUnits: CombatUnit[], state: CombatState): CombatState {
   return {
     hero: actorUnit,
     allies: heroUnits.filter(h => h !== actorUnit && h.hp > 0),
+    defeatedAllies: heroUnits.filter(h => h !== actorUnit && h.hp <= 0),
     enemies: enemyUnits.filter(e => e.hp > 0),
     round: state.round,
     damagedThisRound: state.damagedThisRound,
@@ -2288,6 +2829,7 @@ function buildPerHeroState(actorUnit: CombatUnit, heroUnits: CombatUnit[], enemy
     baseGroupDefBonus: state.baseGroupDefBonus,
     manaShield: state.manaShield ?? false,
     factionBonuses: state.factionBonuses,
+    skillCooldowns: state.skillCooldowns,
     buffs: state.buffs,
   }
 }
@@ -2310,51 +2852,11 @@ function runEnemyTurn(
 }
 
 function cloneHeroForSimulation(hero: HeroData): HeroData {
-  return {
-    ...hero,
-    attrs: { ...hero.attrs },
-    combatProfile: {
-      ...hero.combatProfile,
-      prelimRules: hero.combatProfile.prelimRules.map(rule => ({ ...rule })),
-      roundRules: hero.combatProfile.roundRules.map(rule => ({ ...rule })),
-      defenseSkills: { ...hero.combatProfile.defenseSkills },
-    },
-    skills: hero.skills.map(skill => ({
-      ...skill,
-      tags: skill.tags ? [...skill.tags] : undefined,
-      formula: skill.formula
-        ? {
-            ...skill.formula,
-            attrCoeffs: skill.formula.attrCoeffs ? { ...skill.formula.attrCoeffs } : undefined,
-          }
-        : undefined,
-    })),
-    equipStats: hero.equipStats ? { ...hero.equipStats } : undefined,
-    consumables: hero.consumables?.map(item => ({ ...item })),
-  }
+  return JSON.parse(JSON.stringify(hero)) as HeroData
 }
 
 function cloneDungeonForSimulation(dungeon: DungeonData): DungeonData {
-  return {
-    ...dungeon,
-    lootTable: dungeon.lootTable.map(entry => ({ ...entry })),
-    levels: dungeon.levels.map(level => ({
-      ...level,
-      enemies: level.enemies.map(enemy => ({
-        ...enemy,
-        skills: enemy.skills?.map(skill => ({
-          ...skill,
-          formula: skill.formula
-            ? {
-                ...skill.formula,
-                attrCoeffs: skill.formula.attrCoeffs ? { ...skill.formula.attrCoeffs } : undefined,
-              }
-            : undefined,
-        })),
-        passiveEffects: enemy.passiveEffects?.map(effect => ({ ...effect })),
-      })),
-    })),
-  }
+  return JSON.parse(JSON.stringify(dungeon)) as DungeonData
 }
 
 export async function runDungeon(
@@ -2387,17 +2889,25 @@ export async function runDungeon(
     toUnit(h, h.hpMax, h.mpMax, random)
   )
 
-  // Skill básica del primer héroe para fallback táctico
-  const mainHero = heroes[0]
-  const basicSkill = mainHero?.skills.find(s => s.effect === 'attack' || !s.effect)
-  const fallbackSkillId = basicSkill?.skillId ?? (mainHero?.skills[0]?.skillId ?? 1)
-
   // Acumular groupAtkBonus de todos los héroes
   const totalGroupAtkBonus = heroes.reduce((sum, h) => sum + (h.groupAtkBonus ?? 0), 0)
 
   const levelReports: LevelReport[] = []
+  const baseCombatProfiles = heroes.map(hero => hero.combatProfile)
+  const baseHeroDefense = heroUnits.map(unit => ({
+    defenseValues: { ...(unit.defenseValues ?? {}) },
+    defenseSkillNames: { ...(unit.defenseSkillNames ?? {}) },
+    defenseEffects: { ...(unit.defenseEffects ?? {}) },
+  }))
 
-  for (const lvl of dungeon.levels) {
+  const fameRewardsByLevel = splitIntegerReward(dungeon.fameReward, dungeon.levels.length)
+
+  for (const [levelIndex, lvl] of dungeon.levels.entries()) {
+    heroes.forEach((hero, index) => {
+      const unit = heroUnits[index]
+      if (unit) applyLevelCombatProfile(hero, unit, baseCombatProfiles[index], lvl.number, baseHeroDefense[index], random)
+    })
+
     addLog(log, 'level_start', 0, lvl.number, 'prelim',
       `━━━ Nivel ${lvl.number} — ${dungeon.name} ━━━`)
 
@@ -2426,7 +2936,7 @@ export async function runDungeon(
       const hero = heroes[hi]
       const hu = heroUnits[hi]
       if (hu.hp <= 0) continue
-      if (lvl.number === 1 && hero.combatProfile.prelimRules.length > 0) {
+      if (hero.combatProfile.prelimRules.length > 0) {
         runPrelimRound(hu, hero, hero.combatProfile.prelimRules, state, log, lvl.number)
       }
     }
@@ -2445,6 +2955,17 @@ export async function runDungeon(
       state.damagedThisRound = false
 
       const stateBefore = buildStateSnapshot(heroUnits, enemyUnits, state.buffs, state.groupAtkBonus, state.groupDefBonus, state.factionBonuses)
+      const recordRound = (actions: DetailedAction[]) => {
+        totalRounds++
+        const stateAfter = buildStateSnapshot(heroUnits, enemyUnits, state.buffs, state.groupAtkBonus, state.groupDefBonus, state.factionBonuses)
+        roundReports.push({
+          roundNumber: round,
+          stateBefore,
+          stateAfter,
+          actions,
+          narrative: generateRoundNarrative(round, actions),
+        })
+      }
 
       addLog(log, 'round_start', round, lvl.number, 'combat',
         `── Ronda ${round} ──`)
@@ -2492,9 +3013,13 @@ export async function runDungeon(
         livingHeroCount: heroUnits.filter(hero => hero.hp > 0).length,
         livingEnemyCount: enemyUnits.filter(enemy => enemy.hp > 0).length,
       })
-      if (roundStatus === 'heroes_defeated') break
+      if (roundStatus === 'heroes_defeated') {
+        recordRound([])
+        break
+      }
       if (roundStatus === 'level_victory') {
         levelVictory = true
+        recordRound([])
         break
       }
 
@@ -2506,6 +3031,7 @@ export async function runDungeon(
         })
         if (trapStatus === 'level_victory') {
           levelVictory = true
+          recordRound([])
           break
         }
       }
@@ -2521,8 +3047,11 @@ export async function runDungeon(
         isAlive: actorUnit => actorUnit.hp > 0,
         isDisabled: isUnitStunned,
         onDisabled: actorUnit => {
+          const disabledByStun = actorUnit.statusEffects?.some(se => se.type === 'stun' && se.remainingRounds > 0) ?? false
+          actorUnit.statusEffects = [...consumeLegacyIncapacitatingStatusTurn(actorUnit.statusEffects ?? [])]
+          emitUnitStateChanged(roundCtx, actorUnit, { statusEffects: actorUnit.statusEffects.map(effect => ({ ...effect })) })
           addLog(log, 'condition_change', round, lvl.number, 'combat',
-            `${actorUnit.name} está ${actorUnit.statusEffects?.find(se => se.type === 'stun') ? 'aturdido' : 'congelado'} — salta turno`,
+            `${actorUnit.name} está ${disabledByStun ? 'aturdido' : 'congelado'} — salta turno`,
             { target: actorUnit.name })
         },
         execute: (actorUnit, actor, ai, actorCount) => {
@@ -2534,7 +3063,7 @@ export async function runDungeon(
             executeHero: (unit, heroActor, index, total) => runHeroTurn(
               unit as CombatUnit & { attrs: Record<string, number> },
               heroActor, heroes, heroUnits, enemyUnits, state, log, round, lvl.number,
-              fallbackSkillId, index, total, roundActions, random, roundCtx
+              index, total, roundActions, random, roundCtx
             ),
             executeEnemy: (unit, _enemyActor, index, total) => runEnemyTurn(
               unit, lvl, heroUnits, state, log, round, lvl.number, index, total, random, roundCtx
@@ -2543,8 +3072,6 @@ export async function runDungeon(
           if (detail) roundActions.push(detail)
         },
       })
-
-      totalRounds++
 
       // Los buffs duran rondas completas: se consumen después de que ambos bandos actuaron.
       decayBuffs(state, roundCtx)
@@ -2555,15 +3082,7 @@ export async function runDungeon(
 
       decaySkillCooldowns(state, roundCtx)
 
-      const stateAfter = buildStateSnapshot(heroUnits, enemyUnits, state.buffs, state.groupAtkBonus, state.groupDefBonus, state.factionBonuses)
-
-      roundReports.push({
-        roundNumber: round,
-        stateBefore,
-        stateAfter,
-        actions: roundActions,
-        narrative: generateRoundNarrative(round, roundActions),
-      })
+      recordRound(roundActions)
 
       const completedRoundStatus = resolveCombatRoundStatus({
         livingHeroCount: heroUnits.filter(hero => hero.hp > 0).length,
@@ -2576,7 +3095,7 @@ export async function runDungeon(
       if (completedRoundStatus === 'heroes_defeated') break
     }
 
-    levelResults.push({ level: lvl.number, victory: levelVictory, rounds: totalRounds })
+    levelResults.push({ level: lvl.number, victory: levelVictory, rounds: roundReports.length })
 
     const rewardResult = computeLevelRewards(lvl, dungeon, levelVictory, options, clan, heroUnits)
     const lvlEp = rewardResult.lvlEp
@@ -2587,7 +3106,7 @@ export async function runDungeon(
       addLog(log, 'level_complete', totalRounds, lvl.number, 'combat', `✓ Nivel ${lvl.number} completado`)
       epGained += lvlEp
       goldGained += lvlGold
-      fameGained += Math.round(dungeon.fameReward / dungeon.levels.length)
+      fameGained += fameRewardsByLevel[levelIndex] ?? 0
       allLoot.push(...assignLootToHeroes(rollLoot(dungeon.lootTable, random), heroUnits, random))
     } else {
       epGained += lvlEp
@@ -2602,6 +3121,17 @@ export async function runDungeon(
       levelNumber: lvl.number,
       victory: levelVictory,
       rounds: roundReports,
+      preliminaryLog: log.filter(entry =>
+        entry.level === lvl.number && entry.phase === 'prelim' &&
+        entry.type !== 'level_start' && entry.type !== 'prelim_start'
+      ),
+      tacticWarnings: log.filter(entry => {
+        if (entry.level !== lvl.number || entry.phase !== 'combat' || entry.type !== 'tactic_eval') return false
+        return entry.message.includes('No consume recursos.') ||
+          entry.message.includes('no puede ejecutar ') ||
+          entry.message.includes('está en enfriamiento.') ||
+          (entry.message.includes('conserva ') && entry.message.includes('no necesita recuperar HP ni MP'))
+      }),
       epGained: lvlEp,
       goldGained: lvlGold,
       locationName: lvl.locationName,
@@ -2625,6 +3155,9 @@ export async function runDungeon(
     fameGained,
     loot: allLoot,
     heroesFinalState: heroUnits.map(h => ({ id: h.id, hp: h.hp, mp: h.mp })),
+    consumedConsumables: heroes.flatMap(hero =>
+      (hero.consumedConsumableIds ?? []).map(heroItemId => ({ heroId: hero.id, heroItemId }))
+    ),
     log,
     levelResults,
     levelReports,

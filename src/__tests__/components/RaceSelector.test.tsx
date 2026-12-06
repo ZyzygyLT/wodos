@@ -59,8 +59,9 @@ describe('RaceSelector', () => {
     render(<RaceSelector races={mockRaces} classAttrs={classAttrs} onSelect={vi.fn()} />)
     fireEvent.click(screen.getByText('Humano'))
     expect(screen.getByText('Stats finales (clase + raza)')).toBeTruthy()
-    expect(screen.getByText('Habilidades raciales')).toBeTruthy()
-    expect(screen.getByText('Versatilidad')).toBeTruthy()
+    expect(screen.getByText('Rasgos de trasfondo')).toBeTruthy()
+    expect(screen.getByText(/no conceden efectos adicionales/i)).toBeTruthy()
+    expect(screen.getByText(/Versatilidad:/)).toBeTruthy()
   })
 
   it('calculates final stats correctly', () => {
@@ -76,6 +77,20 @@ describe('RaceSelector', () => {
     // Elfo has st: -1, should show negative modifier
     const detailPanel = screen.getByText('Stats finales (clase + raza)').closest('div')
     expect(detailPanel?.textContent).toContain('-1')
+  })
+
+  it('restores the previously selected race when the selector is mounted again', () => {
+    render(
+      <RaceSelector
+        races={mockRaces}
+        classAttrs={classAttrs}
+        defaultSelectedRaceId={2}
+        onSelect={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('button', { name: /Elfo/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('Stats finales (clase + raza)')).toBeTruthy()
+    expect(screen.getByText(/Agilidad felina:/)).toBeTruthy()
   })
 
   it('handles empty races list', () => {

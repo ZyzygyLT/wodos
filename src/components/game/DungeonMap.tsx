@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useRef, useState, useMemo } from "react"
 
 interface DungeonNode {
   id: number; slug: string; name: string; icon: string
@@ -8,6 +8,7 @@ interface DungeonNode {
   levelReq: number; recommendedLevel: number
   difficultyLabel: string; difficulty: number; isInstant: boolean
   isRegistered: boolean; nextScheduledTime: string | null
+  activeRunDungeonId?: number | null; activeRunDungeonName?: string | null
   epReward?: number; goldReward?: number; fameReward?: number
   lootTable?: { itemId: number; chance: number; minQty: number; maxQty: number; name?: string }[]
   levels?: { number: number; enemies: { id: number; name: string; count: number; pos: string; isBoss?: boolean }[]; epReward: number; goldReward: number }[]
@@ -23,11 +24,11 @@ interface Props {
   heroHp: number
   selectedProfiles: Record<number, string>
   onSelectProfile: (dungeonId: number, profileId: string) => void
-  onRegister: (dungeonId: number, isInstant: boolean, groupId?: string) => void
+  onRegister: (dungeonId: number, isInstant: boolean, groupId?: string | null) => void | Promise<void>
   clanUpgrades?: { upgradeId: string; tier: number }[]
   groups?: { id: string; name: string; members: { heroId: string; name: string }[]; groupMembers?: { heroId: string; name: string }[] }[]
   selectedGroupId?: string
-  onSelectGroup?: (groupId: string) => void
+  onSelectGroup?: (groupId: string | undefined) => void
   onCreateGroup?: () => void
   questSlugs?: Set<string>
 }
@@ -116,10 +117,12 @@ function strokeWidth(selected: boolean, clanOnly: boolean, registered: boolean):
   return 1
 }
 
-function buttonLabel(loading: boolean | string | null, isInstant: boolean, isRegistered: boolean): string {
+function buttonLabel(loading: boolean | string | null, isInstant: boolean, isRegistered: boolean, activeRunElsewhere: boolean, levelLocked: boolean): string {
   if (loading) return "..."
-  if (isInstant) return "Entrar ahora"
+  if (levelLocked) return "Nivel insuficiente"
   if (isRegistered) return "Ya registrado"
+  if (activeRunElsewhere) return "Comprometido"
+  if (isInstant) return "Entrar ahora"
   return "Registrarse"
 }
 
@@ -136,10 +139,11 @@ function hasBonus(upgrades: { upgradeId: string; tier: number }[] | undefined, i
 }
 
 export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfiles, onSelectProfile, onRegister, clanUpgrades, groups, selectedGroupId, onSelectGroup, onCreateGroup, questSlugs }: Readonly<Props>) {
-  const [selected, setSelected] = useState<(DungeonNode & { profiles: Profile[] }) | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
   const [profileDropdown, setProfileDropdown] = useState<number | null>(null)
   const [groupDropdown, setGroupDropdown] = useState(false)
   const [enterLoading, setEnterLoading] = useState<number | null>(null)
+  const enterInProgressRef = useRef(false)
   const [diffFilter, setDiffFilter] = useState("all")
   const [levelMin, setLevelMin] = useState("")
   const [levelMax, setLevelMax] = useState("")
@@ -148,6 +152,21 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
   const PATHS = useMemo(() => computePaths(dungeons), [dungeons])
 
   const dungeonMap = new Map(dungeons.map(d => [d.id, d]))
+  const activeRunDungeon = dungeons.find(dungeon => dungeon.activeRunDungeonId === dungeon.id)
+  const questAvailableDungeon = dungeons.find(dungeon =>
+    questSlugs?.has(dungeon.slug) &&
+    !dungeon.slug.startsWith("clan-dungeon-") &&
+    dungeon.levelReq <= heroLevel
+  )
+  const firstAvailableDungeon = dungeons.find(dungeon =>
+    !dungeon.slug.startsWith("clan-dungeon-") && dungeon.levelReq <= heroLevel
+  )
+  const selected = (selectedId == null ? undefined : dungeonMap.get(selectedId))
+    ?? activeRunDungeon
+    ?? questAvailableDungeon
+    ?? firstAvailableDungeon
+    ?? dungeons[0]
+    ?? null
   const showLootPreview = hasBonus(clanUpgrades, "cartography", 2)
   const showBossReveal = hasBonus(clanUpgrades, "cartography", 3)
 
@@ -165,9 +184,15 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
   }, [dungeons, diffFilter, levelMin, levelMax])
 
   async function handleEnter(d: DungeonNode & { profiles: Profile[] }) {
+    if (enterInProgressRef.current) return
+    enterInProgressRef.current = true
     setEnterLoading(d.id)
-    onRegister(d.id, d.isInstant, selectedGroupId)
-    setEnterLoading(null)
+    try {
+      await onRegister(d.id, d.isInstant, selectedGroupId ?? null)
+    } finally {
+      enterInProgressRef.current = false
+      setEnterLoading(null)
+    }
   }
 
   const selectedDungeon = selected ? dungeonMap.get(selected.id) : null
@@ -204,9 +229,9 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
         <span className="text-[10px] text-gray-600">{filteredSlugs.size} mazmorras</span>
       </div>
 
-      <div className="flex gap-4">
+      <div className="flex flex-col gap-4">
         {/* Map */}
-        <div className="flex-1 overflow-auto border border-gray-700 rounded-xl bg-gray-900">
+        <div className="min-w-0 max-w-full overflow-auto border border-gray-700 rounded-xl bg-gray-900">
           <svg width={800} height={650} viewBox="0 0 800 650" className="block">
             {REGIONS.map(r => (
               <g key={r.label}>
@@ -243,7 +268,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
               return (
                 <g key={d.id}
                   transform={`translate(${pos.x - 36},${pos.y - 24})`}
-                  onClick={() => visible && setSelected(d)}
+                  onClick={() => visible && setSelectedId(d.id)}
                   style={{ cursor: visible ? "pointer" : "default", opacity: nodeOpacity(locked, visible) }}
                 >
                   <rect width={72} height={48} rx={8}
@@ -271,7 +296,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
 
         {/* Detail panel */}
         {selected && (
-          <div className="w-80 shrink-0 border border-gray-700 rounded-xl bg-gray-900 p-4 space-y-3 max-h-[680px] overflow-y-auto">
+          <div className="w-full min-w-0 border border-gray-700 rounded-xl bg-gray-900 p-4 space-y-3 max-h-[680px] overflow-y-auto">
             <div className="text-3xl text-center">{selected.icon}</div>
             <h2 className="font-semibold text-gray-100 text-center">{selected.name}</h2>
             <p className="text-xs text-center">
@@ -393,7 +418,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
             <div className="relative">
               <button onClick={() => setProfileDropdown(profileDropdown === selected.id ? null : selected.id)}
                 className="flex items-center justify-between w-full bg-gray-800 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-gray-700 transition">
-                <span>⚔️ {selected.profiles.find(p => p.id === selectedProfiles[selected.id])?.name ?? "Perfil"}</span>
+                <span>⚔️ {selected.profiles.find(p => p.id === selectedProfiles[selected.id])?.name ?? selected.profiles[0]?.name ?? "Perfil"}</span>
                 <span className="text-gray-500">▼</span>
               </button>
 
@@ -415,30 +440,42 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
 
             {/* Group selector */}
             {groups && groups.length > 0 && (
-              <div className="relative">
-                <button onClick={() => setGroupDropdown(!groupDropdown)}
-                  className="flex items-center justify-between w-full bg-gray-800 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-gray-700 transition">
-                  <span>👥 {groups.find(g => g.id === selectedGroupId)?.name ?? "Seleccionar grupo"}</span>
-                  <span className="text-gray-500">▼</span>
-                </button>
-                {groupDropdown && (
-                  <>
-                    <button type="button" className="fixed inset-0 z-10" onClick={() => setGroupDropdown(false)} />
-                    <div className="absolute bottom-full left-0 mb-1 z-20 bg-gray-800 border border-gray-700 rounded-lg shadow-xl min-w-[200px]">
-                      {groups.map(g => (
-                        <div key={g.id} className={`flex items-center justify-between px-3 py-2 text-xs hover:bg-gray-700 transition ${selectedGroupId === g.id ? "text-yellow-400" : "text-gray-200"}`}>
-                          <button onClick={() => { onSelectGroup?.(g.id); setGroupDropdown(false) }} className="flex-1 text-left">
-                            {g.name}
-                            <span className="text-gray-500 ml-2">({g.members?.length ?? g.groupMembers?.length ?? 0})</span>
-                          </button>
-                          <a href={`/groups/${g.id}`} onClick={e => e.stopPropagation()}
-                            className="text-gray-500 hover:text-amber-400 ml-2 shrink-0" title="Administrar grupo">
-                            ⚙️
-                          </a>
-                        </div>
-                      ))}
-                    </div>
-                  </>
+              <div className="space-y-2">
+                <div className="relative">
+                  <button onClick={() => setGroupDropdown(!groupDropdown)}
+                    className="flex items-center justify-between w-full bg-gray-800 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-gray-700 transition">
+                    <span>👥 {groups.find(g => g.id === selectedGroupId)?.name ?? "👤 Modo individual"}</span>
+                    <span className="text-gray-500">▼</span>
+                  </button>
+                  {groupDropdown && (
+                    <>
+                      <button type="button" className="fixed inset-0 z-10" onClick={() => setGroupDropdown(false)} />
+                      <div className="absolute bottom-full left-0 mb-1 z-20 bg-gray-800 border border-gray-700 rounded-lg shadow-xl min-w-[200px]">
+                        <button onClick={() => { onSelectGroup?.(undefined); setGroupDropdown(false) }}
+                          className={`w-full text-left px-3 py-2 text-xs hover:bg-gray-700 transition ${selectedGroupId == null ? "text-yellow-400" : "text-gray-200"}`}>
+                          👤 Modo individual
+                        </button>
+                        {groups.map(g => (
+                          <div key={g.id} className={`flex items-center justify-between px-3 py-2 text-xs hover:bg-gray-700 transition ${selectedGroupId === g.id ? "text-yellow-400" : "text-gray-200"}`}>
+                            <button onClick={() => { onSelectGroup?.(g.id); setGroupDropdown(false) }} className="flex-1 text-left">
+                              {g.name}
+                              <span className="text-gray-500 ml-2">({g.members?.length ?? g.groupMembers?.length ?? 0})</span>
+                            </button>
+                            <a href={`/groups/${g.id}`} onClick={e => e.stopPropagation()}
+                              className="text-gray-500 hover:text-amber-400 ml-2 shrink-0" title="Administrar grupo">
+                              ⚙️
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+                {onCreateGroup && (
+                  <button onClick={onCreateGroup}
+                    className="w-full text-xs px-3 py-2 rounded bg-green-800 hover:bg-green-700 transition">
+                    + Crear grupo
+                  </button>
                 )}
               </div>
             )}
@@ -454,10 +491,20 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
               </div>
             )}
 
+            {selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id && (
+              <p className="rounded-lg border border-amber-800/50 bg-amber-950/30 px-3 py-2 text-xs text-amber-300">
+                Tu héroe ya participa en <strong>{selected.activeRunDungeonName ?? "otra expedición"}</strong>. Debe terminar antes de entrar en otra mazmorra.
+              </p>
+            )}
+            {selected.levelReq > heroLevel && (
+              <p className="rounded-lg border border-red-800/50 bg-red-950/30 px-3 py-2 text-xs text-red-300">
+                Necesitás alcanzar el nivel {selected.levelReq} para entrar en esta mazmorra.
+              </p>
+            )}
             <button onClick={() => handleEnter(selected)}
-              disabled={heroHp <= 0 || selected.isRegistered || enterLoading === selected.id || !filteredSlugs.has(selected.slug)}
+              disabled={heroHp <= 0 || selected.levelReq > heroLevel || selected.isRegistered || (selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id) || enterLoading !== null || !filteredSlugs.has(selected.slug)}
               className="w-full py-2 rounded-lg text-sm font-medium transition bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-40 disabled:cursor-not-allowed">
-              {buttonLabel(enterLoading === selected.id, selected.isInstant, selected.isRegistered)}
+              {buttonLabel(enterLoading === selected.id, selected.isInstant, selected.isRegistered, selected.activeRunDungeonId != null && selected.activeRunDungeonId !== selected.id, selected.levelReq > heroLevel)}
             </button>
           </div>
         )}

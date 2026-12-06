@@ -21,18 +21,28 @@ interface GroupItem {
   _count?: { groupMembers: number }
 }
 
+interface GroupInviteItem {
+  id: string
+  group: {
+    name: string
+    clan: { name: string } | null
+    groupMembers?: { id: string }[]
+  }
+}
+
 export default function MyGroupsPage() {
   const router = useRouter()
   const [groups, setGroups] = useState<GroupItem[]>([])
-  const [pendingInvites, setPendingInvites] = useState<any[]>([])
+  const [pendingInvites, setPendingInvites] = useState<GroupInviteItem[]>([])
   const [hero, setHero] = useState<{ id: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [newGroupName, setNewGroupName] = useState("")
   const [creating, setCreating] = useState(false)
+  const [processingInviteId, setProcessingInviteId] = useState<string | null>(null)
+  const [inviteFeedback, setInviteFeedback] = useState<string | null>(null)
   const { show: toast } = useToast()
 
   const fetchData = useCallback(async () => {
-    setLoading(true)
     try {
       const [groupsRes, heroRes, invitesRes] = await Promise.all([
         fetch("/api/groups"),
@@ -54,13 +64,14 @@ export default function MyGroupsPage() {
   useEffect(() => { fetchData() }, [fetchData])
 
   async function createGroup() {
-    if (!newGroupName.trim()) return
+    const groupName = newGroupName.trim()
+    if (groupName.length < 2) return
     setCreating(true)
     try {
       const res = await fetch("/api/groups", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newGroupName.trim() }),
+        body: JSON.stringify({ name: groupName }),
       })
       const data = await res.json()
       if (res.ok) {
@@ -74,18 +85,34 @@ export default function MyGroupsPage() {
     }
   }
 
-  async function acceptInvite(inviteId: string) {
-    try {
-      const res = await fetch(`/api/groups/invites/${inviteId}/accept`, { method: "POST" })
-      if (res.ok) fetchData()
-    } catch (e) { logger.error('groups', 'Failed to fetch group data', e) }
-  }
+  async function respondToInvite(inviteId: string, action: "accept" | "reject") {
+    setProcessingInviteId(inviteId)
+    setInviteFeedback(null)
 
-  async function rejectInvite(inviteId: string) {
     try {
-      const res = await fetch(`/api/groups/invites/${inviteId}/reject`, { method: "POST" })
-      if (res.ok) fetchData()
-    } catch (e) { logger.error('groups', 'Failed to fetch group data', e) }
+      const res = await fetch(`/api/groups/invites/${inviteId}/${action}`, { method: "POST" })
+      const data = await res.json().catch(() => null) as { error?: string } | null
+
+      if (!res.ok) {
+        const message = data?.error || "No se pudo procesar la invitación"
+        setInviteFeedback(
+          res.status === 409
+            ? `${message}. Actualizando la lista...`
+            : message,
+        )
+        if (res.status === 409 || message.toLowerCase().includes("ya procesada")) {
+          await fetchData()
+        }
+        return
+      }
+
+      await fetchData()
+    } catch (e) {
+      logger.error("groups", `Failed to ${action} group invitation`, e)
+      setInviteFeedback("No se pudo conectar con el servidor. Intentá nuevamente.")
+    } finally {
+      setProcessingInviteId(null)
+    }
   }
 
   if (loading) {
@@ -106,13 +133,21 @@ export default function MyGroupsPage() {
           />
           <button
             onClick={createGroup}
-            disabled={creating || !newGroupName.trim()}
+            disabled={creating || newGroupName.trim().length < 2}
             className="px-3 py-1.5 rounded-lg bg-green-700 hover:bg-green-600 disabled:opacity-50 text-sm transition"
           >
             {creating ? "..." : "+ Crear"}
           </button>
         </div>
       </div>
+
+      {inviteFeedback && (
+        <div className="bg-gray-900 rounded-xl border border-amber-900/40 overflow-hidden">
+          <p role="alert" className="px-4 py-3 text-sm text-amber-300 bg-amber-950/30">
+            {inviteFeedback}
+          </p>
+        </div>
+      )}
 
       {/* Pending invites */}
       {pendingInvites.length > 0 && (
@@ -130,13 +165,15 @@ export default function MyGroupsPage() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => acceptInvite(inv.id)}
-                    className="px-3 py-1 rounded bg-green-700 hover:bg-green-600 text-xs transition">
-                    ✅ Aceptar
+                  <button onClick={() => respondToInvite(inv.id, "accept")}
+                    disabled={processingInviteId !== null}
+                    className="px-3 py-1 rounded bg-green-700 hover:bg-green-600 disabled:opacity-50 text-xs transition">
+                    {processingInviteId === inv.id ? "..." : "✅ Aceptar"}
                   </button>
-                  <button onClick={() => rejectInvite(inv.id)}
-                    className="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600 text-xs transition">
-                    ❌ Rechazar
+                  <button onClick={() => respondToInvite(inv.id, "reject")}
+                    disabled={processingInviteId !== null}
+                    className="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-xs transition">
+                    {processingInviteId === inv.id ? "..." : "❌ Rechazar"}
                   </button>
                 </div>
               </div>

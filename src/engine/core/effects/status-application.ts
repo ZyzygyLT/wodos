@@ -1,5 +1,16 @@
 export type StatusApplicationType = 'poison' | 'burn' | 'bleed' | 'stun' | 'freeze'
 
+
+const CONTROL_STATUS_APPLICATION_CHANCE = 0.15
+
+/** Turn-preventing damage statuses are chance-based so repeated elemental hits cannot lock a unit out of combat. */
+export function shouldApplyControlStatus(randomRoll: number): boolean {
+  if (!Number.isFinite(randomRoll) || randomRoll < 0 || randomRoll >= 1) {
+    throw new RangeError('Control status roll must be in the [0, 1) range')
+  }
+  return randomRoll < CONTROL_STATUS_APPLICATION_CHANCE
+}
+
 export interface StatusApplication {
   readonly type: StatusApplicationType
   readonly value: number

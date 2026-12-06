@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-const { evalTactics, evalCondition, resolveTarget, buildTurnQueue } = await import('@/lib/combat-engine/tactics-evaluator')
+const { evalTactics, evalCondition, resolveTarget, buildTurnQueue, recordDamageThisRound } = await import('@/lib/combat-engine/tactics-evaluator')
 import type { RoundRule, CombatState, CombatUnit } from '@/lib/combat-engine/tactics-evaluator'
 
 const makeHero = (overrides: Partial<CombatUnit> = {}): CombatUnit => ({
@@ -68,6 +68,15 @@ describe('evalCondition', () => {
     expect(evalCondition({ type: 'hp_enemy_lt', value: 5 }, state)).toBe(false)
   })
 
+  it('hp_ally_lt triggers when an ally is injured even if the acting hero is healthy', () => {
+    const state = makeState({
+      hero: makeHero({ hp: 80, maxHp: 100 }),
+      allies: [makeHero({ id: 'ally-1', hp: 20, maxHp: 100 })],
+    })
+    expect(evalCondition({ type: 'hp_ally_lt', value: 30 }, state)).toBe(true)
+    expect(evalCondition({ type: 'hp_ally_lt', value: 15 }, state)).toBe(false)
+  })
+
   it('round_gt triggers after threshold', () => {
     expect(evalCondition({ type: 'round_gt', value: 3 }, makeState({ round: 1 }))).toBe(false)
     expect(evalCondition({ type: 'round_gt', value: 3 }, makeState({ round: 4 }))).toBe(true)
@@ -82,6 +91,28 @@ describe('evalCondition', () => {
   it('ally_down when any ally has hp <= 0', () => {
     expect(evalCondition({ type: 'ally_down' }, makeState({ allies: [makeHero({ id: 'a1', hp: 0 })] }))).toBe(true)
     expect(evalCondition({ type: 'ally_down' }, makeState({ allies: [makeHero({ id: 'a1', hp: 1 })] }))).toBe(false)
+  })
+
+  it('ally_down detects defeated party members kept separate from living targetable allies', () => {
+    const state = makeState({
+      allies: [makeHero({ id: 'living-ally', hp: 40 })],
+      defeatedAllies: [makeHero({ id: 'fallen-ally', hp: 0 })],
+    })
+
+    expect(evalCondition({ type: 'ally_down' }, state)).toBe(true)
+    expect(evalCondition({ type: 'ally_down' }, makeState({
+      allies: [makeHero({ id: 'living-ally', hp: 40 })],
+      defeatedAllies: [],
+    }))).toBe(false)
+  })
+
+  it('keeps damaged_this_round true after later zero-damage hits', () => {
+    const state = makeState({ damagedThisRound: true })
+    recordDamageThisRound(state, 0)
+    expect(state.damagedThisRound).toBe(true)
+
+    recordDamageThisRound(state, 12)
+    expect(state.damagedThisRound).toBe(true)
   })
 
   it('damaged_this_round', () => {
@@ -133,7 +164,46 @@ describe('evalTactics', () => {
     ]
     const state = makeState({ hero: makeHero({ hp: 60 }) })
     const result = evalTactics(rules, state)
-    expect(result.skillId).toBe(9) 
+    expect(result.skillId).toBe(9)
+    expect(result.matchedRulePriority).toBe(1)
+    expect(result.matchedCondition).toEqual({ type: 'hp_self_lt', value: 80 })
+    expect(result.ruleEvaluationTrace).toEqual([
+      {
+        priority: 1,
+        condition: { type: 'hp_self_lt', value: 80 },
+        matched: true,
+      },
+    ])
+  })
+
+  it('records why earlier rules did not match and stops at the first match', () => {
+    const rules: RoundRule[] = [
+      { priority: 3, condition: { type: 'always' }, action: { skillId: 3, targetPos: 'auto', targetType: 'weakest' } },
+      { priority: 1, condition: { type: 'hp_self_lt', value: 30 }, action: { skillId: 1, targetPos: 'auto', targetType: 'self' } },
+      { priority: 2, condition: { type: 'mana_lt', value: 10 }, action: { skillId: 2, targetPos: 'auto', targetType: 'self' } },
+    ]
+    const result = evalTactics(rules, makeState())
+
+    expect(result.skillId).toBe(3)
+    expect(result.ruleEvaluationTrace).toEqual([
+      {
+        priority: 1,
+        condition: { type: 'hp_self_lt', value: 30 },
+        matched: false,
+        reason: 'HP propio 100.0% no es inferior a 30%',
+      },
+      {
+        priority: 2,
+        condition: { type: 'mana_lt', value: 10 },
+        matched: false,
+        reason: 'Maná propio 100.0% no está por debajo de 10%',
+      },
+      {
+        priority: 3,
+        condition: { type: 'always' },
+        matched: true,
+      },
+    ])
   })
 })
 
