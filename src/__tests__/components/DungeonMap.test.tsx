@@ -171,6 +171,26 @@ describe('DungeonMap', () => {
     expect(screen.getByRole('button', { name: 'Entrar ahora' })).toBeTruthy()
   })
 
+  it('shows a clear-filters action when no dungeons match the selected filters', () => {
+    render(
+      <DungeonMap
+        dungeons={mockDungeons}
+        heroLevel={5}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={vi.fn()}
+      />
+    )
+
+    fireEvent.change(screen.getByPlaceholderText('min'), { target: { value: '99' } })
+
+    expect(screen.getByText('No hay mazmorras que coincidan con los filtros seleccionados.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
+
+    expect(screen.getByRole('heading', { name: 'Cueva de Arañas' })).toBeTruthy()
+  })
+
   it('allows dungeon nodes to be selected with the keyboard', () => {
     render(
       <DungeonMap
