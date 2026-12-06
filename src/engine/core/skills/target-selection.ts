@@ -9,6 +9,8 @@ export interface TargetableUnit {
   readonly maxHp: number
   readonly position: string
   readonly trap?: boolean
+  /** Defensive reactions selected for each incoming attack category. */
+  readonly defenseEffects?: Readonly<Record<string, string>>
 }
 
 export interface TargetSelectionInput<T extends TargetableUnit> {
@@ -71,6 +73,29 @@ function mostInjured<T extends TargetableUnit>(units: readonly T[]): T | null {
     if (!best) return unit
     return unit.hp / unit.maxHp < best.hp / best.maxHp ? unit : best
   }, null as T | null)
+}
+
+/**
+ * Redirects a single-target melee attack to a living front-line protector.
+ * Interpose is deliberately not applied to ranged, magical, or area attacks.
+ */
+export function redirectToInterposingProtector<T extends TargetableUnit>(
+  target: T,
+  protectors: readonly T[],
+  attackCategory: string,
+): { target: T; redirected: boolean } {
+  if (attackCategory !== 'melee' || target.defenseEffects?.melee === 'interpose') {
+    return { target, redirected: false }
+  }
+  const protector = protectors.find(unit =>
+    unit.id !== target.id &&
+    unit.hp > 0 &&
+    unit.position === 'front' &&
+    unit.defenseEffects?.melee === 'interpose'
+  )
+  return protector
+    ? { target: protector, redirected: true }
+    : { target, redirected: false }
 }
 
 /** Pure target resolution preserving Wodos' current positional and trap priorities. */
