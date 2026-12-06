@@ -213,10 +213,10 @@ describe('updateQuestProgress', () => {
     expect(mockApplyLevelUpInTransaction).toHaveBeenCalledWith(mockDb, 'hero-1')
     expect(mockPublishLevelUpEffects).toHaveBeenCalledWith('hero-1', mockLevelUpResult, undefined)
     expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
-      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
+      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\d{4}-/) },
     )
     expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
-      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
+      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\d{4}-/) },
     )
     expect(mockDb.heroQuest.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -249,10 +249,10 @@ describe('updateQuestProgress', () => {
     await updateQuestProgress('hero-1', { type: 'dungeon_complete', dungeonSlug: 'cueva-aranyas' })
 
     expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
-      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
+      1, mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\d{4}-/) },
     )
     expect(mockAdjustRepInTransaction).toHaveBeenNthCalledWith(
-      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
+      2, mockDb, 'hero-1', 5, 5, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\d{4}-/) },
     )
     expect(mockDb.quest.findUnique).toHaveBeenCalledWith({ where: { slug: 'follow-up-quest' } })
     expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
@@ -432,7 +432,7 @@ describe('updateQuestProgress', () => {
     })
     expect(mockApplyLevelUpInTransaction).toHaveBeenCalledWith(mockDb, 'hero-1')
     expect(mockAdjustRepInTransaction).toHaveBeenCalledWith(
-      mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\\d{4}-/) },
+      mockDb, 'hero-1', 1, 10, { sourceType: 'quest_completion', sourceId: expect.stringMatching(/^hq-1:\d{4}-/) },
     )
     expect(mockDb.heroQuest.upsert).toHaveBeenCalledWith({
       where: { heroId_questId: { heroId: 'hero-1', questId: 'q-2' } },
