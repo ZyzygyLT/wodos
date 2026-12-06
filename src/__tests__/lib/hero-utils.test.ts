@@ -323,4 +323,65 @@ describe('createHero starter loadout', () => {
       where: { classId: null, slug: { in: ['organization', 'tomar-pocion'] } },
     })
   })
+  it('assigns the Paladin Interponerse skill to the default melee defense profile', async () => {
+    const starterAttack = {
+      id: 701,
+      slug: 'golpe-basico',
+      name: 'Golpe Básico',
+      type: 'active',
+      effect: 'attack',
+      tier: 1,
+      manaCost: 0,
+      goldCost: 0,
+      tags: ['melee'],
+    }
+    const interposeSkill = {
+      id: 702,
+      slug: 'interponer',
+      name: 'Interponerse',
+      type: 'passive',
+      effect: 'defense',
+      defenseCategory: 'melee',
+      tier: 1,
+      manaCost: 0,
+      goldCost: 25,
+      tags: ['defense'],
+    }
+
+    prisma.class.findUnique.mockResolvedValue({
+      id: 4,
+      slug: 'paladin',
+      position: 'front',
+      primaryAttr: 'co',
+      baseAttrs: { st: 7, co: 10, in: 4, dx: 6, ch: 6, ag: 4, pe: 4, wi: 6 },
+      skills: [starterAttack, interposeSkill],
+    })
+    prisma.race.findUnique.mockResolvedValue({
+      id: 1,
+      attrMods: { st: 0, co: 0, in: 0, dx: 0, ch: 0, ag: 0, pe: 0, wi: 0 },
+    })
+    prisma.user.findUnique.mockResolvedValue({ currentHeroId: null, maxHeroes: 3 })
+    prisma.hero.count.mockResolvedValue(0)
+    prisma.skill.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+    prisma.skill.findFirst.mockResolvedValue(interposeSkill)
+    prisma.hero.create.mockResolvedValue({ id: 'paladin-created' })
+    prisma.item.findMany.mockResolvedValue([])
+    prisma.heroSkill.createMany.mockResolvedValue({ count: 2 })
+
+    await createHero('user-1', 'Paladin', 4, 1)
+
+    const profile = prisma.hero.create.mock.calls[0][0].data.combatProfiles.create
+    expect(profile.defenseSkills).toEqual({
+      melee: 702,
+      ranged: null,
+      magic: null,
+    })
+    expect(prisma.heroSkill.createMany).toHaveBeenCalledWith({
+      data: [{ heroId: 'paladin-created', skillId: 702 }],
+      skipDuplicates: true,
+    })
+  })
+
 })
