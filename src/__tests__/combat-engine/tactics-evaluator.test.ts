@@ -268,6 +268,22 @@ describe('buildTurnQueue', () => {
   })
 })
 
+describe('buildTurnQueue enemy initiative', () => {
+  it('calculates ordinary enemy initiative from AGI/PER and rolls it independently', () => {
+    const agileEnemy = makeEnemy('agile-enemy', {
+      attrs: { ag: 20, pe: 10 },
+    })
+    const slowEnemy = makeEnemy('slow-enemy', {
+      attrs: { ag: 2, pe: 2 },
+    })
+
+    const queue = buildTurnQueue([], [slowEnemy, agileEnemy], { next: () => 0 })
+
+    expect(queue.map(actor => actor.unit.id)).toEqual(['agile-enemy', 'slow-enemy'])
+    expect(queue.map(actor => actor.initiative)).toEqual([25, 3])
+  })
+})
+
 describe('buildTurnQueue arena opponent initiative', () => {
   it('uses canonical AGI/PER initiative for hero-derived enemies and keeps fixed initiative for regular enemies', () => {
     const hero = {
