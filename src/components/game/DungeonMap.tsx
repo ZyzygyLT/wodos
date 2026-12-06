@@ -274,11 +274,13 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
 
               return (
                 <g key={d.id}
+                  className="group"
                   transform={`translate(${pos.x - 36},${pos.y - 24})`}
                   role={visible ? "button" : undefined}
                   tabIndex={visible ? 0 : -1}
                   aria-label={visible ? `Seleccionar mazmorra ${d.name}${locked ? ", nivel insuficiente" : ""}` : undefined}
                   aria-pressed={visible ? isSelected : undefined}
+                  aria-keyshortcuts={visible ? "Enter Space" : undefined}
                   aria-hidden={!visible}
                   onClick={() => visible && setSelectedId(d.id)}
                   onKeyDown={event => {
@@ -289,6 +291,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
                   style={{ cursor: visible ? "pointer" : "default", opacity: nodeOpacity(locked, visible) }}
                 >
                   <rect width={72} height={48} rx={8}
+                    className="group-focus-visible:stroke-white group-focus-visible:stroke-[3px]"
                     fill={isSelected ? "#1E3A5F" : nc.fill}
                     stroke={isSelected ? "#3B82F6" : nc.stroke}
                     strokeWidth={strokeWidth(isSelected, isClanOnly, isRegistered)}
