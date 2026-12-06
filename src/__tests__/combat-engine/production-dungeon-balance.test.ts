@@ -900,10 +900,6 @@ describe('production late-game dungeon balance diagnostics', () => {
       const outcomes = []
       const actionSkillCounts: Record<string, number> = {}
       const fallbackCounts: Record<string, number> = {}
-      const incomingDefenseSkillCounts: Record<string, number> = {}
-      const incomingDefenseEffectCounts: Record<string, number> = {}
-      let incomingDefenseValueTotal = 0
-      let incomingDefenseValueCount = 0
       for (const seed of randomSeeds) {
         const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), {
           random: createSeededRandom(seed),
