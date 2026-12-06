@@ -600,6 +600,8 @@ async function seedQuests(itemSlugMap: Record<string, number>) {
         npcDialog: q.npcDialog,
         objectives: q.objectives as Prisma.InputJsonValue,
         levelReq: q.levelReq,
+        isRepeatable: q.isRepeatable ?? false,
+        resetHours: q.resetHours ?? null,
         chainNext: q.chainNext,
       },
       create: q,
