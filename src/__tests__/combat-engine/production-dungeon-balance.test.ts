@@ -70,6 +70,7 @@ type DiagnosticBuildOptions = {
   attributeAllocation?: Record<string, number>
   goldBudget?: number
   supportSkillSlug?: string
+  supportCondition?: { type: 'hp_self_lt'; value: number }
 }
 
 type DiagnosticBuildResult = {
@@ -196,7 +197,7 @@ async function buildCanonicalHero(
   const roundRules = [
     ...(configuredSupportSkill ? [{
       priority: supportPriority,
-      condition: { type: 'always' },
+      condition: options.supportCondition ?? { type: 'always' },
       action: { skillId: configuredSupportSkill.id, targetPos: 'auto', targetType: 'weakest' as const },
     }] : []),
     ...(configuredHealSkill ? [
@@ -1377,6 +1378,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         classSlugs: [heroClass.slug],
       })),
       { label: 'solo-paladin-defensive-support', classSlugs: ['paladin'], supportSkillSlug: 'escudo-fe' },
+      { label: 'solo-paladin-emergency-support', classSlugs: ['paladin'], supportSkillSlug: 'escudo-fe', supportCondition: { type: 'hp_self_lt', value: 70 } },
       { label: 'complementary-4', classSlugs: ['guerrero', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-5', classSlugs: ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'] },
       { label: 'complementary-10', classSlugs: ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'] },
@@ -1405,6 +1407,7 @@ describe('production late-game dungeon balance diagnostics', () => {
           },
           goldBudget: diagnosticGoldBudget(level),
           supportSkillSlug: 'supportSkillSlug' in composition ? composition.supportSkillSlug : undefined,
+          supportCondition: 'supportCondition' in composition ? composition.supportCondition : undefined,
         })
       }))
       const party = builds.map(build => build.hero)
