@@ -42,6 +42,29 @@ describe('DungeonMap', () => {
     expect(container.querySelector('svg')).toBeTruthy()
   })
 
+  it('stacks the map and detail panel to avoid horizontal page overflow', () => {
+    const { container } = render(
+      <DungeonMap
+        dungeons={mockDungeons}
+        heroLevel={5}
+        heroHp={100}
+        selectedProfiles={{}}
+        onSelectProfile={vi.fn()}
+        onRegister={vi.fn()}
+      />
+    )
+
+    const map = container.querySelector('svg')
+    const mapViewport = map?.parentElement
+    const layout = mapViewport?.parentElement
+    const detailPanel = screen.getByRole('heading', { name: 'Cueva de Arañas' }).parentElement
+
+    expect(layout?.className).toContain('flex-col')
+    expect(mapViewport?.className).toContain('overflow-auto')
+    expect(mapViewport?.className).toContain('min-w-0')
+    expect(detailPanel?.className).toContain('w-full')
+  })
+
   it('renders dungeon nodes', () => {
     render(
       <DungeonMap
