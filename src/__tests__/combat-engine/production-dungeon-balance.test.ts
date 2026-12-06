@@ -969,7 +969,8 @@ describe('production late-game dungeon balance diagnostics', () => {
       const actionSkillCounts: Record<string, number> = {}
       const fallbackCounts: Record<string, number> = {}
       const incomingDefenseSkillCounts: Record<string, number> = {}
-      const incomingDefenseEffectCounts: Record<string, number> = {}
+      const incomingDefenseConfiguredReactionCounts: Record<string, number> = {}
+      const incomingDefenseDodgedCounts: Record<string, number> = {}
       let incomingDefenseValueTotal = 0
       let incomingDefenseValueCount = 0
       for (const seed of randomSeeds) {
@@ -987,6 +988,7 @@ describe('production late-game dungeon balance diagnostics', () => {
               .map(target => ({
                 defenseSkill: target.defenseSkill ?? action.defenseSkill,
                 defenseEffect: target.defenseEffect ?? action.defenseEffect,
+                defenseDodged: target.defenseDodged ?? action.defenseDodged ?? false,
                 defenseValue: target.defenseValue ?? action.defenseValue,
               }))
           }
@@ -994,6 +996,7 @@ describe('production late-game dungeon balance diagnostics', () => {
             ? [{
                 defenseSkill: action.defenseSkill,
                 defenseEffect: action.defenseEffect,
+                defenseDodged: action.defenseDodged ?? false,
                 defenseValue: action.defenseValue,
               }]
             : []
@@ -1002,7 +1005,10 @@ describe('production late-game dungeon balance diagnostics', () => {
           const skill = incoming.defenseSkill ?? 'untrained'
           const effect = incoming.defenseEffect ?? 'none'
           incomingDefenseSkillCounts[skill] = (incomingDefenseSkillCounts[skill] ?? 0) + 1
-          incomingDefenseEffectCounts[effect] = (incomingDefenseEffectCounts[effect] ?? 0) + 1
+          incomingDefenseConfiguredReactionCounts[effect] = (incomingDefenseConfiguredReactionCounts[effect] ?? 0) + 1
+          if (incoming.defenseDodged) {
+            incomingDefenseDodgedCounts[skill] = (incomingDefenseDodgedCounts[skill] ?? 0) + 1
+          }
           if (typeof incoming.defenseValue === 'number') {
             incomingDefenseValueTotal += incoming.defenseValue
             incomingDefenseValueCount++
@@ -1031,7 +1037,7 @@ describe('production late-game dungeon balance diagnostics', () => {
           }
           return sum + (action.targetId === heroId ? 1 : 0)
         }, 0)
-        const incomingAttackHits = actions.reduce((sum, action) => {
+        const incomingAttackRollSuccesses = actions.reduce((sum, action) => {
           if (action.actorId === heroId) return sum
           if (action.targetResults?.length) {
             return sum + action.targetResults.filter(target =>
@@ -1039,6 +1045,15 @@ describe('production late-game dungeon balance diagnostics', () => {
             ).length
           }
           return sum + (action.targetId === heroId && action.resultType !== 'failed' ? 1 : 0)
+        }, 0)
+        const incomingAttackDamageHits = actions.reduce((sum, action) => {
+          if (action.actorId === heroId) return sum
+          if (action.targetResults?.length) {
+            return sum + action.targetResults.filter(target =>
+              target.targetId === heroId && (target.damageBreakdown ?? []).some(damage => damage.value > 0)
+            ).length
+          }
+          return sum + (action.targetId === heroId && (action.damageBreakdown ?? []).some(damage => damage.value > 0) ? 1 : 0)
         }, 0)
         const healingDone = result.eventJournal.events.reduce((sum, envelope) => {
           const event = envelope.event
@@ -1059,7 +1074,8 @@ describe('production late-game dungeon balance diagnostics', () => {
           damageDealt,
           damageReceived,
           incomingAttackAttempts,
-          incomingAttackHits,
+          incomingAttackRollSuccesses,
+          incomingAttackDamageHits,
           healingDone,
           regenerationTicks,
           heroActions: actions.filter(action => action.actorId === heroId).length,
@@ -1086,10 +1102,12 @@ describe('production late-game dungeon balance diagnostics', () => {
         averageDamageDealt: Number(mean(outcomes.map(outcome => outcome.damageDealt)).toFixed(1)),
         averageDamageReceived: Number(mean(outcomes.map(outcome => outcome.damageReceived)).toFixed(1)),
         averageIncomingAttackAttempts: Number(mean(outcomes.map(outcome => outcome.incomingAttackAttempts)).toFixed(1)),
-        averageIncomingAttackHits: Number(mean(outcomes.map(outcome => outcome.incomingAttackHits)).toFixed(1)),
+        averageIncomingAttackRollSuccesses: Number(mean(outcomes.map(outcome => outcome.incomingAttackRollSuccesses)).toFixed(1)),
+        averageIncomingAttackDamageHits: Number(mean(outcomes.map(outcome => outcome.incomingAttackDamageHits)).toFixed(1)),
         averageIncomingDefenseValue: incomingDefenseValueCount > 0 ? Number((incomingDefenseValueTotal / incomingDefenseValueCount).toFixed(1)) : null,
         incomingDefenseSkillCounts,
-        incomingDefenseEffectCounts,
+        incomingDefenseConfiguredReactionCounts,
+        incomingDefenseDodgedCounts,
         averageHealingDone: Number(mean(outcomes.map(outcome => outcome.healingDone)).toFixed(1)),
         averageRegenerationTicks: Number(mean(outcomes.map(outcome => outcome.regenerationTicks)).toFixed(1)),
         averageHeroActions: Number(mean(outcomes.map(outcome => outcome.heroActions)).toFixed(1)),
