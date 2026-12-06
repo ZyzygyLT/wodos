@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSeededRandom } from '@/engine/core/random/random-source'
-import { selectCombatTarget, getTargetPositionPriority, type TargetableUnit } from '@/engine/core/skills/target-selection'
+import { selectCombatTarget, getTargetPositionPriority, redirectToInterposingProtector, type TargetableUnit } from '@/engine/core/skills/target-selection'
 
 type Unit = TargetableUnit & { name: string }
 const unit = (id: string, hp: number, position: string, extra: Partial<Unit> = {}): Unit => ({
@@ -132,6 +132,26 @@ describe('pure combat target selection', () => {
     })
     expect(rearPreferred.target).toBe(center)
     expect(rearPreferred.candidates).toEqual([center])
+  })
+
+  it('redirects a single-target melee attack to a living front-line interposing paladin', () => {
+    const rearAlly = unit('rear-ally', 35, 'rear')
+    const paladin = unit('paladin', 90, 'front', { defenseEffects: { melee: 'interpose' } })
+    const result = redirectToInterposingProtector(rearAlly, [rearAlly, paladin], 'melee')
+    expect(result).toEqual({ target: paladin, redirected: true })
+  })
+
+  it('does not redirect ranged, magical, or already-targeted attacks', () => {
+    const rearAlly = unit('rear-ally', 35, 'rear')
+    const paladin = unit('paladin', 90, 'front', { defenseEffects: { melee: 'interpose' } })
+    expect(redirectToInterposingProtector(rearAlly, [rearAlly, paladin], 'ranged'))
+      .toEqual({ target: rearAlly, redirected: false })
+    expect(redirectToInterposingProtector(rearAlly, [rearAlly, paladin], 'magic'))
+      .toEqual({ target: rearAlly, redirected: false })
+    expect(redirectToInterposingProtector(paladin, [rearAlly, paladin], 'melee'))
+      .toEqual({ target: paladin, redirected: false })
+    expect(redirectToInterposingProtector(rearAlly, [rearAlly, { ...paladin, hp: 0 }], 'melee'))
+      .toEqual({ target: rearAlly, redirected: false })
   })
 
   it('returns null when no valid target exists', () => {
