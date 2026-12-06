@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CUEVAS_OLVIDADAS_SEED, STARTER_ENEMY_SEEDS } from '@/lib/game-data/starter-dungeon-seed'
+import { EARLY_ENEMY_SEEDS, LATE_GAME_ENEMY_SEEDS } from '@/lib/game-data/late-game-dungeon-seed'
 import { ENEMY_SKILL_SEEDS } from '@/lib/game-data/enemy-skill-seed'
 import {
   ENEMY_SKILL_LOADOUTS,
@@ -7,6 +8,20 @@ import {
 } from '@/lib/game-data/enemy-skill-loadouts'
 
 describe('seeded enemy skill loadouts', () => {
+  it('provides AGI and PER inputs for initiative on every production enemy', () => {
+    const productionEnemies = [
+      ...STARTER_ENEMY_SEEDS,
+      ...EARLY_ENEMY_SEEDS,
+      ...LATE_GAME_ENEMY_SEEDS,
+    ]
+
+    expect(productionEnemies.length).toBeGreaterThan(0)
+    for (const enemy of productionEnemies) {
+      expect(Number.isFinite(enemy.ag), `${enemy.name} must define AGI`).toBe(true)
+      expect(Number.isFinite(enemy.pe), `${enemy.name} must define PER`).toBe(true)
+    }
+  })
+
   it('defines a loadout for every seeded enemy identity', () => {
     const seededNames = [
       ...STARTER_ENEMY_SEEDS.map(enemy => enemy.name),
