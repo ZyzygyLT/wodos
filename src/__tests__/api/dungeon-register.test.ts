@@ -176,4 +176,38 @@ describe('POST /api/dungeon/register', () => {
     expect(data.status).toBe('registered')
     expect(data.dungeon).toBe('Scheduled Dungeon')
   })
+
+  it('registers the expedition with the explicitly selected hero', async () => {
+    mockSession()
+    ;(mockDb.user.findUnique as Mock).mockResolvedValue({ currentHeroId: 'selected-hero' })
+    ;(mockDb.hero.findFirst as Mock).mockResolvedValue({ id: 'selected-hero', userId: FAKE_USER_ID })
+    ;(mockDb.dungeon.findUnique as Mock).mockResolvedValue({
+      id: 4, name: 'Selected Hero Trial', levelReq: 1, isInstant: true,
+    })
+
+    const { processInstantDungeon } = await import('@/services/dungeon-registration.service')
+    ;(processInstantDungeon as Mock).mockResolvedValue({
+      ok: true,
+      data: { runId: 'selected-run', victory: true, rounds: 1 },
+    })
+
+    const { POST } = await import('@/app/api/dungeon/register/route')
+    const req = new Request('http://localhost/api/dungeon/register', {
+      method: 'POST',
+      body: JSON.stringify({ dungeonId: 4 }),
+    })
+    const res = await POST(req as Parameters<typeof POST>[0])
+
+    expect(res.status).toBe(200)
+    expect(mockDb.hero.findFirst).toHaveBeenCalledWith({
+      where: { id: 'selected-hero', userId: FAKE_USER_ID },
+    })
+    expect(processInstantDungeon).toHaveBeenCalledWith({
+      heroId: 'selected-hero',
+      dungeonId: 4,
+      profileId: null,
+      groupId: undefined,
+    })
+  })
+
 })
