@@ -161,14 +161,6 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
   const firstAvailableDungeon = dungeons.find(dungeon =>
     !dungeon.slug.startsWith("clan-dungeon-") && dungeon.levelReq <= heroLevel
   )
-  const selected = (selectedId == null ? undefined : dungeonMap.get(selectedId))
-    ?? activeRunDungeon
-    ?? questAvailableDungeon
-    ?? firstAvailableDungeon
-    ?? dungeons[0]
-    ?? null
-  const showLootPreview = hasBonus(clanUpgrades, "cartography", 2)
-  const showBossReveal = hasBonus(clanUpgrades, "cartography", 3)
 
   const filteredSlugs = useMemo(() => {
     const min = levelMin ? Number(levelMin) : 0
@@ -182,6 +174,21 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
     }
     return visible
   }, [dungeons, diffFilter, levelMin, levelMax])
+
+  const preferredSelection = (selectedId == null ? undefined : dungeonMap.get(selectedId))
+    ?? activeRunDungeon
+    ?? questAvailableDungeon
+    ?? firstAvailableDungeon
+    ?? dungeons[0]
+  const selected = [
+    preferredSelection,
+    activeRunDungeon,
+    questAvailableDungeon,
+    firstAvailableDungeon,
+    ...dungeons,
+  ].find(dungeon => dungeon != null && filteredSlugs.has(dungeon.slug)) ?? null
+  const showLootPreview = hasBonus(clanUpgrades, "cartography", 2)
+  const showBossReveal = hasBonus(clanUpgrades, "cartography", 3)
 
   async function handleEnter(d: DungeonNode & { profiles: Profile[] }) {
     if (enterInProgressRef.current) return
