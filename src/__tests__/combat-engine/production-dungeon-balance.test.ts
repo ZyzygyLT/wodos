@@ -858,10 +858,7 @@ describe('production late-game dungeon balance diagnostics', () => {
           averageDamageDealt: Number(mean(outcomes.map(outcome => outcome.damageDealt)).toFixed(1)),
           averageDamageReceived: Number(mean(outcomes.map(outcome => outcome.damageReceived)).toFixed(1)),
           averageHeroActions: Number(mean(outcomes.map(outcome => outcome.heroActions)).toFixed(1)),
-          averageIncomingAttackHits: Number(mean(outcomes.map(outcome => outcome.incomingAttackHits)).toFixed(1)),
-        averageIncomingDefenseValue: incomingDefenseValueCount > 0 ? Number((incomingDefenseValueTotal / incomingDefenseValueCount).toFixed(1)) : null,
-        incomingDefenseSkillCounts,
-        incomingDefenseEffectCounts,
+            averageIncomingAttackHits: Number(mean(outcomes.map(outcome => outcome.incomingAttackHits)).toFixed(1)),
           averageHealingDone: Number(mean(outcomes.map(outcome => outcome.healingDone)).toFixed(1)),
           averageRounds: Number(mean(outcomes.map(outcome => outcome.totalRounds)).toFixed(1)),
         })
@@ -975,6 +972,10 @@ describe('production late-game dungeon balance diagnostics', () => {
       const outcomes = []
       const actionSkillCounts: Record<string, number> = {}
       const fallbackCounts: Record<string, number> = {}
+      const incomingDefenseSkillCounts: Record<string, number> = {}
+      const incomingDefenseEffectCounts: Record<string, number> = {}
+      let incomingDefenseValueTotal = 0
+      let incomingDefenseValueCount = 0
       for (const seed of randomSeeds) {
         const result = await runDungeon(structuredClone([build.hero]), structuredClone(dungeon), {
           random: createSeededRandom(seed),
@@ -1090,6 +1091,9 @@ describe('production late-game dungeon balance diagnostics', () => {
         averageDamageReceived: Number(mean(outcomes.map(outcome => outcome.damageReceived)).toFixed(1)),
         averageIncomingAttackAttempts: Number(mean(outcomes.map(outcome => outcome.incomingAttackAttempts)).toFixed(1)),
         averageIncomingAttackHits: Number(mean(outcomes.map(outcome => outcome.incomingAttackHits)).toFixed(1)),
+        averageIncomingDefenseValue: incomingDefenseValueCount > 0 ? Number((incomingDefenseValueTotal / incomingDefenseValueCount).toFixed(1)) : null,
+        incomingDefenseSkillCounts,
+        incomingDefenseEffectCounts,
         averageHealingDone: Number(mean(outcomes.map(outcome => outcome.healingDone)).toFixed(1)),
         averageRegenerationTicks: Number(mean(outcomes.map(outcome => outcome.regenerationTicks)).toFixed(1)),
         averageHeroActions: Number(mean(outcomes.map(outcome => outcome.heroActions)).toFixed(1)),
