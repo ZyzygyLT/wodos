@@ -16,7 +16,7 @@ interface PersistParams {
   result: RunResult
   heroesData: HeroData[]
   totalHeroes: number
-  isGroup?: boolean
+  isGroup: boolean
   dungeon?: { id: number; name: string; slug: string }
   clanMemberRec?: { clanId: string; clan: { upgrades: { upgradeId: string; tier: number }[] } } | null
 }
@@ -81,7 +81,7 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
   }
 
   if (result.loot && result.loot.length > 0) {
-    await persistLootToHeroes(tx, result, params.isGroup ?? false)
+    await persistLootToHeroes(tx, result, params.isGroup)
   }
 
   if (params.dungeon) {
