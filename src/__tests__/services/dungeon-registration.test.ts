@@ -1,15 +1,49 @@
 import { describe, expect, it, vi } from "vitest"
 
-const { buildHeroDataMock } = vi.hoisted(() => ({ buildHeroDataMock: vi.fn() }))
+const {
+  buildHeroDataMock,
+  loadGroupParticipantsMock,
+  hasHeroRunDungeonTodayMock,
+  hasGroupRunDungeonTodayMock,
+  enrichDungeonLevelsMock,
+  snapshotDungeonParticipantMock,
+  runDungeonMock,
+  persistRunResultMock,
+  postProcessingMock,
+} = vi.hoisted(() => ({
+  buildHeroDataMock: vi.fn(),
+  loadGroupParticipantsMock: vi.fn(),
+  hasHeroRunDungeonTodayMock: vi.fn(),
+  hasGroupRunDungeonTodayMock: vi.fn(),
+  enrichDungeonLevelsMock: vi.fn(),
+  snapshotDungeonParticipantMock: vi.fn(),
+  runDungeonMock: vi.fn(),
+  persistRunResultMock: vi.fn(),
+  postProcessingMock: vi.fn(),
+}))
 vi.mock("@/lib/dungeon-helpers", async () => {
   const actual = await vi.importActual<typeof import("@/lib/dungeon-helpers")>("@/lib/dungeon-helpers")
-  return { ...actual, buildHeroData: buildHeroDataMock }
+  return {
+    ...actual,
+    buildHeroData: buildHeroDataMock,
+    loadGroupParticipants: loadGroupParticipantsMock,
+    hasHeroRunDungeonToday: hasHeroRunDungeonTodayMock,
+    hasGroupRunDungeonToday: hasGroupRunDungeonTodayMock,
+    enrichDungeonLevels: enrichDungeonLevelsMock,
+    snapshotDungeonParticipant: snapshotDungeonParticipantMock,
+  }
 })
+vi.mock("@/lib/combat-engine/dungeon-runner", () => ({ runDungeon: runDungeonMock }))
+vi.mock("@/services/dungeon-execution.service", () => ({
+  persistRunResult: persistRunResultMock,
+  processDungeonRunPostProcessing: postProcessingMock,
+}))
 
 import {
   equipmentSnapshotStillMatches,
   lockAndValidateGroupComposition,
   markInstantDungeonExecutionFailed,
+  processInstantDungeon,
   registerScheduledDungeon,
   snapshotConsumablesStillExist,
 } from "@/services/dungeon-registration.service"
@@ -227,6 +261,82 @@ describe("markInstantDungeonExecutionFailed", () => {
   })
 })
 
+
+describe("instant group settlement context", () => {
+  it("preserves group loot ownership for an instant run with one group member", async () => {
+    vi.clearAllMocks()
+    const hero = {
+      id: "hero-1",
+      level: 1,
+      combatProfiles: [{ id: "profile-1", dungeonLevel: null }],
+      skills: [],
+      items: [],
+    }
+    const heroData = {
+      id: "hero-1",
+      level: 1,
+      hpCurrent: 100,
+      equipmentFingerprint: createEquipmentFingerprint([]),
+      consumables: [],
+    } as unknown as HeroData
+    const result = {
+      victory: true,
+      totalRounds: 1,
+      epGained: 10,
+      goldGained: 5,
+      fameGained: 0,
+      heroesFinalState: [{ id: "hero-1", hp: 100 }],
+      loot: [],
+      log: [],
+    }
+
+    mockDb.hero.findFirst.mockResolvedValue(hero as never)
+    mockDb.dungeon.findUnique.mockResolvedValue({
+      id: 7, levelReq: 1, name: "Bosque", slug: "bosque",
+    } as never)
+    mockDb.clanMember.findUnique.mockResolvedValue(null as never)
+    mockDb.$queryRaw.mockResolvedValue([{ id: "group-1" }] as never)
+    mockDb.clanGroup.findUnique.mockResolvedValue({ id: "group-1", clanId: null } as never)
+    mockDb.groupMember.findMany.mockResolvedValue([{ heroId: "hero-1" }] as never)
+    mockDb.heroItem.findMany.mockResolvedValue([] as never)
+    mockDb.bazarListing.findMany.mockResolvedValue([] as never)
+    mockDb.heroAdventure.findFirst.mockResolvedValue(null as never)
+    mockDb.dungeonRunParticipant.findFirst.mockResolvedValue(null as never)
+    mockDb.dungeonRun.findFirst.mockResolvedValue(null as never)
+    mockDb.dungeonRun.create.mockResolvedValue({ id: "instant-group-run" } as never)
+    mockDb.item.findMany.mockResolvedValue([] as never)
+
+    buildHeroDataMock.mockResolvedValue(heroData)
+    loadGroupParticipantsMock.mockResolvedValue({
+      heroesData: [heroData],
+      heroIds: ["hero-1"],
+    })
+    hasHeroRunDungeonTodayMock.mockResolvedValue(false)
+    hasGroupRunDungeonTodayMock.mockResolvedValue(false)
+    enrichDungeonLevelsMock.mockImplementation(async dungeon => dungeon)
+    snapshotDungeonParticipantMock.mockReturnValue({})
+    runDungeonMock.mockResolvedValue(result)
+    persistRunResultMock.mockResolvedValue({ levelUps: [] })
+    postProcessingMock.mockResolvedValue(true)
+
+    const response = await processInstantDungeon({
+      heroId: "hero-1",
+      dungeonId: 7,
+      profileId: null,
+      groupId: "group-1",
+    })
+
+    expect(response).toMatchObject({ ok: true, data: { runId: "instant-group-run", isGroup: false, totalHeroes: 1 } })
+    expect(runDungeonMock).toHaveBeenCalledWith([heroData], expect.anything(), expect.objectContaining({
+      groupBonus: false,
+    }))
+    expect(persistRunResultMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: "instant-group-run",
+      totalHeroes: 1,
+      isGroup: true,
+    }))
+  })
+})
 
 describe("registerScheduledDungeon", () => {
   it("rejects a second pending registration instead of silently turning the previous run into a defeat", async () => {
