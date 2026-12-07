@@ -152,6 +152,8 @@ export async function processInstantDungeon(params: InstantRunParams): Promise<{
 
   const cm = await db.clanMember.findUnique({ where: { heroId: hero.id } })
   const effectiveGroupId = params.groupId === null ? null : params.groupId ?? cm?.groupId ?? null
+  // Keep settlement ownership context separate from the combat party-size bonus.
+  const isGroupContext = Boolean(effectiveGroupId)
 
   const groupResult = await loadCombatGroup(effectiveGroupId, hero, profile, dungeon.levelReq)
   if (!groupResult.ok) return { ok: false, error: groupResult.error!, status: groupResult.status! }
@@ -196,7 +198,7 @@ export async function processInstantDungeon(params: InstantRunParams): Promise<{
     itemMap = await loadLootItemMap(result)
     const settlement = await db.$transaction(async tx =>
       persistRunResult(tx, {
-        runId, result, heroesData, totalHeroes, isGroup,
+        runId, result, heroesData, totalHeroes, isGroup: isGroupContext,
         dungeon: { id: dungeon.id, name: dungeon.name, slug: dungeon.slug },
         clanMemberRec,
       })
