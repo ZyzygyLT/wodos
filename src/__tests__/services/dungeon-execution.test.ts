@@ -173,6 +173,80 @@ describe("persistRunResult", () => {
     ])
   })
 
+  it("does not assign unowned legacy loot to the first hero in a group expedition", async () => {
+    const createMany = vi.fn(async () => ({ count: 0 }))
+    const tx = {
+      dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      hero: {
+        update: vi.fn(async () => ({})),
+        findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id, epTotal: 0, level: 1, hpMax: 100, mpMax: 40,
+          attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+        })),
+      },
+      heroItem: {
+        deleteMany: vi.fn(async () => ({ count: 0 })),
+        createMany,
+      },
+    }
+    const result = {
+      victory: true, levelsCleared: 1, totalRounds: 1,
+      epGained: 0, goldGained: 0, fameGained: 0,
+      loot: [{ itemId: 101, qty: 1 }],
+      heroesFinalState: [{ id: "hero-leader", hp: 80, mp: 15 }, { id: "hero-member", hp: 75, mp: 12 }],
+      consumedConsumables: [], log: [], levelResults: [], levelReports: [],
+      eventJournal: { schemaVersion: 1, events: [] },
+    } as unknown as RunResult
+
+    await persistRunResult(tx as unknown as Parameters<typeof persistRunResult>[0], {
+      runId: "run-group-unassigned-loot",
+      result,
+      heroesData: [{ id: "hero-leader" }, { id: "hero-member" }] as HeroData[],
+      totalHeroes: 2,
+      isGroup: true,
+    })
+
+    expect(createMany).not.toHaveBeenCalled()
+  })
+
+  it("keeps the legacy unassigned-loot fallback for solo expeditions", async () => {
+    const createMany = vi.fn(async () => ({ count: 1 }))
+    const tx = {
+      dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      hero: {
+        update: vi.fn(async () => ({})),
+        findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id, epTotal: 0, level: 1, hpMax: 100, mpMax: 40,
+          attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+        })),
+      },
+      heroItem: {
+        deleteMany: vi.fn(async () => ({ count: 0 })),
+        createMany,
+      },
+    }
+    const result = {
+      victory: true, levelsCleared: 1, totalRounds: 1,
+      epGained: 0, goldGained: 0, fameGained: 0,
+      loot: [{ itemId: 101, qty: 1 }],
+      heroesFinalState: [{ id: "hero-solo", hp: 80, mp: 15 }],
+      consumedConsumables: [], log: [], levelResults: [], levelReports: [],
+      eventJournal: { schemaVersion: 1, events: [] },
+    } as unknown as RunResult
+
+    await persistRunResult(tx as unknown as Parameters<typeof persistRunResult>[0], {
+      runId: "run-solo-unassigned-loot",
+      result,
+      heroesData: [{ id: "hero-solo" }] as HeroData[],
+      totalHeroes: 1,
+      isGroup: false,
+    })
+
+    expect(createMany).toHaveBeenCalledWith({
+      data: [{ heroId: "hero-solo", itemId: 101, equipped: false }],
+    })
+  })
+
   it("applies level progression inside the reward transaction", async () => {
     const updates: Record<string, unknown>[] = []
     const tx = {
