@@ -340,6 +340,7 @@ describe("instant group settlement context", () => {
 
 describe("registerScheduledDungeon", () => {
   it("rejects a second pending registration instead of silently turning the previous run into a defeat", async () => {
+    vi.clearAllMocks()
     const hero = {
       id: "hero-1",
       level: 1,
@@ -439,6 +440,7 @@ describe("scheduled group participant reservations", () => {
     mockDb.heroAdventure.findFirst.mockResolvedValue(null as never)
     mockDb.dungeonRun.findFirst.mockResolvedValue(null as never)
     mockDb.dungeonRunParticipant.findFirst.mockResolvedValue(null as never)
+    loadGroupParticipantsMock.mockResolvedValue({ heroesData, heroIds: ["hero-leader", "hero-member"] })
     mockDb.dungeonRun.create.mockResolvedValue({ id: "scheduled-run" } as never)
     mockDb.hero.updateMany.mockResolvedValue({ count: 2 } as never)
     buildHeroDataMock
