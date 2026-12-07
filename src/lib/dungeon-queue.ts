@@ -103,7 +103,7 @@ async function executeRun(runId: string, heroId: string, dungeonId: number) {
 
   await db.$transaction(async (tx) =>
     persistRunResult(tx, {
-      runId: run.id, result, heroesData, totalHeroes,
+      runId: run.id, result, heroesData, totalHeroes, isGroup: Boolean(run.groupId),
       dungeon: { id: dungeon.id, name: dungeon.name, slug: dungeon.slug },
       clanMemberRec,
     })
