@@ -406,20 +406,6 @@ describe("scheduled group participant reservations", () => {
         combatProfile: { position: "back" },
       },
     ] as unknown as HeroData[]
-    const groupHero = (id: string) => ({
-      id,
-      name: id === "hero-leader" ? "Leader" : "Member",
-      level: 1,
-      hpCurrent: 100,
-      hpMax: 100,
-      mpCurrent: 50,
-      mpMax: 50,
-      gold: 0,
-      attrs: {},
-      combatProfiles: [{ id: `profile-${id}`, dungeonLevel: null, position: "front" }],
-      skills: [],
-      items: [],
-    })
 
     mockDb.hero.findFirst.mockResolvedValue(hero as never)
     mockDb.dungeon.findUnique.mockResolvedValue({ id: 7, levelReq: 1, name: "Bosque", slug: "bosque" } as never)
