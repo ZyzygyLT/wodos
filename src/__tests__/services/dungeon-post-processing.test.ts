@@ -43,6 +43,7 @@ describe("dungeon post-processing outbox", () => {
       result,
       heroesData: [{ id: "hero-1" } as HeroData],
       totalHeroes: 1,
+      isGroup: false,
       dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
       clanMemberRec: null,
     })
