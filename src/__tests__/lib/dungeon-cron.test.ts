@@ -104,6 +104,27 @@ describe("scheduled dungeon cron integration", () => {
     expect(processPostProcessingMock).toHaveBeenCalledWith("run-scheduled-1")
   })
 
+  it("preserves group ownership context for a one-member group run", async () => {
+    const groupRun = {
+      ...makeRegisteredRun(new Date("2020-01-01T00:00:00.000Z")),
+      groupId: "group-single-member",
+    }
+    ;(db.dungeonRun.findMany as Mock).mockResolvedValue([groupRun])
+
+    await tick()
+
+    expect(runDungeonMock).toHaveBeenCalledWith(
+      [{ ...hero }],
+      expect.anything(),
+      expect.objectContaining({ groupBonus: false }),
+    )
+    expect(persistRunResultMock).toHaveBeenCalledWith(db, expect.objectContaining({
+      runId: "run-scheduled-1",
+      totalHeroes: 1,
+      isGroup: true,
+    }))
+  })
+
   it("leaves a registered expedition untouched before its scheduled slot", async () => {
     ;(db.dungeonRun.findMany as Mock).mockResolvedValue([
       makeRegisteredRun(new Date("2099-01-01T00:00:00.000Z")),
