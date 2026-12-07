@@ -182,4 +182,31 @@ describe("GET /api/dungeon/report/[id]", () => {
     expect((await response.json()).hasOwnedLoot).toBe(false)
   })
 
+  it("restores access for a non-leader in a legacy independent group without participant snapshots", async () => {
+    ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "hero-member", name: "Former member" }])
+    mockRun({ participants: [], postProcessing: null })
+    ;(mockDb.groupMember.findMany as Mock).mockResolvedValue([
+      { hero: { id: "hero-leader", name: "Leader" } },
+      { hero: { id: "hero-member", name: "Former member" } },
+    ])
+
+    const { GET } = await import("@/app/api/dungeon/report/[id]/route")
+    const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
+      params: Promise.resolve({ id: RUN_ID }),
+    })
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data.participants).toEqual([
+      { heroId: "hero-leader", name: "Leader" },
+      { heroId: "hero-member", name: "Former member" },
+    ])
+    expect(data.groupRun).toBe(true)
+    expect(mockDb.groupMember.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { groupId: "group-1" },
+      include: { hero: { select: { id: true, name: true } } },
+    }))
+    expect(mockDb.clanGroup.findUnique).not.toHaveBeenCalled()
+  })
+
 })
