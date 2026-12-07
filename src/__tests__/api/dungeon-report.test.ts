@@ -19,6 +19,7 @@ function mockRun(overrides: Record<string, unknown> = {}) {
     status: "done",
     result: "victory",
     completesAt: new Date(),
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
     levelsCleared: 2,
     epGained: 100,
     goldGained: 50,
@@ -186,8 +187,8 @@ describe("GET /api/dungeon/report/[id]", () => {
     ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "hero-member", name: "Former member" }])
     mockRun({ participants: [], postProcessing: null })
     ;(mockDb.groupMember.findMany as Mock).mockResolvedValue([
-      { hero: { id: "hero-leader", name: "Leader" } },
-      { hero: { id: "hero-member", name: "Former member" } },
+      { joinedAt: new Date("2025-12-01T00:00:00.000Z"), hero: { id: "hero-leader", name: "Leader" } },
+      { joinedAt: new Date("2025-12-15T00:00:00.000Z"), hero: { id: "hero-member", name: "Former member" } },
     ])
 
     const { GET } = await import("@/app/api/dungeon/report/[id]/route")
@@ -203,10 +204,33 @@ describe("GET /api/dungeon/report/[id]", () => {
     ])
     expect(data.groupRun).toBe(true)
     expect(mockDb.groupMember.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { groupId: "group-1" },
+      where: { groupId: "group-1", joinedAt: { lte: new Date("2026-01-01T00:00:00.000Z") } },
       include: { hero: { select: { id: true, name: true } } },
     }))
     expect(mockDb.clanGroup.findUnique).not.toHaveBeenCalled()
+  })
+
+  it("does not grant legacy report access to a member who joined after the expedition", async () => {
+    ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "late-member", name: "Late member" }])
+    mockRun({ participants: [], postProcessing: null })
+    ;(mockDb.groupMember.findMany as Mock).mockResolvedValue([])
+
+    const { GET } = await import("@/app/api/dungeon/report/[id]/route")
+    const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
+      params: Promise.resolve({ id: RUN_ID }),
+    })
+
+    expect(response.status).toBe(403)
+    expect(mockDb.groupMember.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { groupId: "group-1", joinedAt: { lte: new Date("2026-01-01T00:00:00.000Z") } },
+    }))
+    expect(mockDb.clanGroup.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "group-1" },
+      include: {
+        members: expect.objectContaining({ where: { joinedAt: { lte: new Date("2026-01-01T00:00:00.000Z") } } }),
+        groupMembers: expect.objectContaining({ where: { joinedAt: { lte: new Date("2026-01-01T00:00:00.000Z") } } }),
+      },
+    }))
   })
 
 })
