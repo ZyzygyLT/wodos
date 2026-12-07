@@ -125,7 +125,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   const hasOwnedLoot = lootItems.some(loot =>
     loot.heroId
       ? ownedHeroIds.has(loot.heroId)
-      : run.heroId != null && ownedHeroIds.has(run.heroId)
+      : !isGroup && run.heroId != null && ownedHeroIds.has(run.heroId)
   )
 
   const postPayload = run.postProcessing?.payload as { levelUps?: Array<{ heroId: string; result?: { leveledUp?: boolean; levelsGained?: number; newLevel?: number; pointsAwarded?: number; effectiveHpMax?: number; effectiveMpMax?: number } }> } | null
