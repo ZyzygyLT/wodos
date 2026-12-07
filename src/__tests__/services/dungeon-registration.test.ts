@@ -427,15 +427,10 @@ describe("scheduled group participant reservations", () => {
     mockDb.heroItem.findMany.mockResolvedValue([] as never)
     mockDb.bazarListing.findMany.mockResolvedValue([] as never)
     mockDb.$queryRaw.mockResolvedValue([{ id: "group-1" }] as never)
-    mockDb.groupMember.findMany
-      .mockResolvedValueOnce([
-        { hero: groupHero("hero-leader") },
-        { hero: groupHero("hero-member") },
-      ] as never)
-      .mockResolvedValueOnce([
-        { heroId: "hero-leader" },
-        { heroId: "hero-member" },
-      ] as never)
+    mockDb.groupMember.findMany.mockResolvedValue([
+      { heroId: "hero-leader" },
+      { heroId: "hero-member" },
+    ] as never)
     mockDb.clanGroup.findUnique.mockResolvedValue({ id: "group-1", clanId: null } as never)
     mockDb.heroAdventure.findFirst.mockResolvedValue(null as never)
     mockDb.dungeonRun.findFirst.mockResolvedValue(null as never)
