@@ -3,6 +3,7 @@ import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
 import { DUNGEON_SCHEDULE_TIMES, getNextScheduledTime } from "@/lib/dungeon-schedule"
+import { getIndividualDungeonRewards } from "@/lib/dungeon-run-rewards"
 
 export async function GET() {
   const session = await auth()
@@ -23,7 +24,11 @@ export async function GET() {
       ],
     },
     orderBy: { createdAt: "desc" },
-    include: { dungeon: true },
+    include: {
+      dungeon: true,
+      participants: { select: { heroId: true } },
+      postProcessing: { select: { payload: true } },
+    },
   })
 
   if (!lastRun) {
@@ -51,15 +56,25 @@ export async function GET() {
     })
   }
 
+  const rewards = getIndividualDungeonRewards(lastRun, hero.id)
+  const isGroupRun = lastRun.groupId != null || (lastRun.participants?.length ?? 0) > 1
+  const rawLoot = Array.isArray(lastRun.loot)
+    ? lastRun.loot as Array<{ heroId?: string; itemId: number; qty: number }>
+    : []
+  const personalLoot = rawLoot.filter(loot =>
+    loot.heroId ? loot.heroId === hero.id : !isGroupRun && lastRun.heroId === hero.id
+  )
+
   return NextResponse.json({
     status: lastRun.status,
     runId: lastRun.id,
     result: lastRun.result ?? (lastRun.status === 'failed' ? 'execution_failed' : null),
     dungeon: lastRun.dungeon.name,
     levelsCleared: lastRun.levelsCleared,
-    epGained: lastRun.epGained,
-    goldGained: lastRun.goldGained,
-    fameGained: lastRun.fameGained,
-    loot: lastRun.loot,
+    epGained: rewards?.epGained ?? null,
+    goldGained: rewards?.goldGained ?? null,
+    fameGained: rewards?.fameGained ?? null,
+    rewardsAvailable: rewards !== null,
+    loot: personalLoot,
   })
 }
