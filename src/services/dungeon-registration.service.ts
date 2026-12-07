@@ -196,7 +196,7 @@ export async function processInstantDungeon(params: InstantRunParams): Promise<{
     itemMap = await loadLootItemMap(result)
     const settlement = await db.$transaction(async tx =>
       persistRunResult(tx, {
-        runId, result, heroesData, totalHeroes,
+        runId, result, heroesData, totalHeroes, isGroup,
         dungeon: { id: dungeon.id, name: dungeon.name, slug: dungeon.slug },
         clanMemberRec,
       })
