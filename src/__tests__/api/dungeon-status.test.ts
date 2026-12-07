@@ -47,7 +47,11 @@ describe('GET /api/dungeon/status', () => {
         ],
       },
       orderBy: { createdAt: 'desc' },
-      include: { dungeon: true },
+      include: expect.objectContaining({
+        dungeon: true,
+        participants: { select: { heroId: true } },
+        postProcessing: { select: { payload: true } },
+      }),
     }))
     expect(data).toEqual(expect.objectContaining({
       status: 'registered',
@@ -116,6 +120,10 @@ describe('GET /api/dungeon/status', () => {
       id: 'run-failed',
       status: 'failed',
       result: null,
+      groupId: null,
+      heroId: 'hero-1',
+      participants: [],
+      postProcessing: null,
       dungeon: { id: 4, name: 'Crypt' },
     })
     const { GET } = await import('@/app/api/dungeon/status/route')
@@ -129,18 +137,26 @@ describe('GET /api/dungeon/status', () => {
     }))
   })
 
-
-  it('exposes the settled group result to a non-leader participant', async () => {
+  it('returns only the active participant reward share and their loot for a group run', async () => {
     ;(mockDb.dungeonRun.findFirst as Mock).mockResolvedValue({
       id: 'run-group-done',
       heroId: 'hero-leader',
+      groupId: 'group-1',
       status: 'done',
       result: 'victory',
       levelsCleared: 3,
-      epGained: 120,
-      goldGained: 75,
-      fameGained: 12,
-      loot: [{ itemId: 9, qty: 1, heroId: 'hero-2' }],
+      epGained: 240,
+      goldGained: 90,
+      fameGained: 11,
+      loot: [
+        { itemId: 9, qty: 1, heroId: 'hero-1' },
+        { itemId: 10, qty: 2, heroId: 'hero-2' },
+      ],
+      participants: [{ heroId: 'hero-1' }, { heroId: 'hero-2' }],
+      postProcessing: { payload: { result: {
+        epGained: 240, goldGained: 90, fameGained: 11,
+        heroesFinalState: [{ id: 'hero-1' }, { id: 'hero-2' }],
+      } } },
       dungeon: { id: 4, name: 'Crypt' },
     })
     const { GET } = await import('@/app/api/dungeon/status/route')
@@ -148,14 +164,6 @@ describe('GET /api/dungeon/status', () => {
     const data = await response.json()
 
     expect(response.status).toBe(200)
-    expect(mockDb.dungeonRun.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: {
-        OR: [
-          { heroId: 'hero-1' },
-          { participants: { some: { heroId: 'hero-1' } } },
-        ],
-      },
-    }))
     expect(data).toEqual({
       status: 'done',
       runId: 'run-group-done',
@@ -163,10 +171,40 @@ describe('GET /api/dungeon/status', () => {
       dungeon: 'Crypt',
       levelsCleared: 3,
       epGained: 120,
-      goldGained: 75,
-      fameGained: 12,
-      loot: [{ itemId: 9, qty: 1, heroId: 'hero-2' }],
+      goldGained: 45,
+      fameGained: 6,
+      rewardsAvailable: true,
+      loot: [{ itemId: 9, qty: 1, heroId: 'hero-1' }],
     })
+  })
+
+  it('does not expose a legacy group total when individual settlement data is unavailable', async () => {
+    ;(mockDb.dungeonRun.findFirst as Mock).mockResolvedValue({
+      id: 'legacy-group-run',
+      heroId: 'hero-leader',
+      groupId: 'group-1',
+      status: 'done',
+      result: 'victory',
+      levelsCleared: 2,
+      epGained: 100,
+      goldGained: 50,
+      fameGained: 10,
+      loot: [{ itemId: 9, qty: 1, heroId: 'hero-1' }],
+      participants: [{ heroId: 'hero-1' }, { heroId: 'hero-2' }],
+      postProcessing: null,
+      dungeon: { id: 4, name: 'Crypt' },
+    })
+    const { GET } = await import('@/app/api/dungeon/status/route')
+    const response = await GET()
+    const data = await response.json()
+
+    expect(data).toEqual(expect.objectContaining({
+      epGained: null,
+      goldGained: null,
+      fameGained: null,
+      rewardsAvailable: false,
+      loot: [{ itemId: 9, qty: 1, heroId: 'hero-1' }],
+    }))
   })
 
   it('returns 401 when unauthenticated', async () => {
