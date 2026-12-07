@@ -123,7 +123,7 @@ async function processScheduledRun(run: any) {
 
     await db.$transaction(async (tx) =>
       persistRunResult(tx, {
-        runId: run.id, result, heroesData, totalHeroes,
+        runId: run.id, result, heroesData, totalHeroes, isGroup,
         dungeon: { id: dungeon.id, name: dungeon.name, slug: dungeon.slug },
         clanMemberRec,
       })
