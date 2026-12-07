@@ -53,6 +53,7 @@ describe("persistRunResult", () => {
       result,
       heroesData: heroesFinalState.map(hero => ({ id: hero.id }) as HeroData),
       totalHeroes: 3,
+      isGroup: true,
     })
 
     expect(tx.hero.findFirst).toHaveBeenCalledTimes(3)
@@ -136,6 +137,7 @@ describe("persistRunResult", () => {
       result,
       heroesData: [{ id: "hero-1" }, { id: "hero-2" }] as HeroData[],
       totalHeroes: 2,
+      isGroup: true,
     })
 
     expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
@@ -269,7 +271,7 @@ describe("persistRunResult", () => {
     } as unknown as RunResult
 
     const settlement = await persistRunResult(tx as unknown as Parameters<typeof persistRunResult>[0], {
-      runId: "run-level-up", result, heroesData: [{ id: "hero-1" } as HeroData], totalHeroes: 1,
+      runId: "run-level-up", result, heroesData: [{ id: "hero-1" } as HeroData], totalHeroes: 1, isGroup: false,
     })
 
     expect(settlement.levelUps).toEqual([{
@@ -384,6 +386,7 @@ describe("persistRunResult", () => {
       result,
       heroesData: heroes,
       totalHeroes: heroes.length,
+      isGroup: true,
     })
 
     expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
@@ -531,6 +534,7 @@ describe("persistRunResult", () => {
       result,
       heroesData: heroes,
       totalHeroes: heroes.length,
+      isGroup: true,
     })
 
     const expectedInventory = result.loot.flatMap(drop =>
@@ -576,6 +580,7 @@ describe("persistRunResult", () => {
       result,
       heroesData: [{ id: "hero-1" } as HeroData],
       totalHeroes: 1,
+      isGroup: false,
       dungeon: { id: 1, name: "Crypt", slug: "crypt" },
     })).rejects.toThrow("DUNGEON_RUN_ALREADY_FINALIZED")
 
