@@ -2005,4 +2005,95 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(heroAttack?.damageBreakdown?.[0]?.value).toBeGreaterThan(0)
   })
 
+
+  it('compares the production dragon boss against a two-support final-stage composition', async () => {
+    const mountainSeed = LATE_GAME_DUNGEON_SEEDS.find(candidate => candidate.slug === 'montana-dragon')
+    expect(mountainSeed).toBeDefined()
+    const baselineDungeon = buildCanonicalProductionDungeon(mountainSeed!)
+    const supportedDungeon = structuredClone(baselineDungeon)
+    const finalStage = supportedDungeon.levels[2]
+    const darkKnightSeed = ENEMY_BY_ID.get(12)
+    const iceElementalSeed = ENEMY_BY_ID.get(13)
+    expect(darkKnightSeed).toBeDefined()
+    expect(iceElementalSeed).toBeDefined()
+    finalStage.enemies.push(
+      buildCanonicalEnemy(darkKnightSeed!),
+      buildCanonicalEnemy(iceElementalSeed!),
+    )
+
+    const compositions = [
+      ['guerrero', 'clerigo', 'mago', 'arquero'],
+      ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'],
+      ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'],
+    ] as const
+    const seeds = [11, 29, 47, 83, 101]
+    const diagnostics = []
+
+    for (const classSlugs of compositions) {
+      const party = await Promise.all(classSlugs.map(async (classSlug, index) => {
+        const heroClass = HERO_CLASS_SEEDS.find(candidate => candidate.slug === classSlug)
+        if (!heroClass) throw new Error(`Missing canonical hero class ${classSlug}`)
+        const freePoints = 15 * 5
+        const primaryPoints = Math.floor(freePoints * 0.7)
+        return (await buildCanonicalHero(heroClass, index + 1, {
+          level: 15,
+          skillSlugs: CLASS_PROGRESSION_SKILL_PATHS[heroClass.slug],
+          itemSlugs: CLASS_PROGRESSION_ITEM_LOADOUTS[heroClass.slug],
+          attributeAllocation: {
+            [heroClass.primaryAttr]: primaryPoints,
+            [heroClass.secondaryAttr]: freePoints - primaryPoints,
+          },
+          goldBudget: diagnosticGoldBudget(15),
+        })).hero
+      }))
+
+      const measure = async (dungeon: DungeonData) => {
+        const runs = []
+        for (const seed of seeds) {
+          const result = await runDungeon(structuredClone(party), structuredClone(dungeon), {
+            random: createSeededRandom(seed),
+          })
+          const actions = result.levelReports
+            .flatMap(floor => floor.rounds.flatMap(round => round.actions))
+          const bossActions = actions.filter(action => action.actorName === 'Dragón Joven')
+          runs.push({
+            seed,
+            victory: result.victory,
+            totalRounds: result.totalRounds,
+            bossActions: bossActions.length,
+            bossBreathCasts: bossActions.filter(action => action.skillName === 'Aliento de Dragón').length,
+            deaths: result.heroesFinalState.filter(hero => hero.hp <= 0).length,
+            bossStageRounds: result.levelReports.find(floor => floor.levelNumber === 3)?.rounds.length ?? 0,
+          })
+        }
+        return {
+          wins: runs.filter(run => run.victory).length,
+          averageRounds: runs.reduce((sum, run) => sum + run.totalRounds, 0) / runs.length,
+          averageBossActions: runs.reduce((sum, run) => sum + run.bossActions, 0) / runs.length,
+          averageBreathCasts: runs.reduce((sum, run) => sum + run.bossBreathCasts, 0) / runs.length,
+          averageDeaths: runs.reduce((sum, run) => sum + run.deaths, 0) / runs.length,
+          runs,
+        }
+      }
+
+      const baseline = await measure(baselineDungeon)
+      const withSupports = await measure(supportedDungeon)
+      diagnostics.push({
+        partySize: party.length,
+        composition: classSlugs,
+        baseline,
+        withDarkKnightAndIceElemental: withSupports,
+      })
+    }
+
+    expect(finalStage.enemies).toHaveLength(3)
+    expect(finalStage.enemies.some(enemy => enemy.name === 'Dragón Joven' && enemy.isBoss)).toBe(true)
+    expect(diagnostics).toHaveLength(compositions.length)
+    expect(diagnostics.every(entry =>
+      entry.baseline.runs.length === seeds.length &&
+      entry.withDarkKnightAndIceElemental.runs.length === seeds.length
+    )).toBe(true)
+    process.stdout.write(`[wodos-dragon-support-composition-diagnostic] ${JSON.stringify(diagnostics)}\\n`)
+  })
+
 })
