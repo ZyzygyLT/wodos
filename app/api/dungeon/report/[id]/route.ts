@@ -47,7 +47,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     // the expedition participant snapshot. Restore that historical roster
     // before falling back to the legacy clan-group relation.
     const groupMembers = await db.groupMember.findMany({
-      where: { groupId: run.groupId },
+      where: { groupId: run.groupId, joinedAt: { lte: run.createdAt } },
       orderBy: { joinedAt: "asc" },
       include: { hero: { select: { id: true, name: true } } },
     })
@@ -63,8 +63,14 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
       const group = await db.clanGroup.findUnique({
         where: { id: run.groupId },
         include: {
-          members: { include: { hero: { select: { id: true, name: true } } } },
-          groupMembers: { include: { hero: { select: { id: true, name: true } } } },
+          members: {
+            where: { joinedAt: { lte: run.createdAt } },
+            include: { hero: { select: { id: true, name: true } } },
+          },
+          groupMembers: {
+            where: { joinedAt: { lte: run.createdAt } },
+            include: { hero: { select: { id: true, name: true } } },
+          },
         },
       })
       if (group) {
