@@ -2006,21 +2006,22 @@ describe('production late-game dungeon balance diagnostics', () => {
   })
 
 
-  it('compares the production dragon boss against a two-support final-stage composition', async () => {
+
+  it('compares single-support and two-support production dragon boss encounters', async () => {
     const mountainSeed = LATE_GAME_DUNGEON_SEEDS.find(candidate => candidate.slug === 'montana-dragon')
     expect(mountainSeed).toBeDefined()
     const baselineDungeon = buildCanonicalProductionDungeon(mountainSeed!)
-    const supportedDungeon = structuredClone(baselineDungeon)
-    const finalStage = supportedDungeon.levels[2]
     const darkKnightSeed = ENEMY_BY_ID.get(12)
     const iceElementalSeed = ENEMY_BY_ID.get(13)
     expect(darkKnightSeed).toBeDefined()
     expect(iceElementalSeed).toBeDefined()
-    finalStage.enemies.push(
-      buildCanonicalEnemy(darkKnightSeed!),
-      buildCanonicalEnemy(iceElementalSeed!),
-    )
 
+    const variants = [
+      { label: 'dragon-alone', supports: [] as EnemyData[] },
+      { label: 'dragon-with-dark-knight', supports: [buildCanonicalEnemy(darkKnightSeed!)] },
+      { label: 'dragon-with-ice-elemental', supports: [buildCanonicalEnemy(iceElementalSeed!)] },
+      { label: 'dragon-with-both-supports', supports: [buildCanonicalEnemy(darkKnightSeed!), buildCanonicalEnemy(iceElementalSeed!)] },
+    ]
     const compositions = [
       ['guerrero', 'clerigo', 'mago', 'arquero'],
       ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'],
@@ -2047,7 +2048,9 @@ describe('production late-game dungeon balance diagnostics', () => {
         })).hero
       }))
 
-      const measure = async (dungeon: DungeonData) => {
+      for (const variant of variants) {
+        const dungeon = structuredClone(baselineDungeon)
+        dungeon.levels[2].enemies.push(...structuredClone(variant.supports))
         const runs = []
         for (const seed of seeds) {
           const result = await runDungeon(structuredClone(party), structuredClone(dungeon), {
@@ -2066,33 +2069,22 @@ describe('production late-game dungeon balance diagnostics', () => {
             bossStageRounds: result.levelReports.find(floor => floor.levelNumber === 3)?.rounds.length ?? 0,
           })
         }
-        return {
+        diagnostics.push({
+          partySize: party.length,
+          composition: classSlugs,
+          variant: variant.label,
           wins: runs.filter(run => run.victory).length,
           averageRounds: runs.reduce((sum, run) => sum + run.totalRounds, 0) / runs.length,
           averageBossActions: runs.reduce((sum, run) => sum + run.bossActions, 0) / runs.length,
           averageBreathCasts: runs.reduce((sum, run) => sum + run.bossBreathCasts, 0) / runs.length,
           averageDeaths: runs.reduce((sum, run) => sum + run.deaths, 0) / runs.length,
           runs,
-        }
+        })
       }
-
-      const baseline = await measure(baselineDungeon)
-      const withSupports = await measure(supportedDungeon)
-      diagnostics.push({
-        partySize: party.length,
-        composition: classSlugs,
-        baseline,
-        withDarkKnightAndIceElemental: withSupports,
-      })
     }
 
-    expect(finalStage.enemies).toHaveLength(3)
-    expect(finalStage.enemies.some(enemy => enemy.name === 'Dragón Joven' && enemy.isBoss)).toBe(true)
-    expect(diagnostics).toHaveLength(compositions.length)
-    expect(diagnostics.every(entry =>
-      entry.baseline.runs.length === seeds.length &&
-      entry.withDarkKnightAndIceElemental.runs.length === seeds.length
-    )).toBe(true)
+    expect(diagnostics).toHaveLength(compositions.length * variants.length)
+    expect(diagnostics.every(entry => entry.runs.length === seeds.length)).toBe(true)
     process.stdout.write(`[wodos-dragon-support-composition-diagnostic] ${JSON.stringify(diagnostics)}\\n`)
   })
 
