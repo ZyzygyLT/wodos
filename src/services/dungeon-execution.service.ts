@@ -16,6 +16,7 @@ interface PersistParams {
   result: RunResult
   heroesData: HeroData[]
   totalHeroes: number
+  isGroup?: boolean
   dungeon?: { id: number; name: string; slug: string }
   clanMemberRec?: { clanId: string; clan: { upgrades: { upgradeId: string; tier: number }[] } } | null
 }
@@ -80,7 +81,7 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
   }
 
   if (result.loot && result.loot.length > 0) {
-    await persistLootToHeroes(tx, result)
+    await persistLootToHeroes(tx, result, params.isGroup ?? false)
   }
 
   if (params.dungeon) {
@@ -102,10 +103,12 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
   return { levelUps }
 }
 
-async function persistLootToHeroes(tx: any, result: RunResult) {
+async function persistLootToHeroes(tx: any, result: RunResult, isGroup: boolean) {
   const lootByHero = new Map<string, Array<{ itemId: number; qty: number }>>()
   for (const l of result.loot) {
-    const hId = (l as any).heroId ?? result.heroesFinalState[0]?.id
+    // Unassigned legacy loot may fall back to the sole hero in a solo run,
+    // but must never be attributed to the leader in a group expedition.
+    const hId = l.heroId ?? (!isGroup ? result.heroesFinalState[0]?.id : undefined)
     if (!hId) continue
     if (!lootByHero.has(hId)) lootByHero.set(hId, [])
     lootByHero.get(hId)!.push({ itemId: l.itemId, qty: l.qty })
