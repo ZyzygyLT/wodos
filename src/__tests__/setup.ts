@@ -80,6 +80,7 @@ vi.mock('@/auth', () => ({
 // ─── Mock notifications (fire-and-forget, no-op) ──────────────────────────────
 vi.mock('@/lib/notifications/emitter', () => ({
   notify: vi.fn(() => Promise.resolve()),
+  sendNotificationPush: vi.fn(() => Promise.resolve()),
 }))
 
 // ─── Mock analytics ────────────────────────────────────────────────────────────
