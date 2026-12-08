@@ -1396,7 +1396,8 @@ describe('production late-game dungeon balance diagnostics', () => {
         const heroClass = HERO_CLASS_SEEDS.find(candidate => candidate.slug === classSlug)
         if (!heroClass) throw new Error(`Missing canonical hero class ${classSlug}`)
         const freePoints = level * 5
-        const primaryPoints = Math.floor(freePoints * 0.7)        return buildCanonicalHero(heroClass, index + 1, {
+        const primaryPoints = Math.floor(freePoints * 0.7)
+        return buildCanonicalHero(heroClass, index + 1, {
           level,
           skillSlugs: CLASS_PROGRESSION_SKILL_PATHS[heroClass.slug].slice(0, level >= 15 ? 2 : 1),
           itemSlugs: CLASS_PROGRESSION_ITEM_LOADOUTS[heroClass.slug],
