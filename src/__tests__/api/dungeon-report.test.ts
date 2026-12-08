@@ -223,6 +223,30 @@ describe("GET /api/dungeon/report/[id]", () => {
     expect(mockDb.clanGroup.findUnique).not.toHaveBeenCalled()
   })
 
+  it("restores the historical roster when the run owner opens a legacy group report", async () => {
+    ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "hero-leader", name: "Leader" }])
+    mockRun({ participants: [], postProcessing: null })
+    ;(mockDb.groupMember.findMany as Mock).mockResolvedValue([
+      { joinedAt: new Date("2025-12-01T00:00:00.000Z"), hero: { id: "hero-leader", name: "Leader" } },
+      { joinedAt: new Date("2025-12-15T00:00:00.000Z"), hero: { id: "hero-member", name: "Former member" } },
+    ])
+
+    const { GET } = await import("@/app/api/dungeon/report/[id]/route")
+    const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
+      params: Promise.resolve({ id: RUN_ID }),
+    })
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data.participants).toEqual([
+      { heroId: "hero-leader", name: "Leader" },
+      { heroId: "hero-member", name: "Former member" },
+    ])
+    expect(data.groupRun).toBe(true)
+    expect(data.totalHeroes).toBe(2)
+    expect(mockDb.groupMember.findMany).toHaveBeenCalled()
+  })
+
   it("does not grant legacy report access to a member who joined after the expedition", async () => {
     ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "late-member", name: "Late member" }])
     mockRun({ participants: [], postProcessing: null })
