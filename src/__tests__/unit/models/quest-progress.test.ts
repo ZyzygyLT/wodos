@@ -16,6 +16,7 @@ const mockDb = {
   item: { findMany: vi.fn() },
   heroItem: { createMany: vi.fn() },
   quest: { findUnique: vi.fn() },
+  notification: { create: vi.fn() },
   dungeonRunRewardGrant: { create: vi.fn() },
   faction: { findUnique: vi.fn() },
   factionRepGrant: { create: vi.fn() },
@@ -39,7 +40,7 @@ vi.mock('@/lib/level-up', () => ({
   publishLevelUpEffects: (...args: Parameters<typeof mockPublishLevelUpEffects>) =>
     mockPublishLevelUpEffects(...args),
 }))
-vi.mock('@/lib/notifications/emitter', () => ({ notify: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('@/lib/notifications/emitter', () => ({ sendNotificationPush: vi.fn().mockResolvedValue(undefined) }))
 const mockAdjustRepInTransaction = vi.fn().mockResolvedValue(null)
 const mockPublishFactionRepEffects = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/services/faction.service', () => ({
