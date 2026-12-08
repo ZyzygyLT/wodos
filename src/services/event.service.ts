@@ -1,5 +1,5 @@
 import db from "@/lib/db"
-import { notify } from "@/lib/notifications/emitter"
+import { sendNotificationPush } from "@/lib/notifications/emitter"
 
 export type EventType = "xp_boost" | "gold_boost" | "dungeon_challenge" | "pvp_tournament" | "crafting_spree" | "boss_hunt"
 
@@ -175,56 +175,55 @@ export async function trackHeroEventProgress(
   })
 
   for (const event of activeEvents) {
-    let completedNow = false
+    let notice: { title: string; body: string; data: { eventId: string; url: string } } | null = null
     try {
-      if (sourceRunId) {
-        await db.$transaction(async tx => {
+      await db.$transaction(async tx => {
+        if (sourceRunId) {
           // The unique reward-grant key makes a replay of this run a no-op.
           await tx.dungeonRunRewardGrant.create({
             data: { runId: sourceRunId, heroId, kind: `event_progress:${event.id}:${eventType}` },
           })
-          const participation = await tx.heroEventParticipation.upsert({
-            where: { heroId_eventId: { heroId, eventId: event.id } },
-            update: { progress: { increment: amount } },
-            create: { heroId, eventId: event.id, progress: amount, target: getTargetForType(event.type) },
-          })
-          if (participation.progress >= participation.target && !participation.completed) {
-            await tx.heroEventParticipation.update({
-              where: { heroId_eventId: { heroId, eventId: event.id } },
-              data: { completed: true },
-            })
-            completedNow = true
-          }
-        })
-      } else {
-        const participation = await db.heroEventParticipation.upsert({
+        }
+
+        const participation = await tx.heroEventParticipation.upsert({
           where: { heroId_eventId: { heroId, eventId: event.id } },
           update: { progress: { increment: amount } },
           create: { heroId, eventId: event.id, progress: amount, target: getTargetForType(event.type) },
         })
         if (participation.progress >= participation.target && !participation.completed) {
-          await db.heroEventParticipation.update({
-            where: { heroId_eventId: { heroId, eventId: event.id } },
+          const completed = await tx.heroEventParticipation.updateMany({
+            where: { heroId, eventId: event.id, completed: false },
             data: { completed: true },
           })
-          completedNow = true
+          if (completed.count === 1) {
+            const eventNotice = {
+              title: "¡Evento completado!",
+              body: `Completaste "${event.name}". Reclamá tu recompensa.`,
+              data: { eventId: event.id, url: "/events" },
+            }
+            await tx.notification.create({
+              data: {
+                heroId,
+                type: "event",
+                ...eventNotice,
+                dedupeKey: `weekly_event_complete:${event.id}:${heroId}`,
+              },
+            })
+            notice = eventNotice
+          }
         }
-      }
+      })
     } catch (error) {
-      if (sourceRunId && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+        // Either this run was already applied or the completion notice already exists.
         continue
       }
       throw error
     }
 
-    if (completedNow) {
-      await notify({
-        heroId,
-        type: "event",
-        title: "¡Evento completado!",
-        body: `Completaste "${event.name}". Reclamá tu recompensa.`,
-        data: { eventId: event.id, url: "/events" },
-      })
+    if (notice) {
+      // The in-app notice is already durable; push delivery is best-effort.
+      await sendNotificationPush({ heroId, ...notice })
     }
   }
 }
