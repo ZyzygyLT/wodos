@@ -1,7 +1,7 @@
 import db from '@/lib/db'
 import { splitIntegerReward } from '@/lib/reward-distribution'
 import type { RunResult, HeroData } from '@/lib/combat-engine/dungeon-runner'
-import { applyLevelUpInTransaction, publishLevelUpEffects, type LevelUpResult } from '@/lib/level-up'
+import { applyLevelUpInTransaction, publishLevelUpEffectsDurably, type LevelUpResult } from '@/lib/level-up'
 import { grantMaterialDrops } from '@/lib/craft/material-drops'
 import { updateQuestProgress } from '@/lib/quests/progress'
 import { checkAchievements } from '@/lib/achievements/checker'
@@ -369,7 +369,11 @@ async function runPostRunEffect(
 
 async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext, failures: string[]) {
   const { result, dungeon, runId, kills, bossKills, epShare, goldShare, levelUp } = ctx
-  if (levelUp) publishLevelUpEffects(heroId, levelUp, runId)
+  if (levelUp) {
+    await runPostRunEffect(failures, 'level-up effects', heroId, () =>
+      publishLevelUpEffectsDurably(heroId, levelUp, runId)
+    )
+  }
 
   await runPostRunEffect(failures, 'material drops', heroId, () =>
     grantMaterialDrops(heroId, dungeon.id, runId)
