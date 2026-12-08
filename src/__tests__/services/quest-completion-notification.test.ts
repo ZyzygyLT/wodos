@@ -76,6 +76,22 @@ describe("quest completion notification durability", () => {
     }))
   })
   it("persists a notification when a quest is completed manually", async () => {
+    mockDb.heroQuest.findUnique
+      .mockResolvedValueOnce({ id: "hero-quest-1" })
+      .mockResolvedValueOnce({
+        id: "hero-quest-1",
+        status: "active",
+        progress: { objective: 1 },
+        quest: {
+          id: "quest-1",
+          name: "The Crypt",
+          type: "main",
+          objectives: [{ id: "objective", type: "dungeon_complete", required: 1 }],
+          rewards: { ep: 10, gold: 5 },
+          chainNext: null,
+        },
+      })
+
     await completeQuestManually("hero-1", "quest-1")
 
     expect(mockDb.notification.create).toHaveBeenCalledWith({
