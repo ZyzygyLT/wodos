@@ -146,6 +146,7 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
           result,
           heroIds: result.heroesFinalState.map(hero => hero.id),
           rewardShares,
+          analyticsTimestamp: new Date().toISOString(),
           totalHeroes: params.totalHeroes,
           dungeon: params.dungeon,
           clanMemberRec: params.clanMemberRec ?? null,
@@ -185,6 +186,7 @@ interface PostRunParams {
   result: RunResult
   heroesData: HeroData[]
   rewardShares?: DungeonRewardShare[]
+  analyticsTimestamp?: string
   totalHeroes: number
   dungeon: { id: number; name: string; slug: string }
   runId: string
@@ -196,6 +198,7 @@ interface PersistedPostRunPayload {
   result: RunResult
   heroIds: string[]
   rewardShares?: DungeonRewardShare[]
+  analyticsTimestamp?: string
   totalHeroes: number
   dungeon: { id: number; name: string; slug: string }
   clanMemberRec: PostRunParams["clanMemberRec"]
@@ -238,6 +241,7 @@ export async function processDungeonRunPostProcessing(runId: string): Promise<bo
       result: payload.result,
       heroesData: payload.heroIds.map(id => ({ id } as HeroData)),
       rewardShares: payload.rewardShares,
+      analyticsTimestamp: payload.analyticsTimestamp,
       totalHeroes: payload.totalHeroes,
       dungeon: payload.dungeon,
       runId,
@@ -466,15 +470,29 @@ async function sendNotificationForHero(heroId: string, result: RunResult, dungeo
   })
 }
 
-async function trackAnalytics(result: RunResult, heroesData: HeroData[], dungeon: { id: number; name: string; slug: string }, runId: string) {
+async function trackAnalytics(
+  result: RunResult,
+  heroesData: HeroData[],
+  dungeon: { id: number; name: string; slug: string },
+  runId: string,
+  analyticsTimestamp?: string,
+) {
   try {
     const firstHero = heroesData[0]
+    if (!firstHero) return
     trackDungeonCompleted(firstHero.id, {
       dungeonName: dungeon.name,
       victory: result.victory,
       epGained: result.epGained,
       goldGained: result.goldGained,
       lootCount: (result.loot as any[])?.length ?? 0,
+      runId,
+    }, {
+      // PostHog deduplicates retries by event UUID, distinct ID, event name and timestamp.
+      // Keep the settlement timestamp in the durable payload so retries across midnight
+      // retain the same event identity.
+      uuid: runId,
+      timestamp: new Date(analyticsTimestamp ?? Date.now()),
     })
   } catch (e) {
     logger.error('dungeon-service', 'Error en analytics', e)
