@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
-import { getParticipantDungeonRewards } from "@/lib/dungeon-run-rewards"
+import { getIndividualDungeonRewards } from "@/lib/dungeon-run-rewards"
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -148,7 +148,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
 
   const participantRewards = respParticipants.map(participant => ({
     ...participant,
-    rewards: getParticipantDungeonRewards(run).find(entry => entry.heroId === participant.heroId)?.rewards ?? null,
+    rewards: getIndividualDungeonRewards(run, participant.heroId),
   }))
 
   return NextResponse.json({
