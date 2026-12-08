@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mockDb } from "@/__tests__/setup"
+
+vi.unmock("@/lib/quests/progress")
+vi.mock("@/lib/level-up", () => ({
+  applyLevelUpInTransaction: vi.fn(async () => ({ leveledUp: false })),
+  publishLevelUpEffects: vi.fn(),
+}))
+vi.mock("@/services/faction.service", () => ({
+  adjustRepInTransaction: vi.fn(async () => null),
+  publishFactionRepEffects: vi.fn(),
+}))
+vi.mock("@/lib/analytics/events", () => ({ trackQuestCompleted: vi.fn() }))
+vi.mock("@/lib/logger", () => ({ default: { error: vi.fn() } }))
+
+const { updateQuestProgress } = await import("@/lib/quests/progress")
+const { sendNotificationPush } = await import("@/lib/notifications/emitter")
+
+describe("quest completion notification durability", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockDb.heroQuest.findMany.mockResolvedValue([{
+      id: "hero-quest-1",
+      status: "active",
+      progress: { objective: 0 },
+      quest: {
+        id: "quest-1",
+        name: "The Crypt",
+        type: "main",
+        objectives: [{ id: "objective", type: "dungeon_complete", required: 1 }],
+        rewards: { ep: 10, gold: 5 },
+        chainNext: null,
+      },
+    }])
+    mockDb.heroQuest.findUnique.mockResolvedValue({
+      id: "hero-quest-1",
+      status: "active",
+      progress: { objective: 0 },
+      quest: {
+        id: "quest-1",
+        name: "The Crypt",
+        type: "main",
+        objectives: [{ id: "objective", type: "dungeon_complete", required: 1 }],
+        rewards: { ep: 10, gold: 5 },
+        chainNext: null,
+      },
+    })
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.hero.update.mockResolvedValue({})
+    mockDb.hero.findFirst.mockResolvedValue({ userId: "user-1" })
+    mockDb.dungeonRunRewardGrant.create.mockResolvedValue({})
+    mockDb.notification.create.mockResolvedValue({})
+    mockDb.$queryRaw.mockResolvedValue([])
+  })
+
+  it("persists the in-app notification in the same transaction as quest rewards", async () => {
+    await updateQuestProgress("hero-1", {
+      type: "dungeon_complete",
+      dungeonSlug: "crypt",
+      sourceRunId: "run-quest-notice",
+    })
+
+    expect(mockDb.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        heroId: "hero-1",
+        type: "quest_complete",
+        title: "¡Quest completada!",
+        body: "The Crypt — +10 EP, +5 oro",
+        dedupeKey: expect.stringMatching(/^quest_complete:hero-quest-1:/),
+      }),
+    })
+    expect(sendNotificationPush).toHaveBeenCalledWith(expect.objectContaining({
+      heroId: "hero-1",
+      title: "¡Quest completada!",
+      body: "The Crypt — +10 EP, +5 oro",
+    }))
+  })
+})
