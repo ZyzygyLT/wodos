@@ -11,6 +11,54 @@ import logger from "@/lib/logger"
 import { trackHeroEventProgress } from '@/services/event.service'
 import { adjustRep } from '@/services/faction.service'
 
+interface DungeonRewardShare {
+  heroId: string
+  epGained: number
+  goldGained: number
+  fameGained: number
+}
+
+function createDungeonRewardShares(result: RunResult): DungeonRewardShare[] {
+  const finalStates = result.heroesFinalState
+  const heroIds = finalStates.map(hero => hero.id)
+  if (
+    heroIds.length === 0 ||
+    heroIds.some(id => typeof id !== "string" || id.length === 0) ||
+    new Set(heroIds).size !== heroIds.length
+  ) {
+    throw new Error("DUNGEON_PARTICIPANT_ROSTER_INVALID")
+  }
+
+  const epShares = splitIntegerReward(result.epGained, heroIds.length)
+  const goldShares = splitIntegerReward(result.goldGained, heroIds.length)
+  const fameShares = splitIntegerReward(result.fameGained, heroIds.length)
+  return finalStates.map((hero, index) => ({
+    heroId: hero.id,
+    epGained: epShares[index],
+    goldGained: goldShares[index],
+    fameGained: fameShares[index],
+  }))
+}
+
+function validateRewardShares(
+  result: RunResult,
+  rewardShares: DungeonRewardShare[],
+): DungeonRewardShare[] {
+  const finalIds = result.heroesFinalState.map(hero => hero.id)
+  if (
+    rewardShares.length !== finalIds.length ||
+    rewardShares.some((share, index) =>
+      share.heroId !== finalIds[index] ||
+      !Number.isSafeInteger(share.epGained) || share.epGained < 0 ||
+      !Number.isSafeInteger(share.goldGained) || share.goldGained < 0 ||
+      !Number.isSafeInteger(share.fameGained) || share.fameGained < 0
+    )
+  ) {
+    throw new Error("DUNGEON_REWARD_SHARES_INVALID")
+  }
+  return rewardShares
+}
+
 interface PersistParams {
   runId: string
   result: RunResult
@@ -23,6 +71,16 @@ interface PersistParams {
 
 export async function persistRunResult(tx: Parameters<Parameters<typeof db.$transaction>[0]>[0], params: PersistParams) {
   const { runId, result, heroesData } = params
+  const heroDataById = new Map(heroesData.map(hero => [hero.id, hero]))
+  const finalHeroIds = result.heroesFinalState.map(hero => hero.id)
+  if (
+    heroDataById.size !== heroesData.length ||
+    heroDataById.size !== finalHeroIds.length ||
+    finalHeroIds.some(id => !heroDataById.has(id))
+  ) {
+    throw new Error("DUNGEON_PARTICIPANT_ROSTER_MISMATCH")
+  }
+  const rewardShares = createDungeonRewardShares(result)
 
   const finalized = await tx.dungeonRun.updateMany({
     where: { id: runId, status: 'running' },
@@ -57,19 +115,15 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
     if (consumed.count !== consumedIds.length) throw new Error('DUNGEON_CONSUMABLE_INVENTORY_MISMATCH')
   }
 
-  const fameShares = splitIntegerReward(result.fameGained, result.heroesFinalState.length)
-  const epShares = splitIntegerReward(result.epGained, result.heroesFinalState.length)
-  const goldShares = splitIntegerReward(result.goldGained, result.heroesFinalState.length)
   const levelUps: Array<{ heroId: string; result: LevelUpResult }> = []
   for (const [index, fs] of result.heroesFinalState.entries()) {
-    const hData = heroesData.find(h => h.id === fs.id)
-    if (!hData) continue
+    const share = rewardShares[index]
     await tx.hero.update({
       where: { id: fs.id },
       data: {
-        epTotal: { increment: epShares[index] },
-        gold: { increment: goldShares[index] },
-        fame: { increment: fameShares[index] },
+        epTotal: { increment: share.epGained },
+        gold: { increment: share.goldGained },
+        fame: { increment: share.fameGained },
         hpCurrent: fs.hp,
         mpCurrent: fs.mp,
         lastResourceRegenerationAt: new Date(),
@@ -91,6 +145,7 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
         payload: {
           result,
           heroIds: result.heroesFinalState.map(hero => hero.id),
+          rewardShares,
           totalHeroes: params.totalHeroes,
           dungeon: params.dungeon,
           clanMemberRec: params.clanMemberRec ?? null,
@@ -129,6 +184,7 @@ async function persistLootToHeroes(tx: any, result: RunResult, isGroup: boolean)
 interface PostRunParams {
   result: RunResult
   heroesData: HeroData[]
+  rewardShares?: DungeonRewardShare[]
   totalHeroes: number
   dungeon: { id: number; name: string; slug: string }
   runId: string
@@ -139,6 +195,7 @@ interface PostRunParams {
 interface PersistedPostRunPayload {
   result: RunResult
   heroIds: string[]
+  rewardShares?: DungeonRewardShare[]
   totalHeroes: number
   dungeon: { id: number; name: string; slug: string }
   clanMemberRec: PostRunParams["clanMemberRec"]
@@ -180,6 +237,7 @@ export async function processDungeonRunPostProcessing(runId: string): Promise<bo
     await processPostRun({
       result: payload.result,
       heroesData: payload.heroIds.map(id => ({ id } as HeroData)),
+      rewardShares: payload.rewardShares,
       totalHeroes: payload.totalHeroes,
       dungeon: payload.dungeon,
       runId,
@@ -236,6 +294,10 @@ export async function processPendingDungeonRunPostProcessing(limit = 20) {
 
 export async function processPostRun(params: PostRunParams) {
   const { result, heroesData, dungeon, runId, clanMemberRec, levelUps } = params
+  const rewardShares = validateRewardShares(
+    result,
+    params.rewardShares ?? createDungeonRewardShares(result),
+  )
   const failures: string[] = []
 
   // Death log entries identify the defeated unit via targetId (not actorId).
@@ -249,13 +311,12 @@ export async function processPostRun(params: PostRunParams) {
   const kills = enemyDeaths.length
   const bossKills = enemyDeaths.filter(entry => entry.isBoss === true).length
 
-  const epShares = splitIntegerReward(result.epGained, result.heroesFinalState.length)
-  const goldShares = splitIntegerReward(result.goldGained, result.heroesFinalState.length)
   for (const [index, fs] of result.heroesFinalState.entries()) {
+    const share = rewardShares[index]
     await processPostRunForHero(fs.id, {
       result, dungeon, runId, kills, bossKills,
-      epShare: epShares[index],
-      goldShare: goldShares[index],
+      epShare: share.epGained,
+      goldShare: share.goldGained,
       levelUp: levelUps.find(entry => entry.heroId === fs.id)?.result,
     }, failures)
   }

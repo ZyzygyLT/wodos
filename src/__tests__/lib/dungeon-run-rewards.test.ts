@@ -9,6 +9,10 @@ const postProcessing = {
       fameGained: 13,
       heroesFinalState: [{ id: "hero-a" }, { id: "hero-b" }],
     },
+    rewardShares: [
+      { heroId: "hero-a", epGained: 51, goldGained: 26, fameGained: 7 },
+      { heroId: "hero-b", epGained: 50, goldGained: 25, fameGained: 6 },
+    ],
   },
 }
 
@@ -38,6 +42,30 @@ describe("individual dungeon rewards", () => {
       { heroId: "hero-a", rewards: { epGained: 51, goldGained: 26, fameGained: 7 } },
       { heroId: "hero-b", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
     ])
+  })
+
+  it("reconstructs older durable payloads that predate persisted shares", () => {
+    const run = {
+      heroId: "hero-a",
+      groupId: "group-1",
+      epGained: 101,
+      goldGained: 51,
+      fameGained: 13,
+      participants: [{ heroId: "hero-a" }, { heroId: "hero-b" }],
+      postProcessing: {
+        payload: {
+          result: {
+            epGained: 101,
+            goldGained: 51,
+            fameGained: 13,
+            heroesFinalState: [{ id: "hero-a" }, { id: "hero-b" }],
+          },
+        },
+      },
+    }
+    expect(getIndividualDungeonRewards(run, "hero-a")).toEqual({
+      epGained: 51, goldGained: 26, fameGained: 7,
+    })
   })
 
   it("does not misattribute a legacy group total to a participant", () => {

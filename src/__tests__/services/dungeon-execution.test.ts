@@ -175,6 +175,43 @@ describe("persistRunResult", () => {
     ])
   })
 
+  it("rejects an incomplete participant roster before finalizing or granting rewards", async () => {
+    const updateMany = vi.fn(async () => ({ count: 1 }))
+    const heroUpdate = vi.fn()
+    const tx = {
+      dungeonRun: { updateMany },
+      hero: { update: heroUpdate },
+      heroItem: { deleteMany: vi.fn(), createMany: vi.fn() },
+    }
+    const result = {
+      victory: true,
+      levelsCleared: 1,
+      totalRounds: 1,
+      epGained: 10,
+      goldGained: 5,
+      fameGained: 2,
+      loot: [],
+      heroesFinalState: [
+        { id: "hero-1", hp: 80, mp: 10 },
+        { id: "hero-2", hp: 70, mp: 8 },
+      ],
+      consumedConsumables: [],
+      log: [],
+      levelReports: [],
+    } as unknown as RunResult
+
+    await expect(persistRunResult(tx as unknown as Parameters<typeof persistRunResult>[0], {
+      runId: "run-incomplete-roster",
+      result,
+      heroesData: [{ id: "hero-1" }] as HeroData[],
+      totalHeroes: 2,
+      isGroup: true,
+    })).rejects.toThrow("DUNGEON_PARTICIPANT_ROSTER_MISMATCH")
+
+    expect(updateMany).not.toHaveBeenCalled()
+    expect(heroUpdate).not.toHaveBeenCalled()
+  })
+
   it("does not assign unowned legacy loot to the first hero in a group expedition", async () => {
     const createMany = vi.fn(async () => ({ count: 0 }))
     const tx = {

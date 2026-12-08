@@ -53,6 +53,7 @@ describe("dungeon post-processing outbox", () => {
         runId: "run-outbox",
         payload: expect.objectContaining({
           heroIds: ["hero-1"],
+          rewardShares: [{ heroId: "hero-1", epGained: 0, goldGained: 0, fameGained: 0 }],
           dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
         }),
       }),
@@ -66,6 +67,7 @@ describe("dungeon post-processing outbox", () => {
         levelsCleared: 1, loot: [], heroesFinalState: [{ id: "hero-1", hp: 10, mp: 2 }],
       },
       heroIds: ["hero-1"],
+      rewardShares: [{ heroId: "hero-1", epGained: 0, goldGained: 0, fameGained: 0 }],
       totalHeroes: 1,
       dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
       clanMemberRec: null,
@@ -166,5 +168,43 @@ describe("dungeon post-processing outbox", () => {
     expect(trackHeroEventProgress).toHaveBeenCalledTimes(2)
     expect(adjustRep).toHaveBeenCalledTimes(4)
     expect(notify).toHaveBeenCalledTimes(2)
+  })
+
+  it("uses persisted individual reward shares instead of recalculating them", async () => {
+    const { updateQuestProgress } = await import("@/lib/quests/progress")
+    vi.mocked(updateQuestProgress).mockClear()
+
+    await processPostRun({
+      result: {
+        victory: true,
+        log: [],
+        epGained: 20,
+        goldGained: 10,
+        fameGained: 2,
+        levelsCleared: 1,
+        loot: [],
+        heroesFinalState: [
+          { id: "hero-1", hp: 80, mp: 10 },
+          { id: "hero-2", hp: 70, mp: 8 },
+        ],
+      } as unknown as RunResult,
+      heroesData: [{ id: "hero-1" }, { id: "hero-2" }] as HeroData[],
+      rewardShares: [
+        { heroId: "hero-1", epGained: 3, goldGained: 2, fameGained: 1 },
+        { heroId: "hero-2", epGained: 17, goldGained: 8, fameGained: 1 },
+      ],
+      totalHeroes: 2,
+      dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
+      runId: "run-persisted-shares",
+      levelUps: [],
+      clanMemberRec: null,
+    })
+
+    expect(updateQuestProgress).toHaveBeenCalledWith("hero-1", expect.objectContaining({
+      type: "ep_total", value: 3, sourceRunId: "run-persisted-shares",
+    }))
+    expect(updateQuestProgress).toHaveBeenCalledWith("hero-2", expect.objectContaining({
+      type: "ep_total", value: 17, sourceRunId: "run-persisted-shares",
+    }))
   })
 })

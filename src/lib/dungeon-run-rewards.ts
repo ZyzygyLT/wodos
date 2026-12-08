@@ -43,6 +43,17 @@ export function getIndividualDungeonRewards(
   const index = participantIds.indexOf(heroId)
 
   if (index >= 0 && participantIds.length > 0) {
+    if (Array.isArray(payload?.rewardShares)) {
+      const share = payload.rewardShares[index]
+      if (!isRecord(share) || share.heroId !== heroId) return null
+      const epGained = getSafeTotal(share.epGained)
+      const goldGained = getSafeTotal(share.goldGained)
+      const fameGained = getSafeTotal(share.fameGained)
+      if (epGained === null || goldGained === null || fameGained === null) return null
+      return { epGained, goldGained, fameGained }
+    }
+
+    // Compatibility for outbox records created before individual shares were persisted.
     const ep = getSafeTotal(result?.epGained)
     const gold = getSafeTotal(result?.goldGained)
     const fame = getSafeTotal(result?.fameGained)
