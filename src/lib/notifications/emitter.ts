@@ -11,6 +11,19 @@ type NotificationInput = {
   dedupeKey?: string
 }
 
+export async function sendNotificationPush(input: Pick<NotificationInput, "heroId" | "title" | "body" | "data">) {
+  try {
+    await sendPush({
+      heroId: input.heroId,
+      title: input.title,
+      body: input.body,
+      data: input.data,
+    })
+  } catch (error) {
+    logger.error("notifications", "Failed to send notification", error)
+  }
+}
+
 export async function notify(input: NotificationInput) {
   try {
     await db.notification.create({
@@ -28,10 +41,5 @@ export async function notify(input: NotificationInput) {
     throw error
   }
 
-  sendPush({
-    heroId: input.heroId,
-    title: input.title,
-    body: input.body,
-    data: input.data,
-  }).catch(e => logger.error("notifications", "Failed to send notification", e))
+  void sendNotificationPush(input)
 }
