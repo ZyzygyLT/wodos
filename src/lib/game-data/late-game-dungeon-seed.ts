@@ -45,7 +45,7 @@ export const LATE_GAME_DUNGEON_SEEDS = [
       levels: [
         { number: 1, locationName: 'Faldas de la Montaña', enemies: [{ id: 7, count: 2, pos: 'front' }], epReward: 40, goldReward: 140 },
         { number: 2, locationName: 'Cueva del Dragón', enemies: [{ id: 9, count: 1, pos: 'front' }, { id: 12, count: 1, pos: 'front' }, { id: 7, count: 1, pos: 'front' }], epReward: 50, goldReward: 170 },
-        { number: 3, locationName: 'Guarida del Dragón', enemies: [{ id: 11, count: 1, pos: 'front', isBoss: true }], epReward: 60, goldReward: 190 },
+        { number: 3, locationName: 'Guarida del Dragón', enemies: [{ id: 12, count: 1, pos: 'front' }, { id: 11, count: 1, pos: 'front', isBoss: true }], epReward: 60, goldReward: 190 },
       ],
       lootTable: [
         { chance: 0.7, itemSlug: 'pocion-vida', minQty: 3, maxQty: 5 },
