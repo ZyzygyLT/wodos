@@ -167,9 +167,13 @@ async function afterQuestCompletion(
   notification: QuestCompletionNotice,
   sourceRunId?: string,
 ) {
-  const hero = await db.hero.findFirst({ where: { id: heroId }, select: { userId: true } })
-  if (hero) {
-    trackQuestCompleted(hero.userId, { questName: quest.name, questType: quest.type })
+  try {
+    const hero = await db.hero.findFirst({ where: { id: heroId }, select: { userId: true } })
+    if (hero) {
+      trackQuestCompleted(hero.userId, { questName: quest.name, questType: quest.type })
+    }
+  } catch (error) {
+    logger.error("quests", "Quest completion analytics failed", error)
   }
 
   // The in-app notification already committed atomically with the rewards.
