@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import db from "@/lib/db"
+import { sendNotificationPush } from "@/lib/notifications/emitter"
+import { trackHeroEventProgress } from "@/services/event.service"
+
+const mockDb = db as any
+
+describe("weekly event completion notification durability", () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    mockDb.weeklyEvent.findMany.mockResolvedValue([{
+      id: "event-1",
+      name: "Cacería semanal",
+      type: "boss_hunt",
+    }])
+    mockDb.dungeonRunRewardGrant.create.mockResolvedValue({})
+    mockDb.heroEventParticipation.upsert.mockResolvedValue({
+      heroId: "hero-1",
+      eventId: "event-1",
+      progress: 3,
+      target: 3,
+      completed: false,
+    })
+    mockDb.heroEventParticipation.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.notification.create.mockResolvedValue({})
+  })
+
+  it("persists the completion notice with the event progress transaction", async () => {
+    await trackHeroEventProgress("hero-1", "boss", 3, "run-event-1")
+
+    expect(mockDb.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        heroId: "hero-1",
+        type: "event",
+        title: "¡Evento completado!",
+        body: 'Completaste "Cacería semanal". Reclamá tu recompensa.',
+        dedupeKey: "weekly_event_complete:event-1:hero-1",
+      }),
+    })
+    expect(sendNotificationPush).toHaveBeenCalledWith(expect.objectContaining({
+      heroId: "hero-1",
+      title: "¡Evento completado!",
+    }))
+    expect(mockDb.notification.create.mock.invocationCallOrder[0])
+      .toBeGreaterThan(mockDb.heroEventParticipation.updateMany.mock.invocationCallOrder[0])
+  })
+
+  it("does not recreate a notice when the source run was already applied", async () => {
+    mockDb.dungeonRunRewardGrant.create.mockRejectedValueOnce({ code: "P2002" })
+
+    await trackHeroEventProgress("hero-1", "boss", 3, "run-event-1")
+
+    expect(mockDb.heroEventParticipation.upsert).not.toHaveBeenCalled()
+    expect(mockDb.notification.create).not.toHaveBeenCalled()
+    expect(sendNotificationPush).not.toHaveBeenCalled()
+  })
+
+  it("does not send push when durable notice persistence fails", async () => {
+    mockDb.notification.create.mockRejectedValueOnce(new Error("notification write failed"))
+
+    await expect(trackHeroEventProgress("hero-1", "boss", 3, "run-event-1"))
+      .rejects.toThrow("notification write failed")
+
+    expect(sendNotificationPush).not.toHaveBeenCalled()
+  })
+})
