@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client"
+import type { Prisma } from "@/generated/prisma"
 import db from "@/lib/db"
 import { trackQuestCompleted } from "@/lib/analytics/events"
 import { applyLevelUpInTransaction, publishLevelUpEffects, type LevelUpResult } from "@/lib/level-up"
@@ -20,7 +20,7 @@ type QuestCompletionNotice = {
   heroId: string
   title: string
   body: string
-  data: Record<string, unknown>
+  data: { questName: string; rewards: QuestRewards }
 }
 
 /**
@@ -45,7 +45,7 @@ async function persistQuestCompletionNotice(
     data: {
       ...notice,
       type: "quest_complete",
-      data: notice.data as Prisma.InputJsonValue,
+      data: notice.data,
       dedupeKey: `quest_complete:${heroQuestId}:${completedAt.getTime()}`,
     },
   })
@@ -182,7 +182,7 @@ async function afterQuestCompletion(
 
   publishLevelUpEffects(heroId, levelUp, sourceRunId)
   for (const update of factionUpdates) {
-    publishFactionRepEffects(heroId, update.factionId, update.result)
+    Promise.resolve(publishFactionRepEffects(heroId, update.factionId, update.result))
       .catch(e => logger.error("quest-progress", "Faction title notification failed", e))
   }
 }
