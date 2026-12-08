@@ -1,6 +1,5 @@
 import db from "@/lib/db"
 import { notify } from "@/lib/notifications/emitter"
-import logger from "@/lib/logger"
 
 export async function checkAchievements(heroId: string, event: {
   type: "dungeon_complete" | "level" | "arena_wins" | "join_clan" | "craft_items" | "items_acquired" | "gold_accumulated" | "fame" | "enchant_level" | "socket_rune" | "skills_unlocked" | "skills_upgraded" | "login"
@@ -28,23 +27,25 @@ export async function checkAchievements(heroId: string, event: {
     const progress = Math.min(current, cond.target)
     const isComplete = current >= cond.target
 
-    await db.heroAchievement.upsert({
-      where: { heroId_achievementId: { heroId, achievementId: ach.id } },
-      update: { progress: { [cond.type]: progress }, completed: isComplete, completedAt: isComplete ? new Date() : null },
-      create: { heroId, achievementId: ach.id, progress: { [cond.type]: progress }, completed: isComplete, completedAt: isComplete ? new Date() : null },
-    })
-
     if (isComplete) {
-      newCompletions.push(ach.name)
-      notify({
+      // Persist the idempotent notice before marking the achievement complete.
+      // If notification persistence fails, the post-run processor can retry this check.
+      await notify({
         heroId,
         type: "achievement_unlock",
         title: `🏅 ¡Logro desbloqueado!`,
         body: ach.name,
         data: { achievementId: ach.id, achievementName: ach.name },
         dedupeKey: `achievement:${heroId}:${ach.id}`,
-      }).catch(e => logger.error("achievements", "Background achievement check failed", e))
+      })
+      newCompletions.push(ach.name)
     }
+
+    await db.heroAchievement.upsert({
+      where: { heroId_achievementId: { heroId, achievementId: ach.id } },
+      update: { progress: { [cond.type]: progress }, completed: isComplete, completedAt: isComplete ? new Date() : null },
+      create: { heroId, achievementId: ach.id, progress: { [cond.type]: progress }, completed: isComplete, completedAt: isComplete ? new Date() : null },
+    })
   }
 
   return newCompletions
