@@ -1,26 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import db from "@/lib/db"
+import { notify } from "@/lib/notifications/emitter"
 
-const mocks = vi.hoisted(() => ({
-  heroFindFirst: vi.fn(),
-  achievementFindMany: vi.fn(),
-  heroAchievementFindMany: vi.fn(),
-  heroAchievementUpsert: vi.fn(),
-  notify: vi.fn(),
-}))
+const { checkAchievements } = await vi.importActual<typeof import("@/lib/achievements/checker")>(
+  "@/lib/achievements/checker",
+)
 
-vi.mock("@/lib/db", () => ({
-  default: {
-    hero: { findFirst: mocks.heroFindFirst },
-    achievement: { findMany: mocks.achievementFindMany },
-    heroAchievement: {
-      findMany: mocks.heroAchievementFindMany,
-      upsert: mocks.heroAchievementUpsert,
-    },
-  },
-}))
-vi.mock("@/lib/notifications/emitter", () => ({ notify: mocks.notify }))
-
-const { checkAchievements } = await import("@/lib/achievements/checker")
+const mocks = {
+  heroFindFirst: db.hero.findFirst as ReturnType<typeof vi.fn>,
+  achievementFindMany: db.achievement.findMany as ReturnType<typeof vi.fn>,
+  heroAchievementFindMany: db.heroAchievement.findMany as ReturnType<typeof vi.fn>,
+  heroAchievementUpsert: db.heroAchievement.upsert as ReturnType<typeof vi.fn>,
+  notify: notify as ReturnType<typeof vi.fn>,
+}
 
 describe("checkAchievements notification durability", () => {
   beforeEach(() => {
