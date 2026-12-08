@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getActiveHeroByUserId } from "@/lib/hero-utils"
+import { getQuestAvailability } from "@/lib/quests/availability"
 
 export async function GET() {
   const session = await auth()
@@ -14,15 +15,15 @@ export async function GET() {
 
   const activeQuests = hero.heroQuests.filter(hq => hq.status === "active")
   const allQuests = await db.quest.findMany()
-  const activeIds = new Set(hero.heroQuests.map(hq => hq.questId))
+  const heroQuestByQuestId = new Map(hero.heroQuests.map(hq => [hq.questId, hq]))
   const completedIds = new Set(
     hero.heroQuests.filter(hq => hq.status === "completed").map(hq => hq.questId)
   )
 
   const available = allQuests.filter(q => {
     if (q.levelReq > hero.level) return false
-    if (activeIds.has(q.id)) return false
-    if (!q.isRepeatable && completedIds.has(q.id)) return false
+    const previousAttempt = heroQuestByQuestId.get(q.id)
+    if (!getQuestAvailability(q, previousAttempt).available) return false
 
     const predecessors = allQuests.filter(candidate => candidate.chainNext === q.slug)
     if (predecessors.some(predecessor => !completedIds.has(predecessor.id))) return false
