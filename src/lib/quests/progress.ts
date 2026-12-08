@@ -3,7 +3,7 @@ import db from "@/lib/db"
 import { trackQuestCompleted } from "@/lib/analytics/events"
 import { applyLevelUpInTransaction, publishLevelUpEffects, type LevelUpResult } from "@/lib/level-up"
 import logger from "@/lib/logger"
-import { notify } from "@/lib/notifications/emitter"
+import { sendNotificationPush } from "@/lib/notifications/emitter"
 import { adjustRepInTransaction, publishFactionRepEffects, type FactionRepUpdateResult } from "@/services/faction.service"
 
 type QuestProgressEvent = {
@@ -15,6 +15,42 @@ type QuestProgressEvent = {
 }
 
 type QuestRewards = { ep?: number; gold?: number; fame?: number; items?: string[] }
+
+type QuestCompletionNotice = {
+  heroId: string
+  title: string
+  body: string
+  data: Record<string, unknown>
+}
+
+/**
+ * Persist the in-app notice in the same transaction as quest completion and
+ * rewards. Push delivery happens after commit and can never erase this notice.
+ */
+async function persistQuestCompletionNotice(
+  tx: Prisma.TransactionClient,
+  heroId: string,
+  heroQuestId: string,
+  questName: string,
+  rewards: QuestRewards,
+  completedAt: Date,
+): Promise<QuestCompletionNotice> {
+  const notice: QuestCompletionNotice = {
+    heroId,
+    title: "¡Quest completada!",
+    body: `${questName} — +${rewards.ep ?? 0} EP, +${rewards.gold ?? 0} oro`,
+    data: { questName, rewards },
+  }
+  await tx.notification.create({
+    data: {
+      ...notice,
+      type: "quest_complete",
+      data: notice.data as Prisma.InputJsonValue,
+      dedupeKey: `quest_complete:${heroQuestId}:${completedAt.getTime()}`,
+    },
+  })
+  return notice
+}
 
 /** Grants configured item slugs inside the quest-completion transaction. */
 async function grantQuestItemRewards(tx: Prisma.TransactionClient, heroId: string, rewards: QuestRewards) {
@@ -105,10 +141,16 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
         const completionSourceId = `${current.id}:${completedAt.toISOString()}`
         const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, completionSourceId)
         await chainNextQuest(tx, heroId, current.quest)
-        return { quest: current.quest, rewards, heroQuestId: current.id, levelUp, factionUpdates }
+        const notification = await persistQuestCompletionNotice(
+          tx, heroId, current.id, current.quest.name, rewards, completedAt,
+        )
+        return { quest: current.quest, rewards, heroQuestId: current.id, levelUp, factionUpdates, notification }
       })
 
-      if (completion) await afterQuestCompletion(heroId, completion.quest, completion.rewards, completion.levelUp, completion.factionUpdates, event.sourceRunId)
+      if (completion) await afterQuestCompletion(
+        heroId, completion.quest, completion.rewards, completion.levelUp,
+        completion.factionUpdates, completion.notification, event.sourceRunId,
+      )
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002" && event.sourceRunId) continue
       throw error
@@ -122,6 +164,7 @@ async function afterQuestCompletion(
   rewards: any,
   levelUp: LevelUpResult,
   factionUpdates: { factionId: number; result: FactionRepUpdateResult | null }[],
+  notification: QuestCompletionNotice,
   sourceRunId?: string,
 ) {
   const hero = await db.hero.findFirst({ where: { id: heroId }, select: { userId: true } })
@@ -129,12 +172,9 @@ async function afterQuestCompletion(
     trackQuestCompleted(hero.userId, { questName: quest.name, questType: quest.type })
   }
 
-  notify({
-    heroId, type: "quest_complete",
-    title: "¡Quest completada!",
-    body: `${quest.name} — +${rewards.ep ?? 0} EP, +${rewards.gold ?? 0} oro`,
-    data: { questName: quest.name, rewards },
-  }).catch(e => logger.error("quests", "Quest completion notification failed", e))
+  // The in-app notification already committed atomically with the rewards.
+  // Push is best-effort; a provider outage cannot lose the in-app notice.
+  void sendNotificationPush(notification)
 
   publishLevelUpEffects(heroId, levelUp, sourceRunId)
   for (const update of factionUpdates) {
@@ -234,10 +274,16 @@ export async function completeQuestManually(heroId: string, questId: string) {
     const completionSourceId = `${current.id}:${completedAt.toISOString()}`
     const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, completionSourceId)
     await chainNextQuest(tx, heroId, current.quest)
-    return { quest: current.quest, rewards, levelUp, factionUpdates }
+    const notification = await persistQuestCompletionNotice(
+      tx, heroId, current.id, current.quest.name, rewards, completedAt,
+    )
+    return { quest: current.quest, rewards, levelUp, factionUpdates, notification }
   })
 
   if ("error" in completion) return completion
-  await afterQuestCompletion(heroId, completion.quest, completion.rewards, completion.levelUp, completion.factionUpdates)
+  await afterQuestCompletion(
+    heroId, completion.quest, completion.rewards, completion.levelUp,
+    completion.factionUpdates, completion.notification,
+  )
   return completion
 }
