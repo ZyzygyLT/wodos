@@ -331,7 +331,7 @@ export async function processPostRun(params: PostRunParams) {
     contributeToEvent(clanMemberRec, kills, runId, result.heroesFinalState[0]?.id)
   )
   await runPostRunEffect(failures, 'analytics', runId, () =>
-    trackAnalytics(result, heroesData, dungeon, runId)
+    trackAnalytics(result, heroesData, dungeon, runId, params.analyticsTimestamp)
   )
 
   // Keep the outbox retryable, but never let one optional integration prevent
