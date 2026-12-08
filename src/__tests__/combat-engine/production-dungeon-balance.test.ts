@@ -2012,15 +2012,15 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(mountainSeed).toBeDefined()
     const baselineDungeon = buildCanonicalProductionDungeon(mountainSeed!)
     const darkKnightSeed = ENEMY_BY_ID.get(12)
-    const iceElementalSeed = ENEMY_BY_ID.get(13)
+    const necromancerSeed = ENEMY_BY_ID.get(10)
     expect(darkKnightSeed).toBeDefined()
-    expect(iceElementalSeed).toBeDefined()
+    expect(necromancerSeed).toBeDefined()
 
     const variants = [
       { label: 'dragon-alone', supports: [] as EnemyData[] },
       { label: 'dragon-with-dark-knight', supports: [buildCanonicalEnemy(darkKnightSeed!)] },
-      { label: 'dragon-with-ice-elemental', supports: [buildCanonicalEnemy(iceElementalSeed!)] },
-      { label: 'dragon-with-both-supports', supports: [buildCanonicalEnemy(darkKnightSeed!), buildCanonicalEnemy(iceElementalSeed!)] },
+      { label: 'dragon-with-necromancer', supports: [buildCanonicalEnemy(necromancerSeed!)] },
+      { label: 'dragon-with-dark-knight-and-necromancer', supports: [buildCanonicalEnemy(darkKnightSeed!), buildCanonicalEnemy(necromancerSeed!)] },
     ]
     const compositions = [
       ['guerrero', 'clerigo', 'mago', 'arquero'],
