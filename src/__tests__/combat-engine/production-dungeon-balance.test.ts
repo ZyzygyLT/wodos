@@ -2027,7 +2027,7 @@ describe('production late-game dungeon balance diagnostics', () => {
       ['guerrero', 'paladin', 'clerigo', 'mago', 'arquero'],
       ['guerrero', 'paladin', 'clerigo', 'druida', 'mago', 'arquero', 'asesino', 'barbaro', 'guerrero', 'clerigo'],
     ] as const
-    const seeds = [11, 29, 47, 83, 101]
+    const seeds = [11, 17, 23, 29, 37, 41, 47, 53, 61, 67, 73, 79, 83, 89, 97, 101, 107, 113, 127, 131]
     const diagnostics = []
 
     for (const classSlugs of compositions) {
