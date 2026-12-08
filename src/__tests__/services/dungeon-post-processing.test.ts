@@ -195,8 +195,36 @@ describe("dungeon post-processing outbox", () => {
       levelUps: [],
       clanMemberRec: null,
     })
+    // A second execution models a retry after another optional effect failed.
+    await processPostRun({
+      result: {
+        victory: true,
+        log: [],
+        epGained: 10,
+        goldGained: 5,
+        fameGained: 1,
+        levelsCleared: 1,
+        loot: [],
+        heroesFinalState: [{ id: "hero-1", hp: 80, mp: 10 }],
+      } as unknown as RunResult,
+      heroesData: [{ id: "hero-1" } as HeroData],
+      totalHeroes: 1,
+      dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
+      runId,
+      analyticsTimestamp: timestamp,
+      levelUps: [],
+      clanMemberRec: null,
+    })
 
-    expect(trackDungeonCompleted).toHaveBeenCalledWith(
+    expect(trackDungeonCompleted).toHaveBeenCalledTimes(2)
+    expect(trackDungeonCompleted).toHaveBeenNthCalledWith(
+      1,
+      "hero-1",
+      expect.objectContaining({ runId, dungeonName: "Test Dungeon" }),
+      { uuid: runId, timestamp: new Date(timestamp) },
+    )
+    expect(trackDungeonCompleted).toHaveBeenNthCalledWith(
+      2,
       "hero-1",
       expect.objectContaining({ runId, dungeonName: "Test Dungeon" }),
       { uuid: runId, timestamp: new Date(timestamp) },
