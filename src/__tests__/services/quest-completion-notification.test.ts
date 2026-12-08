@@ -8,7 +8,7 @@ vi.mock("@/lib/level-up", () => ({
 }))
 vi.mock("@/services/faction.service", () => ({
   adjustRepInTransaction: vi.fn(async () => null),
-  publishFactionRepEffects: vi.fn(),
+  publishFactionRepEffects: vi.fn(() => Promise.resolve()),
 }))
 vi.mock("@/lib/analytics/events", () => ({ trackQuestCompleted: vi.fn() }))
 vi.mock("@/lib/logger", () => ({ default: { error: vi.fn() } }))
