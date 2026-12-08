@@ -3,7 +3,13 @@ import db from "@/lib/db"
 import { sendNotificationPush } from "@/lib/notifications/emitter"
 import { trackHeroEventProgress } from "@/services/event.service"
 
-const mockDb = db as unknown as typeof db
+type MockMethod = ReturnType<typeof vi.fn>
+const mockDb = db as unknown as {
+  weeklyEvent: { findMany: MockMethod }
+  dungeonRunRewardGrant: { create: MockMethod }
+  heroEventParticipation: { upsert: MockMethod; updateMany: MockMethod }
+  notification: { create: MockMethod }
+}
 
 describe("weekly event completion notification durability", () => {
   beforeEach(() => {
