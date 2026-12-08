@@ -42,7 +42,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     (run.heroId != null && ownedHeroIds.has(run.heroId)) ||
     historicalParticipants.some(participant => ownedHeroIds.has(participant.heroId))
 
-  if (run.participants.length === 0 && !authorized && run.groupId) {
+  if (run.participants.length === 0 && run.groupId) {
     // Older independent groups stored membership in GroupMember rather than
     // the expedition participant snapshot. Restore that historical roster
     // before falling back to the legacy clan-group relation.
@@ -58,7 +58,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
         seen.add(member.hero.id)
         return [{ heroId: member.hero.id, name: member.hero.name }]
       })
-      authorized = respParticipants.some(participant => ownedHeroIds.has(participant.heroId))
+      authorized = authorized || respParticipants.some(participant => ownedHeroIds.has(participant.heroId))
     } else {
       const group = await db.clanGroup.findUnique({
         where: { id: run.groupId },
