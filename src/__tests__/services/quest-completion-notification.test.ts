@@ -13,7 +13,7 @@ vi.mock("@/services/faction.service", () => ({
 vi.mock("@/lib/analytics/events", () => ({ trackQuestCompleted: vi.fn() }))
 vi.mock("@/lib/logger", () => ({ default: { error: vi.fn() } }))
 
-const { updateQuestProgress } = await import("@/lib/quests/progress")
+const { updateQuestProgress, completeQuestManually } = await import("@/lib/quests/progress")
 const { sendNotificationPush } = await import("@/lib/notifications/emitter")
 
 describe("quest completion notification durability", () => {
@@ -75,28 +75,47 @@ describe("quest completion notification durability", () => {
       body: "The Crypt — +10 EP, +5 oro",
     }))
   })
+  it("persists a notification when a quest is completed manually", async () => {
+    await completeQuestManually("hero-1", "quest-1")
+
+    expect(mockDb.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        heroId: "hero-1",
+        type: "quest_complete",
+        title: "¡Quest completada!",
+        dedupeKey: expect.stringMatching(/^quest_complete:hero-quest-1:/),
+      }),
+    })
+    expect(sendNotificationPush).toHaveBeenCalledWith(expect.objectContaining({
+      heroId: "hero-1",
+      title: "¡Quest completada!",
+    }))
+  })
+
   it("uses a distinct completion identity when a repeatable quest is completed twice in the same millisecond", async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date("2026-12-08T12:00:00.000Z"))
+    try {
+      vi.setSystemTime(new Date("2026-12-08T12:00:00.000Z"))
+      await updateQuestProgress("hero-1", {
+        type: "dungeon_complete",
+        dungeonSlug: "crypt",
+        sourceRunId: "run-repeat-1",
+      })
+      await updateQuestProgress("hero-1", {
+        type: "dungeon_complete",
+        dungeonSlug: "crypt",
+        sourceRunId: "run-repeat-2",
+      })
 
-    await updateQuestProgress("hero-1", {
-      type: "dungeon_complete",
-      dungeonSlug: "crypt",
-      sourceRunId: "run-repeat-1",
-    })
-    await updateQuestProgress("hero-1", {
-      type: "dungeon_complete",
-      dungeonSlug: "crypt",
-      sourceRunId: "run-repeat-2",
-    })
-
-    const keys = mockDb.notification.create.mock.calls.map(
-      ([input]) => input.data.dedupeKey as string,
-    )
-    expect(keys).toHaveLength(2)
-    expect(keys[0]).not.toBe(keys[1])
-    expect(keys.every(key => /^quest_complete:hero-quest-1:[0-9a-f-]{36}$/.test(key))).toBe(true)
-    vi.useRealTimers()
+      const keys = mockDb.notification.create.mock.calls.map(
+        ([input]) => input.data.dedupeKey as string,
+      )
+      expect(keys).toHaveLength(2)
+      expect(keys[0]).not.toBe(keys[1])
+      expect(keys.every(key => /^quest_complete:hero-quest-1:[0-9a-f-]{36}$/.test(key))).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
 })
