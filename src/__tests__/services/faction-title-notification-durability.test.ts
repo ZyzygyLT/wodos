@@ -1,10 +1,15 @@
-import type { Prisma } from "@prisma/client"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import db from "@/lib/db"
 import { sendNotificationPush } from "@/lib/notifications/emitter"
 import { adjustRepInTransaction, publishFactionRepEffects, type FactionRepUpdateResult } from "@/services/faction.service"
 
-const mockDb = db as unknown as typeof db
+type MockMethod = ReturnType<typeof vi.fn>
+const mockDb = db as unknown as {
+  faction: { findUnique: MockMethod }
+  heroFactionRep: { upsert: MockMethod; update: MockMethod }
+  factionRepGrant: { create: MockMethod }
+  notification: { create: MockMethod }
+}
 Object.assign(mockDb, {
   faction: { findUnique: vi.fn() },
   heroFactionRep: { upsert: vi.fn(), update: vi.fn() },
@@ -25,7 +30,7 @@ describe("faction title notification durability", () => {
 
   it("persists the title notice in the reputation transaction", async () => {
     const result = await adjustRepInTransaction(
-      mockDb as unknown as Prisma.TransactionClient, "hero-1", 1, 20,
+      mockDb as never, "hero-1", 1, 20,
       { sourceType: "dungeon_run", sourceId: "run-1" },
     )
 
