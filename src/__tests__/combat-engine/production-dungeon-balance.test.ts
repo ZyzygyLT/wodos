@@ -2088,6 +2088,16 @@ describe('production late-game dungeon balance diagnostics', () => {
 
     expect(diagnostics).toHaveLength(compositions.length * variants.length)
     expect(diagnostics.every(entry => entry.runs.length === seeds.length)).toBe(true)
+
+    const supportedFourHeroRun = diagnostics
+      .find(entry => entry.partySize === 4 && entry.variant === 'dragon-with-dark-knight')
+      ?.runs.find(run => run.seed === 17)
+    const unsupportedFourHeroRun = diagnostics
+      .find(entry => entry.partySize === 4 && entry.variant === 'dragon-alone')
+      ?.runs.find(run => run.seed === 17)
+    expect(unsupportedFourHeroRun).toMatchObject({ victory: true, bossActions: 0 })
+    expect(supportedFourHeroRun).toMatchObject({ victory: true, bossActions: 1, bossBreathCasts: 1 })
+
     process.stdout.write(`[wodos-dragon-support-composition-diagnostic] ${JSON.stringify(diagnostics)}\\n`)
   })
 
