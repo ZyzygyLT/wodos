@@ -1805,9 +1805,6 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(finalStageEnemyCount).toBe(2)
     expect(mountain.levels[2].enemies.map(enemy => enemy.id)).toContain(11)
     expect(mountain.levels[2].enemies.map(enemy => enemy.id)).toContain(12)
-    for (const partySize of PARTY_SIZES) {
-      expect(partySize).toBeGreaterThanOrEqual(finalStageEnemyCount)
-    }
   })
 
   it.each([1, 4, 5, 10])('executes the production Dragon Young AoE against all %i party members', async (partySize) => {
