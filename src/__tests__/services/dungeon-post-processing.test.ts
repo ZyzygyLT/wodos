@@ -170,6 +170,39 @@ describe("dungeon post-processing outbox", () => {
     expect(notify).toHaveBeenCalledTimes(2)
   })
 
+  it("reuses a stable PostHog event identity when a dungeon task is retried", async () => {
+    const { trackDungeonCompleted } = await import("@/lib/analytics/events")
+    vi.mocked(trackDungeonCompleted).mockClear()
+    const timestamp = "2026-12-08T04:00:00.000Z"
+    const runId = "11111111-1111-4111-8111-111111111111"
+
+    await processPostRun({
+      result: {
+        victory: true,
+        log: [],
+        epGained: 10,
+        goldGained: 5,
+        fameGained: 1,
+        levelsCleared: 1,
+        loot: [],
+        heroesFinalState: [{ id: "hero-1", hp: 80, mp: 10 }],
+      } as unknown as RunResult,
+      heroesData: [{ id: "hero-1" } as HeroData],
+      totalHeroes: 1,
+      dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
+      runId,
+      analyticsTimestamp: timestamp,
+      levelUps: [],
+      clanMemberRec: null,
+    })
+
+    expect(trackDungeonCompleted).toHaveBeenCalledWith(
+      "hero-1",
+      expect.objectContaining({ runId, dungeonName: "Test Dungeon" }),
+      { uuid: runId, timestamp: new Date(timestamp) },
+    )
+  })
+
   it("uses persisted individual reward shares instead of recalculating them", async () => {
     const { updateQuestProgress } = await import("@/lib/quests/progress")
     vi.mocked(updateQuestProgress).mockClear()
