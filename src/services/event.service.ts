@@ -177,7 +177,8 @@ export async function trackHeroEventProgress(
   for (const event of activeEvents) {
     let notice: { title: string; body: string; data: { eventId: string; url: string } } | null = null
     try {
-      await db.$transaction(async tx => {
+      notice = await db.$transaction(async tx => {
+        let transactionNotice: { title: string; body: string; data: { eventId: string; url: string } } | null = null
         if (sourceRunId) {
           // The unique reward-grant key makes a replay of this run a no-op.
           await tx.dungeonRunRewardGrant.create({
@@ -209,9 +210,10 @@ export async function trackHeroEventProgress(
                 dedupeKey: `weekly_event_complete:${event.id}:${heroId}`,
               },
             })
-            notice = eventNotice
+            transactionNotice = eventNotice
           }
         }
+        return transactionNotice
       })
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
