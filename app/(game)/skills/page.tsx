@@ -185,6 +185,9 @@ export default function SkillsPage() {
   }
 
   function upgradeAvailability(skill: SkillEntry): { ok: boolean; reason?: string; goldCost: number; epCost: number } {
+    if (skill.rank >= skill.maxRank) {
+      return { ok: false, reason: "Rango máximo alcanzado", goldCost: 0, epCost: 0 }
+    }
     const goldCost = skillUpgradeCost(skill.goldCost, skill.rank)
     const epCost = skillUpgradeCost(skill.epCost, skill.rank)
     if (availableGold < goldCost) return { ok: false, reason: `Faltan ${goldCost - availableGold} de oro`, goldCost, epCost }
@@ -284,7 +287,7 @@ export default function SkillsPage() {
                         <>
                           <button onClick={() => upgradeSkill(s.id)} disabled={isActive || !upgrade?.ok}
                             className="text-xs px-3 py-1.5 rounded bg-blue-800 hover:bg-blue-700 disabled:opacity-50 transition">
-                            {isActive && actionType === "upgrade" ? "..." : `⬆ Mejorar (💡${upgrade?.epCost.toLocaleString()} EXP · 💰${upgrade?.goldCost.toLocaleString()})`}
+                            {isActive && actionType === "upgrade" ? "..." : s.rank >= s.maxRank ? "Rango máximo" : `⬆ Mejorar (💡${upgrade?.epCost.toLocaleString()} EXP · 💰${upgrade?.goldCost.toLocaleString()})`}
                           </button>
                           {!upgrade?.ok && <span className="text-xs text-red-400">{upgrade?.reason}</span>}
                         </>
