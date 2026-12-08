@@ -355,6 +355,24 @@ describe('updateQuestProgress', () => {
     expect(sourceIds[0]).not.toBe(sourceIds[1])
   })
 
+  it('does not grant automatic quest rewards when another completion already claimed the quest', async () => {
+    const objectives = [{ id: 'forest-kills', type: 'total_kills', required: 1 }]
+    const heroQuest = baseHq({ objectives })
+    mockDb.heroQuest.findMany.mockResolvedValue([heroQuest])
+    mockDb.heroQuest.findUnique.mockResolvedValue(heroQuest)
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 0 })
+
+    await updateQuestProgress('hero-1', { type: 'total_kills', kills: 1, sourceRunId: 'run-racing-completion' })
+
+    expect(mockDb.heroQuest.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'hq-1', status: 'active' },
+    }))
+    expect(mockDb.hero.update).not.toHaveBeenCalled()
+    expect(mockDb.heroItem.createMany).not.toHaveBeenCalled()
+    expect(mockDb.notification.create).not.toHaveBeenCalled()
+    expect(mockAdjustRepInTransaction).not.toHaveBeenCalled()
+  })
+
   it('clamps progress to required value', async () => {
     mockDb.heroQuest.findMany.mockResolvedValue([baseHq({
       progress: { o1: 0, o2: 45 },
@@ -398,6 +416,25 @@ describe('updateQuestProgress', () => {
     await updateQuestProgress('hero-1', { type: 'level', value: 5 })
 
     expect(mockDb.heroQuest.update).not.toHaveBeenCalled()
+  })
+
+  it('rejects a manual completion claim if another request already claimed it', async () => {
+    mockDb.heroQuest.findUnique
+      .mockResolvedValueOnce({ id: 'hq-1' })
+      .mockResolvedValueOnce({
+        ...baseHq({ progress: { o1: 1, o2: 50 } }),
+        quest: baseQuest,
+      })
+    mockDb.heroQuest.updateMany.mockResolvedValue({ count: 0 })
+
+    const { completeQuestManually } = await import('@/lib/quests/progress')
+    const result = await completeQuestManually('hero-1', 'q-1')
+
+    expect(result).toEqual({ error: 'already_completed' })
+    expect(mockDb.hero.update).not.toHaveBeenCalled()
+    expect(mockDb.heroItem.createMany).not.toHaveBeenCalled()
+    expect(mockDb.notification.create).not.toHaveBeenCalled()
+    expect(mockAdjustRepInTransaction).not.toHaveBeenCalled()
   })
 
   it('completes a manually claimed quest with rewards, reputation, and chain activation atomically', async () => {
