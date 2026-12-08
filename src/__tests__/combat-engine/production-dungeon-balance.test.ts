@@ -697,8 +697,7 @@ describe('production late-game dungeon balance diagnostics', () => {
 
     console.info('[starter-solo-constitution]', JSON.stringify({
       class: heroClass.slug,
-      wins: outcomes.filter(outcome => outcome.victory).length,
-      total: outcomes.length,
+      wins: outcomes.filter(outcome => outcome.victory).length,      total: outcomes.length,
       outcomes,
     }))
     expect(outcomes).toHaveLength(10)
@@ -1397,8 +1396,7 @@ describe('production late-game dungeon balance diagnostics', () => {
         const heroClass = HERO_CLASS_SEEDS.find(candidate => candidate.slug === classSlug)
         if (!heroClass) throw new Error(`Missing canonical hero class ${classSlug}`)
         const freePoints = level * 5
-        const primaryPoints = Math.floor(freePoints * 0.7)
-        return buildCanonicalHero(heroClass, index + 1, {
+        const primaryPoints = Math.floor(freePoints * 0.7)        return buildCanonicalHero(heroClass, index + 1, {
           level,
           skillSlugs: CLASS_PROGRESSION_SKILL_PATHS[heroClass.slug].slice(0, level >= 15 ? 2 : 1),
           itemSlugs: CLASS_PROGRESSION_ITEM_LOADOUTS[heroClass.slug],
@@ -1762,8 +1760,11 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(tower?.levels.map(level => level.enemies.reduce((sum, enemy) => sum + enemy.count, 0)))
       .toEqual([2, 2, 3])
     expect(mountain?.levels.map(level => level.enemies.reduce((sum, enemy) => sum + enemy.count, 0)))
-      .toEqual([2, 3, 1])
-    expect(mountain?.levels[2].enemies[0]).toMatchObject({ id: 11, count: 1, isBoss: true })
+      .toEqual([2, 3, 2])
+    expect(mountain?.levels[2].enemies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 12, count: 1, pos: 'front' }),
+      expect.objectContaining({ id: 11, count: 1, pos: 'front', isBoss: true }),
+    ]))
   })
 
   it.each([
@@ -1796,11 +1797,13 @@ describe('production late-game dungeon balance diagnostics', () => {
     expect(Math.max(...multipliers)).toBeCloseTo(expectedMax, 4)
   })
 
-  it('shows the one-enemy boss stage has fewer enemy action slots than a coordinated party', () => {
+  it('keeps the dragon boss encounter supported by a second enemy action slot', () => {
     const mountain = LATE_GAME_DUNGEON_SEEDS.find(dungeon => dungeon.slug === 'montana-dragon')!
     const finalStageEnemyCount = mountain.levels[2].enemies.reduce((sum, enemy) => sum + enemy.count, 0)
 
-    expect(finalStageEnemyCount).toBe(1)
+    expect(finalStageEnemyCount).toBe(2)
+    expect(mountain.levels[2].enemies.map(enemy => enemy.id)).toContain(11)
+    expect(mountain.levels[2].enemies.map(enemy => enemy.id)).toContain(12)
     for (const partySize of PARTY_SIZES) {
       expect(partySize).toBeGreaterThanOrEqual(finalStageEnemyCount)
     }
