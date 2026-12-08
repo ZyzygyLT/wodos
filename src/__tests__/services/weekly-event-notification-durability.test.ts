@@ -3,7 +3,7 @@ import db from "@/lib/db"
 import { sendNotificationPush } from "@/lib/notifications/emitter"
 import { trackHeroEventProgress } from "@/services/event.service"
 
-const mockDb = db as any
+const mockDb = db as unknown as typeof db
 
 describe("weekly event completion notification durability", () => {
   beforeEach(() => {
