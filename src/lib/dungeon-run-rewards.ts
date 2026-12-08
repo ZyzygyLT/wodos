@@ -35,7 +35,8 @@ export function getIndividualDungeonRewards(
   heroId: string,
 ): IndividualDungeonRewards | null {
   const payload = run.postProcessing?.payload
-  const result = isRecord(payload) && isRecord(payload.result) ? payload.result : null
+  const payloadRecord = isRecord(payload) ? payload : null
+  const result = payloadRecord && isRecord(payloadRecord.result) ? payloadRecord.result : null
   const finalStates = Array.isArray(result?.heroesFinalState) ? result.heroesFinalState : []
   const participantIds = finalStates.map(state =>
     isRecord(state) && typeof state.id === "string" ? state.id : null
@@ -43,8 +44,8 @@ export function getIndividualDungeonRewards(
   const index = participantIds.indexOf(heroId)
 
   if (index >= 0 && participantIds.length > 0) {
-    if (Array.isArray(payload?.rewardShares)) {
-      const share = payload.rewardShares[index]
+    if (Array.isArray(payloadRecord?.rewardShares)) {
+      const share = payloadRecord.rewardShares[index]
       if (!isRecord(share) || share.heroId !== heroId) return null
       const epGained = getSafeTotal(share.epGained)
       const goldGained = getSafeTotal(share.goldGained)
