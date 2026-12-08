@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { Prisma } from "@/generated/prisma"
 import db from "@/lib/db"
 import { trackQuestCompleted } from "@/lib/analytics/events"
@@ -33,7 +34,7 @@ async function persistQuestCompletionNotice(
   heroQuestId: string,
   questName: string,
   rewards: QuestRewards,
-  completedAt: Date,
+  completionId: string,
 ): Promise<QuestCompletionNotice> {
   const notice: QuestCompletionNotice = {
     heroId,
@@ -46,7 +47,7 @@ async function persistQuestCompletionNotice(
       ...notice,
       type: "quest_complete",
       data: notice.data,
-      dedupeKey: `quest_complete:${heroQuestId}:${completedAt.getTime()}`,
+      dedupeKey: `quest_complete:${heroQuestId}:${completionId}`,
     },
   })
   return notice
@@ -121,6 +122,7 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
         }
 
         const completedAt = new Date()
+        const completionId = randomUUID()
         const claimed = await tx.heroQuest.updateMany({
           where: { id: current.id, status: "active" },
           data: { status: "completed", progress, completedAt },
@@ -138,11 +140,11 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
         })
         await grantQuestItemRewards(tx, heroId, rewards)
         const levelUp = await applyLevelUpInTransaction(tx, heroId)
-        const completionSourceId = `${current.id}:${completedAt.toISOString()}`
+        const completionSourceId = `${current.id}:${completionId}`
         const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, completionSourceId)
         await chainNextQuest(tx, heroId, current.quest)
         const notification = await persistQuestCompletionNotice(
-          tx, heroId, current.id, current.quest.name, rewards, completedAt,
+          tx, heroId, current.id, current.quest.name, rewards, completionId,
         )
         return { quest: current.quest, rewards, heroQuestId: current.id, levelUp, factionUpdates, notification }
       })
@@ -258,6 +260,7 @@ export async function completeQuestManually(heroId: string, questId: string) {
     if (!allDone) return { error: "objectives_incomplete" as const }
 
     const completedAt = new Date()
+    const completionId = randomUUID()
     const claimed = await tx.heroQuest.updateMany({
       where: { id: current.id, status: "active" },
       data: { status: "completed", completedAt },
@@ -275,11 +278,11 @@ export async function completeQuestManually(heroId: string, questId: string) {
     })
     await grantQuestItemRewards(tx, heroId, rewards)
     const levelUp = await applyLevelUpInTransaction(tx, heroId)
-    const completionSourceId = `${current.id}:${completedAt.toISOString()}`
+    const completionSourceId = `${current.id}:${completionId}`
     const factionUpdates = await grantFactionRepForQuest(tx, heroId, current.quest.type, completionSourceId)
     await chainNextQuest(tx, heroId, current.quest)
     const notification = await persistQuestCompletionNotice(
-      tx, heroId, current.id, current.quest.name, rewards, completedAt,
+      tx, heroId, current.id, current.quest.name, rewards, completionId,
     )
     return { quest: current.quest, rewards, levelUp, factionUpdates, notification }
   })
