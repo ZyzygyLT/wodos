@@ -75,4 +75,28 @@ describe("quest completion notification durability", () => {
       body: "The Crypt — +10 EP, +5 oro",
     }))
   })
+  it("uses a distinct completion identity when a repeatable quest is completed twice in the same millisecond", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-08T12:00:00.000Z"))
+
+    await updateQuestProgress("hero-1", {
+      type: "dungeon_complete",
+      dungeonSlug: "crypt",
+      sourceRunId: "run-repeat-1",
+    })
+    await updateQuestProgress("hero-1", {
+      type: "dungeon_complete",
+      dungeonSlug: "crypt",
+      sourceRunId: "run-repeat-2",
+    })
+
+    const keys = mockDb.notification.create.mock.calls.map(
+      ([input]) => input.data.dedupeKey as string,
+    )
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).not.toBe(keys[1])
+    expect(keys.every(key => /^quest_complete:hero-quest-1:[0-9a-f-]{36}$/.test(key))).toBe(true)
+    vi.useRealTimers()
+  })
+
 })
