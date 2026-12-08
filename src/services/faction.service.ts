@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client"
 import db from "@/lib/db"
-import { notify } from "@/lib/notifications/emitter"
+import { sendNotificationPush } from "@/lib/notifications/emitter"
 
 export type FactionSlug = "guardia" | "mercaderes" | "gremio" | "iglesia" | "sabios" | "sombra"
 
@@ -141,8 +141,22 @@ export async function adjustRepInTransaction(
   const faction = titleChanged
     ? await tx.faction.findUnique({ where: { id: factionId }, select: { name: true } })
     : null
+  const factionName = faction?.name ?? null
 
-  return { rep, newTitle: titleChanged ? newTitle : null, factionName: faction?.name ?? null }
+  if (titleChanged) {
+    await tx.notification.create({
+      data: {
+        heroId,
+        type: "faction",
+        title: "¡Nuevo título de facción!",
+        body: `Ahora sos "${newTitle}" en la facción ${factionName ?? "#" + factionId}.`,
+        data: { factionId },
+        dedupeKey: `faction_title:${heroId}:${factionId}:${newTitle}`,
+      },
+    })
+  }
+
+  return { rep, newTitle: titleChanged ? newTitle : null, factionName }
 }
 
 export async function publishFactionRepEffects(
@@ -152,9 +166,8 @@ export async function publishFactionRepEffects(
 ) {
   if (!result?.newTitle) return
 
-  await notify({
+  await sendNotificationPush({
     heroId,
-    type: "faction",
     title: "¡Nuevo título de facción!",
     body: `Ahora sos "${result.newTitle}" en la facción ${result.factionName ?? "#" + factionId}.`,
     data: { factionId },
