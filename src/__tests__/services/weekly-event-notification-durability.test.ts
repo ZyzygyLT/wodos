@@ -7,7 +7,7 @@ const mockDb = db as any
 
 describe("weekly event completion notification durability", () => {
   beforeEach(() => {
-    vi.resetAllMocks()
+    vi.clearAllMocks()
     mockDb.weeklyEvent.findMany.mockResolvedValue([{
       id: "event-1",
       name: "Cacería semanal",
