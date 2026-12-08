@@ -163,6 +163,42 @@ export function publishLevelUpEffects(heroId: string, result: LevelUpResult, sou
   }).catch(e => logger.error("level-up", "Background operation failed", e))
 }
 
+
+/** Durable variant used by expedition post-processing: all effects are attempted,
+ * and any failure is surfaced so the outbox can retry the unfinished work.
+ */
+export async function publishLevelUpEffectsDurably(
+  heroId: string,
+  result: LevelUpResult,
+  sourceRunId: string,
+): Promise<void> {
+  if (!result.leveledUp) return
+
+  const effects = await Promise.allSettled([
+    updateQuestProgress(heroId, { type: "level", sourceRunId }),
+    checkAchievements(heroId, { type: "level" }),
+    notify({
+      heroId,
+      type: "level_up",
+      title: `¡Subiste a nivel ${result.newLevel}!`,
+      body: `Ganaste ${result.pointsAwarded} puntos de atributo. HP: ${result.effectiveHpMax}, MP: ${result.effectiveMpMax}`,
+      dedupeKey: `level_up:${sourceRunId}:${heroId}`,
+      data: {
+        newLevel: result.newLevel,
+        levelsGained: result.levelsGained,
+        pointsAwarded: result.pointsAwarded,
+      },
+    }),
+  ])
+
+  const failures = effects.flatMap((effect, index) =>
+    effect.status === "rejected"
+      ? [`level-up effect ${index + 1}: ${effect.reason instanceof Error ? effect.reason.message : String(effect.reason)}`]
+      : [],
+  )
+  if (failures.length > 0) throw new Error(failures.join("; "))
+}
+
 export async function checkLevelUp(heroId: string): Promise<LevelUpResult> {
   const result = await db.$transaction(tx => applyLevelUpInTransaction(tx, heroId))
   publishLevelUpEffects(heroId, result)
