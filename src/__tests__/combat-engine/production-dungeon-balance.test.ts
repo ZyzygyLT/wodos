@@ -2010,7 +2010,9 @@ describe('production late-game dungeon balance diagnostics', () => {
   it('compares single-support and two-support production dragon boss encounters', async () => {
     const mountainSeed = LATE_GAME_DUNGEON_SEEDS.find(candidate => candidate.slug === 'montana-dragon')
     expect(mountainSeed).toBeDefined()
-    const baselineDungeon = buildCanonicalProductionDungeon(mountainSeed!)
+    const diagnosticSeed = structuredClone(mountainSeed!)
+    diagnosticSeed.levels[2].enemies = diagnosticSeed.levels[2].enemies.filter(enemy => enemy.id !== 12)
+    const baselineDungeon = buildCanonicalProductionDungeon(diagnosticSeed)
     const darkKnightSeed = ENEMY_BY_ID.get(12)
     const necromancerSeed = ENEMY_BY_ID.get(10)
     expect(darkKnightSeed).toBeDefined()
