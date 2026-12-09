@@ -157,6 +157,7 @@ export async function trackHeroEventProgress(
   eventType: string,
   amount: number = 1,
   sourceRunId?: string,
+  weeklyEventIds?: string[],
 ): Promise<void> {
   // Keep the execution vocabulary aligned with both generated and legacy event types.
   const eventTypeAliases: Record<string, string[]> = {
@@ -165,12 +166,19 @@ export async function trackHeroEventProgress(
     boss: ['boss', 'boss_hunt', 'kill_boss'],
   }
   const matchingTypes = eventTypeAliases[eventType] ?? [eventType]
+  // A persisted ID list binds this progress to the events active when its
+  // expedition was settled. Undefined keeps compatibility with legacy callers.
+  if (weeklyEventIds && weeklyEventIds.length === 0) return
   const activeEvents = await db.weeklyEvent.findMany({
     where: {
       type: matchingTypes.length === 1 ? matchingTypes[0] : { in: matchingTypes },
-      isActive: true,
-      startsAt: { lte: new Date() },
-      endsAt: { gte: new Date() },
+      ...(weeklyEventIds
+        ? { id: { in: weeklyEventIds } }
+        : {
+            isActive: true,
+            startsAt: { lte: new Date() },
+            endsAt: { gte: new Date() },
+          }),
     },
   })
 
