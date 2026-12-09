@@ -15,6 +15,7 @@ describe("dungeon post-processing outbox", () => {
   it("creates the post-run task using the settlement transaction", async () => {
     const create = vi.fn(async () => ({}))
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => [{ id: "event-settlement-1" }, { id: "event-settlement-2" }]) },
       dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
       hero: {
         update: vi.fn(async () => ({})),
@@ -54,6 +55,8 @@ describe("dungeon post-processing outbox", () => {
         payload: expect.objectContaining({
           heroIds: ["hero-1"],
           rewardShares: [{ heroId: "hero-1", epGained: 0, goldGained: 0, fameGained: 0 }],
+          weeklyEventIds: ["event-settlement-1", "event-settlement-2"],
+          clanEventId: "event-settlement-1",
           dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
         }),
       }),
