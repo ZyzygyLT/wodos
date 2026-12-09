@@ -11,6 +11,7 @@ describe("persistRunResult", () => {
       return {}
     })
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: {
         updateMany: vi.fn(async () => ({ count: 1 })),
       },
@@ -93,6 +94,7 @@ describe("persistRunResult", () => {
     const deleteMany = vi.fn(async () => ({ count: 1 }))
     const updateMany = vi.fn(async () => ({ count: 1 }))
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: { updateMany },
       hero: {
         update: vi.fn(async (args: { where: { id: string }; data: Record<string, unknown> }) => {
@@ -179,6 +181,7 @@ describe("persistRunResult", () => {
     const updateMany = vi.fn(async () => ({ count: 1 }))
     const heroUpdate = vi.fn()
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: { updateMany },
       hero: { update: heroUpdate },
       heroItem: { deleteMany: vi.fn(), createMany: vi.fn() },
@@ -215,6 +218,7 @@ describe("persistRunResult", () => {
   it("does not assign unowned legacy loot to the first hero in a group expedition", async () => {
     const createMany = vi.fn(async () => ({ count: 0 }))
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
       hero: {
         update: vi.fn(async () => ({})),
@@ -251,6 +255,7 @@ describe("persistRunResult", () => {
   it("keeps the legacy unassigned-loot fallback for solo expeditions", async () => {
     const createMany = vi.fn(async () => ({ count: 1 }))
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
       hero: {
         update: vi.fn(async () => ({})),
@@ -289,6 +294,7 @@ describe("persistRunResult", () => {
   it("applies level progression inside the reward transaction", async () => {
     const updates: Record<string, unknown>[] = []
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
       hero: {
         update: vi.fn(async (args: { data: Record<string, unknown> }) => { updates.push(args.data); return {} }),
@@ -397,6 +403,7 @@ describe("persistRunResult", () => {
     const deleteMany = vi.fn(async () => ({ count: 1 }))
     const updateMany = vi.fn(async () => ({ count: 1 }))
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: { updateMany },
       hero: {
         update: vi.fn(async (args: { where: { id: string }; data: Record<string, unknown> }) => {
@@ -548,6 +555,7 @@ describe("persistRunResult", () => {
       return { count: data.length }
     })
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
       hero: {
         update: vi.fn(async () => ({})),
@@ -591,6 +599,7 @@ describe("persistRunResult", () => {
     const createMany = vi.fn()
     const postProcessingCreate = vi.fn()
     const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
       dungeonRun: {
         updateMany,
         postProcessing: { create: postProcessingCreate },
