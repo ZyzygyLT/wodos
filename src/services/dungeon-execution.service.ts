@@ -81,6 +81,15 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
     throw new Error("DUNGEON_PARTICIPANT_ROSTER_MISMATCH")
   }
   const rewardShares = createDungeonRewardShares(result)
+  const settledAt = new Date()
+  const activeWeeklyEvents = await tx.weeklyEvent.findMany({
+    where: { isActive: true, startsAt: { lte: settledAt }, endsAt: { gte: settledAt } },
+    select: { id: true },
+  })
+  const clanEvent = await tx.weeklyEvent.findFirst({
+    where: { isActive: true, startsAt: { lte: settledAt }, endsAt: { gte: settledAt } },
+    select: { id: true },
+  })
 
   const finalized = await tx.dungeonRun.updateMany({
     where: { id: runId, status: 'running' },
@@ -94,8 +103,8 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
       goldGained: result.goldGained,
       fameGained: result.fameGained,
       loot: result.loot,
-      executedAt: new Date(),
-      completesAt: new Date(),
+      executedAt: settledAt,
+      completesAt: settledAt,
     },
   })
   if (finalized.count !== 1) {
@@ -146,7 +155,9 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
           result,
           heroIds: result.heroesFinalState.map(hero => hero.id),
           rewardShares,
-          analyticsTimestamp: new Date().toISOString(),
+          weeklyEventIds: activeWeeklyEvents.map(event => event.id),
+          clanEventId: clanEvent?.id ?? null,
+          analyticsTimestamp: settledAt.toISOString(),
           totalHeroes: params.totalHeroes,
           dungeon: params.dungeon,
           clanMemberRec: params.clanMemberRec ?? null,
@@ -186,6 +197,8 @@ interface PostRunParams {
   result: RunResult
   heroesData: HeroData[]
   rewardShares?: DungeonRewardShare[]
+  weeklyEventIds?: string[]
+  clanEventId?: string | null
   analyticsTimestamp?: string
   totalHeroes: number
   dungeon: { id: number; name: string; slug: string }
@@ -198,6 +211,8 @@ interface PersistedPostRunPayload {
   result: RunResult
   heroIds: string[]
   rewardShares?: DungeonRewardShare[]
+  weeklyEventIds?: string[]
+  clanEventId?: string | null
   analyticsTimestamp?: string
   totalHeroes: number
   dungeon: { id: number; name: string; slug: string }
@@ -241,6 +256,8 @@ export async function processDungeonRunPostProcessing(runId: string): Promise<bo
       result: payload.result,
       heroesData: payload.heroIds.map(id => ({ id } as HeroData)),
       rewardShares: payload.rewardShares,
+      weeklyEventIds: payload.weeklyEventIds,
+      clanEventId: payload.clanEventId,
       analyticsTimestamp: payload.analyticsTimestamp,
       totalHeroes: payload.totalHeroes,
       dungeon: payload.dungeon,
@@ -328,7 +345,7 @@ export async function processPostRun(params: PostRunParams) {
   // Clan event contribution belongs to the expedition, not to each participant.
   // Apply it once so group size cannot multiply the same kill count.
   await runPostRunEffect(failures, 'clan event contribution', runId, () =>
-    contributeToEvent(clanMemberRec, kills, runId, result.heroesFinalState[0]?.id)
+    contributeToEvent(clanMemberRec, kills, runId, result.heroesFinalState[0]?.id, params.clanEventId)
   )
   await runPostRunEffect(failures, 'analytics', runId, () =>
     trackAnalytics(result, heroesData, dungeon, runId, params.analyticsTimestamp)
@@ -398,17 +415,17 @@ async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext, fa
   }
   if (kills > 0) {
     await runPostRunEffect(failures, 'invasion event progress', heroId, () =>
-      trackHeroEventProgress(heroId, 'invasion', kills, runId)
+      trackHeroEventProgress(heroId, 'invasion', kills, runId, params.weeklyEventIds)
     )
   }
   if (result.victory) {
     await runPostRunEffect(failures, 'dungeon event progress', heroId, () =>
-      trackHeroEventProgress(heroId, 'dungeon', 1, runId)
+      trackHeroEventProgress(heroId, 'dungeon', 1, runId, params.weeklyEventIds)
     )
   }
   if (bossKills > 0) {
     await runPostRunEffect(failures, 'boss event progress', heroId, () =>
-      trackHeroEventProgress(heroId, 'boss', bossKills, runId)
+      trackHeroEventProgress(heroId, 'boss', bossKills, runId, params.weeklyEventIds)
     )
   }
 
@@ -434,12 +451,15 @@ async function contributeToEvent(
   kills: number,
   runId: string,
   leaderHeroId?: string,
+  clanEventId?: string | null,
 ) {
-  if (!clanMemberRec || kills <= 0 || !leaderHeroId) return
-  const activeEvent = await db.weeklyEvent.findFirst({
-    where: { isActive: true, startsAt: { lte: new Date() }, endsAt: { gte: new Date() } },
-    select: { id: true },
-  })
+  if (!clanMemberRec || kills <= 0 || !leaderHeroId || clanEventId === null) return
+  const activeEvent = clanEventId
+    ? { id: clanEventId }
+    : await db.weeklyEvent.findFirst({
+        where: { isActive: true, startsAt: { lte: new Date() }, endsAt: { gte: new Date() } },
+        select: { id: true },
+      })
   if (!activeEvent) return
 
   const score = Math.max(0, Math.min(Math.floor(kills), 1000))
