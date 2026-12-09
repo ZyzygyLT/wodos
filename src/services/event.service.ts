@@ -186,7 +186,6 @@ export async function trackHeroEventProgress(
     let notice: { title: string; body: string; data: { eventId: string; url: string } } | null = null
     try {
       notice = await db.$transaction(async tx => {
-        let transactionNotice: { title: string; body: string; data: { eventId: string; url: string } } | null = null
         if (sourceRunId) {
           // The unique reward-grant key makes a replay of this run a no-op.
           await tx.dungeonRunRewardGrant.create({
@@ -194,34 +193,49 @@ export async function trackHeroEventProgress(
           })
         }
 
-        const participation = await tx.heroEventParticipation.upsert({
+        // Upsert establishes the row; the following lock serializes progress
+        // increments so completed events cannot continue accumulating points.
+        await tx.heroEventParticipation.upsert({
           where: { heroId_eventId: { heroId, eventId: event.id } },
-          update: { progress: { increment: amount } },
-          create: { heroId, eventId: event.id, progress: amount, target: getTargetForType(event.type) },
+          update: {},
+          create: {
+            heroId,
+            eventId: event.id,
+            progress: 0,
+            target: getTargetForType(event.type),
+          },
         })
-        if (participation.progress >= participation.target && !participation.completed) {
-          const completed = await tx.heroEventParticipation.updateMany({
-            where: { heroId, eventId: event.id, completed: false },
-            data: { completed: true },
-          })
-          if (completed.count === 1) {
-            const eventNotice = {
-              title: "¡Evento completado!",
-              body: `Completaste "${event.name}". Reclamá tu recompensa.`,
-              data: { eventId: event.id, url: "/events" },
-            }
-            await tx.notification.create({
-              data: {
-                heroId,
-                type: "event",
-                ...eventNotice,
-                dedupeKey: `weekly_event_complete:${event.id}:${heroId}`,
-              },
-            })
-            transactionNotice = eventNotice
+        await tx.$queryRaw`SELECT "heroId" FROM "hero_event_participations" WHERE "heroId" = ${heroId} AND "eventId" = ${event.id} FOR UPDATE`
+        const participation = await tx.heroEventParticipation.findUnique({
+          where: { heroId_eventId: { heroId, eventId: event.id } },
+        })
+        if (!participation || participation.completed) return null
+
+        const progress = Math.min(participation.progress + amount, participation.target)
+        const isComplete = progress >= participation.target
+        const updated = await tx.heroEventParticipation.updateMany({
+          where: { heroId, eventId: event.id, completed: false },
+          data: { progress, ...(isComplete ? { completed: true } : {}) },
+        })
+        if (updated.count !== 1) return null
+
+        if (isComplete) {
+          const eventNotice = {
+            title: "¡Evento completado!",
+            body: `Completaste "${event.name}". Reclamá tu recompensa.`,
+            data: { eventId: event.id, url: "/events" },
           }
+          await tx.notification.create({
+            data: {
+              heroId,
+              type: "event",
+              ...eventNotice,
+              dedupeKey: `weekly_event_complete:${event.id}:${heroId}`,
+            },
+          })
+          return eventNotice
         }
-        return transactionNotice
+        return null
       })
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
