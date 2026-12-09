@@ -6,7 +6,9 @@ describe('dungeon event progress idempotency', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockDb.weeklyEvent.findMany.mockResolvedValue([{ id: 'event-1', name: 'Dungeon challenge', type: 'dungeon_challenge' }])
-    mockDb.heroEventParticipation.upsert.mockResolvedValue({ progress: 1, target: 5, completed: false })
+    mockDb.heroEventParticipation.upsert.mockResolvedValue({ progress: 0, target: 5, completed: false })
+    mockDb.heroEventParticipation.findUnique.mockResolvedValue({ progress: 0, target: 5, completed: false })
+    mockDb.heroEventParticipation.updateMany.mockResolvedValue({ count: 1 })
   })
 
   it('does not increment personal event progress twice for the same run', async () => {
@@ -39,9 +41,24 @@ describe('dungeon event progress idempotency', () => {
 
     expect(mockDb.heroEventParticipation.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { heroId_eventId: { heroId: 'hero-1', eventId: 'event-kills' } },
-      update: { progress: { increment: 3 } },
-      create: expect.objectContaining({ heroId: 'hero-1', eventId: 'event-kills', progress: 3 }),
+      update: {},
+      create: expect.objectContaining({ heroId: 'hero-1', eventId: 'event-kills', progress: 0 }),
     }))
+    expect(mockDb.heroEventParticipation.updateMany).toHaveBeenCalledWith({
+      where: { heroId: 'hero-1', eventId: 'event-kills', completed: false },
+      data: { progress: 3 },
+    })
   })
 
+  it('does not accumulate progress after the personal event is completed', async () => {
+    mockDb.heroEventParticipation.findUnique.mockResolvedValue({
+      progress: 5,
+      target: 5,
+      completed: true,
+    })
+
+    await trackHeroEventProgress('hero-1', 'dungeon', 4, 'run-after-completion')
+
+    expect(mockDb.heroEventParticipation.updateMany).not.toHaveBeenCalled()
+  })
 })
