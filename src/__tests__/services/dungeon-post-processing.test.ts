@@ -85,8 +85,9 @@ describe("dungeon post-processing outbox", () => {
     await expect(processDungeonRunPostProcessing("run-outbox")).resolves.toBe(true)
 
     expect(mockDb.dungeonRunPostProcessing.updateMany).toHaveBeenCalledTimes(2)
+    const claimedAt = mockDb.dungeonRunPostProcessing.updateMany.mock.calls[0][0].data.startedAt
     expect(mockDb.dungeonRunPostProcessing.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: { runId: "run-outbox", status: "processing" },
+      where: { runId: "run-outbox", status: "processing", startedAt: claimedAt },
       data: expect.objectContaining({ status: "completed" }),
     }))
   })
