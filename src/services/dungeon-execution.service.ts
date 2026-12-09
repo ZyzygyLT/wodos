@@ -260,8 +260,10 @@ export async function processDungeonRunPostProcessing(runId: string): Promise<bo
       clanMemberRec: payload.clanMemberRec,
       levelUps: payload.levelUps,
     })
+    // startedAt is the lease identity: a worker whose lease was reclaimed
+    // must not complete the task owned by the newer worker.
     await db.dungeonRunPostProcessing.updateMany({
-      where: { runId, status: "processing" },
+      where: { runId, status: "processing", startedAt: now },
       data: { status: "completed", completedAt: new Date(), startedAt: null, lastError: null },
     })
     return true
@@ -269,7 +271,7 @@ export async function processDungeonRunPostProcessing(runId: string): Promise<bo
     const attempts = Number(task.attempts ?? 1)
     const delay = Math.min(POST_RUN_MAX_RETRY_DELAY_MS, 5_000 * Math.pow(2, Math.max(0, attempts - 1)))
     await db.dungeonRunPostProcessing.updateMany({
-      where: { runId, status: "processing" },
+      where: { runId, status: "processing", startedAt: now },
       data: {
         status: "failed",
         startedAt: null,
