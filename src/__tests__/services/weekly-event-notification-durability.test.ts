@@ -51,6 +51,24 @@ describe("weekly event completion notification durability", () => {
       .toBeGreaterThan(mockDb.heroEventParticipation.updateMany.mock.invocationCallOrder[0])
   })
 
+  it("uses only event IDs captured when the expedition was settled", async () => {
+    await trackHeroEventProgress("hero-1", "boss", 1, "run-event-1", ["event-1", "event-old"])
+
+    expect(mockDb.weeklyEvent.findMany).toHaveBeenCalledWith({
+      where: {
+        type: { in: ["boss", "boss_hunt", "kill_boss"] },
+        id: { in: ["event-1", "event-old"] },
+      },
+    })
+  })
+
+  it("does not look up current events when the settlement snapshot is empty", async () => {
+    await trackHeroEventProgress("hero-1", "boss", 1, "run-event-1", [])
+
+    expect(mockDb.weeklyEvent.findMany).not.toHaveBeenCalled()
+    expect(mockDb.heroEventParticipation.upsert).not.toHaveBeenCalled()
+  })
+
   it("does not recreate a notice when the source run was already applied", async () => {
     mockDb.dungeonRunRewardGrant.create.mockRejectedValueOnce({ code: "P2002" })
 
