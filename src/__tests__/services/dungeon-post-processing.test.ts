@@ -91,6 +91,42 @@ describe("dungeon post-processing outbox", () => {
     }))
   })
 
+  it("reuses settlement event IDs for personal and clan progress on retries", async () => {
+    const { trackHeroEventProgress } = await import("@/services/event.service")
+    vi.mocked(trackHeroEventProgress).mockClear()
+    mockDb.weeklyEvent.findFirst.mockClear()
+    mockDb.clanEventParticipation.upsert.mockClear()
+
+    await processPostRun({
+      result: {
+        victory: false,
+        log: [{ type: "death", targetId: "enemy-1", message: "Enemy defeated" }],
+        epGained: 0,
+        goldGained: 0,
+        fameGained: 0,
+        levelsCleared: 0,
+        loot: [],
+        heroesFinalState: [{ id: "hero-1", hp: 80, mp: 10 }],
+      } as unknown as RunResult,
+      heroesData: [{ id: "hero-1" } as HeroData],
+      weeklyEventIds: ["settlement-event"],
+      clanEventId: "settlement-event",
+      totalHeroes: 1,
+      dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
+      runId: "run-settlement-event",
+      levelUps: [],
+      clanMemberRec: { clanId: "clan-1", clan: { upgrades: [] } },
+    })
+
+    expect(trackHeroEventProgress).toHaveBeenCalledWith(
+      "hero-1", "invasion", 1, "run-settlement-event", ["settlement-event"],
+    )
+    expect(mockDb.weeklyEvent.findFirst).not.toHaveBeenCalled()
+    expect(mockDb.clanEventParticipation.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { clanId_eventId: { clanId: "clan-1", eventId: "settlement-event" } },
+    }))
+  })
+
   it("counts defeated enemies but never fallen heroes as dungeon kills", async () => {
     const { updateQuestProgress } = await import("@/lib/quests/progress")
     vi.mocked(updateQuestProgress).mockClear()
