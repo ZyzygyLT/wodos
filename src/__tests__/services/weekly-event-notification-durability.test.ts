@@ -7,7 +7,8 @@ type MockMethod = ReturnType<typeof vi.fn>
 const mockDb = db as unknown as {
   weeklyEvent: { findMany: MockMethod }
   dungeonRunRewardGrant: { create: MockMethod }
-  heroEventParticipation: { upsert: MockMethod; updateMany: MockMethod }
+  heroEventParticipation: { upsert: MockMethod; findUnique: MockMethod; updateMany: MockMethod }
+  $queryRaw: MockMethod
   notification: { create: MockMethod }
 }
 
@@ -23,7 +24,14 @@ describe("weekly event completion notification durability", () => {
     mockDb.heroEventParticipation.upsert.mockResolvedValue({
       heroId: "hero-1",
       eventId: "event-1",
-      progress: 3,
+      progress: 0,
+      target: 3,
+      completed: false,
+    })
+    mockDb.heroEventParticipation.findUnique.mockResolvedValue({
+      heroId: "hero-1",
+      eventId: "event-1",
+      progress: 0,
       target: 3,
       completed: false,
     })
@@ -47,6 +55,10 @@ describe("weekly event completion notification durability", () => {
       heroId: "hero-1",
       title: "¡Evento completado!",
     }))
+    expect(mockDb.heroEventParticipation.updateMany).toHaveBeenCalledWith({
+      where: { heroId: "hero-1", eventId: "event-1", completed: false },
+      data: { progress: 3, completed: true },
+    })
     expect(mockDb.notification.create.mock.invocationCallOrder[0])
       .toBeGreaterThan(mockDb.heroEventParticipation.updateMany.mock.invocationCallOrder[0])
   })
@@ -85,6 +97,21 @@ describe("weekly event completion notification durability", () => {
     await expect(trackHeroEventProgress("hero-1", "boss", 3, "run-event-1"))
       .rejects.toThrow("notification write failed")
 
+    expect(sendNotificationPush).not.toHaveBeenCalled()
+  })
+  it("does not increase progress or send another notice after completion", async () => {
+    mockDb.heroEventParticipation.findUnique.mockResolvedValue({
+      heroId: "hero-1",
+      eventId: "event-1",
+      progress: 3,
+      target: 3,
+      completed: true,
+    })
+
+    await trackHeroEventProgress("hero-1", "boss", 2, "run-after-completion")
+
+    expect(mockDb.heroEventParticipation.updateMany).not.toHaveBeenCalled()
+    expect(mockDb.notification.create).not.toHaveBeenCalled()
     expect(sendNotificationPush).not.toHaveBeenCalled()
   })
 })
