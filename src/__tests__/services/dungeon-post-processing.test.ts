@@ -92,6 +92,22 @@ describe("dungeon post-processing outbox", () => {
     }))
   })
 
+  it("only marks a failed task when the worker still owns its lease", async () => {
+    mockDb.dungeonRunPostProcessing.updateMany.mockResolvedValue({ count: 1 })
+    mockDb.dungeonRunPostProcessing.findUnique.mockResolvedValue({
+      runId: "run-stale-worker", payload: {}, attempts: 2,
+    })
+
+    await expect(processDungeonRunPostProcessing("run-stale-worker")).rejects.toThrow()
+
+    expect(mockDb.dungeonRunPostProcessing.updateMany).toHaveBeenCalledTimes(2)
+    const claimedAt = mockDb.dungeonRunPostProcessing.updateMany.mock.calls[0][0].data.startedAt
+    expect(mockDb.dungeonRunPostProcessing.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { runId: "run-stale-worker", status: "processing", startedAt: claimedAt },
+      data: expect.objectContaining({ status: "failed" }),
+    }))
+  })
+
   it("reuses settlement event IDs for personal and clan progress on retries", async () => {
     const { trackHeroEventProgress } = await import("@/services/event.service")
     vi.mocked(trackHeroEventProgress).mockClear()
