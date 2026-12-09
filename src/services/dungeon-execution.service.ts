@@ -86,11 +86,6 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
     where: { isActive: true, startsAt: { lte: settledAt }, endsAt: { gte: settledAt } },
     select: { id: true },
   })
-  const clanEvent = await tx.weeklyEvent.findFirst({
-    where: { isActive: true, startsAt: { lte: settledAt }, endsAt: { gte: settledAt } },
-    select: { id: true },
-  })
-
   const finalized = await tx.dungeonRun.updateMany({
     where: { id: runId, status: 'running' },
     data: {
@@ -156,7 +151,7 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
           heroIds: result.heroesFinalState.map(hero => hero.id),
           rewardShares,
           weeklyEventIds: activeWeeklyEvents.map(event => event.id),
-          clanEventId: clanEvent?.id ?? null,
+          clanEventId: activeWeeklyEvents[0]?.id ?? null,
           analyticsTimestamp: settledAt.toISOString(),
           totalHeroes: params.totalHeroes,
           dungeon: params.dungeon,
