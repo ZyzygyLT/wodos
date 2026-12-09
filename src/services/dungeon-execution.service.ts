@@ -334,6 +334,7 @@ export async function processPostRun(params: PostRunParams) {
       epShare: share.epGained,
       goldShare: share.goldGained,
       levelUp: levelUps.find(entry => entry.heroId === fs.id)?.result,
+      weeklyEventIds: params.weeklyEventIds,
     }, failures)
   }
 
@@ -357,6 +358,7 @@ interface PostRunHeroContext {
   result: RunResult
   dungeon: { id: number; name: string; slug: string }
   runId: string
+  weeklyEventIds?: string[]
   kills: number
   bossKills: number
   epShare: number
@@ -380,7 +382,7 @@ async function runPostRunEffect(
 }
 
 async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext, failures: string[]) {
-  const { result, dungeon, runId, kills, bossKills, epShare, goldShare, levelUp } = ctx
+  const { result, dungeon, runId, kills, bossKills, epShare, goldShare, levelUp, weeklyEventIds } = ctx
   if (levelUp) {
     await runPostRunEffect(failures, 'level-up effects', heroId, () =>
       publishLevelUpEffectsDurably(heroId, levelUp, runId)
@@ -410,17 +412,17 @@ async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext, fa
   }
   if (kills > 0) {
     await runPostRunEffect(failures, 'invasion event progress', heroId, () =>
-      trackHeroEventProgress(heroId, 'invasion', kills, runId, params.weeklyEventIds)
+      trackHeroEventProgress(heroId, 'invasion', kills, runId, weeklyEventIds)
     )
   }
   if (result.victory) {
     await runPostRunEffect(failures, 'dungeon event progress', heroId, () =>
-      trackHeroEventProgress(heroId, 'dungeon', 1, runId, params.weeklyEventIds)
+      trackHeroEventProgress(heroId, 'dungeon', 1, runId, weeklyEventIds)
     )
   }
   if (bossKills > 0) {
     await runPostRunEffect(failures, 'boss event progress', heroId, () =>
-      trackHeroEventProgress(heroId, 'boss', bossKills, runId, params.weeklyEventIds)
+      trackHeroEventProgress(heroId, 'boss', bossKills, runId, weeklyEventIds)
     )
   }
 
