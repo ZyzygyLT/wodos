@@ -1,60 +1,120 @@
 import db from "@/lib/db"
-import { notify } from "@/lib/notifications/emitter"
+import { sendNotificationPush } from "@/lib/notifications/emitter"
 
-export async function checkAchievements(heroId: string, event: {
+type AchievementEvent = {
   type: "dungeon_complete" | "level" | "arena_wins" | "join_clan" | "craft_items" | "items_acquired" | "gold_accumulated" | "fame" | "enchant_level" | "socket_rune" | "skills_unlocked" | "skills_upgraded" | "login"
   value?: number
-}) {
+}
+
+type AchievementCondition = { type: string; target?: number; count?: number; level?: number }
+type AchievementRewards = { gold?: number; fame?: number; ep?: number; items?: string[] }
+
+export async function checkAchievements(heroId: string, event: AchievementEvent) {
   const hero = await db.hero.findFirst({
     where: { id: heroId },
-    select: { id: true, userId: true, level: true, fame: true, gold: true, arenaWins: true, _count: { select: { items: true } } },
+    select: { id: true, level: true, fame: true, gold: true, arenaWins: true, _count: { select: { items: true } } },
   })
-  if (!hero) return
+  if (!hero) return []
 
-  const achievements = await db.achievement.findMany()
-  const heroAch = await db.heroAchievement.findMany({ where: { heroId } })
-  const completedSlugs = new Set(heroAch.filter(h => h.completed).map(h => h.achievementId))
-
-  const heroStats = await buildHeroStats(heroId, hero, event)
-
+  const [achievements, heroAchievements] = await Promise.all([
+    db.achievement.findMany(),
+    db.heroAchievement.findMany({ where: { heroId } }),
+  ])
+  const completedIds = new Set(heroAchievements.filter(h => h.completed).map(h => h.achievementId))
+  const stats = await buildHeroStats(heroId, hero, event)
   const newCompletions: string[] = []
 
-  for (const ach of achievements) {
-    if (completedSlugs.has(ach.id)) continue
+  for (const achievement of achievements) {
+    if (completedIds.has(achievement.id)) continue
 
-    const cond = ach.condition as { type: string; target?: number; count?: number }
-    const target = cond.target ?? cond.count ?? 1
-    const current = heroStats[cond.type as keyof typeof heroStats] ?? 0
+    const condition = achievement.condition as AchievementCondition
+    const statKey = condition.type === "level_reach" ? "level" : condition.type
+    const target = condition.level ?? condition.target ?? condition.count ?? 1
+    const current = stats[statKey] ?? 0
     const progress = Math.min(current, target)
     const isComplete = current >= target
+    const progressData = { [condition.type]: progress }
 
-    if (isComplete) {
-      // Persist the idempotent notice before marking the achievement complete.
-      // If notification persistence fails, the post-run processor can retry this check.
-      await notify({
-        heroId,
-        type: "achievement_unlock",
-        title: `🏅 ¡Logro desbloqueado!`,
-        body: ach.name,
-        data: { achievementId: ach.id, achievementName: ach.name },
-        dedupeKey: `achievement:${heroId}:${ach.id}`,
+    if (!isComplete) {
+      await db.heroAchievement.upsert({
+        where: { heroId_achievementId: { heroId, achievementId: achievement.id } },
+        update: { progress: progressData },
+        create: { heroId, achievementId: achievement.id, progress: progressData },
       })
-      newCompletions.push(ach.name)
+      continue
     }
 
-    await db.heroAchievement.upsert({
-      where: { heroId_achievementId: { heroId, achievementId: ach.id } },
-      update: { progress: { [cond.type]: progress }, completed: isComplete, completedAt: isComplete ? new Date() : null },
-      create: { heroId, achievementId: ach.id, progress: { [cond.type]: progress }, completed: isComplete, completedAt: isComplete ? new Date() : null },
+    const rewards = (achievement.rewards ?? {}) as AchievementRewards
+    const notification = await db.$transaction(async tx => {
+      await tx.heroAchievement.upsert({
+        where: { heroId_achievementId: { heroId, achievementId: achievement.id } },
+        update: { progress: progressData },
+        create: { heroId, achievementId: achievement.id, progress: progressData },
+      })
+
+      const claimed = await tx.heroAchievement.updateMany({
+        where: { heroId, achievementId: achievement.id, completed: false },
+        data: { completed: true, completedAt: new Date(), progress: progressData },
+      })
+      if (claimed.count !== 1) return null
+
+      const gold = Math.max(0, Math.floor(rewards.gold ?? 0))
+      const fame = Math.max(0, Math.floor(rewards.fame ?? 0))
+      const ep = Math.max(0, Math.floor(rewards.ep ?? 0))
+      if (gold || fame || ep) {
+        await tx.hero.update({
+          where: { id: heroId },
+          data: {
+            ...(gold ? { gold: { increment: gold } } : {}),
+            ...(fame ? { fame: { increment: fame } } : {}),
+            ...(ep ? { epTotal: { increment: ep } } : {}),
+          },
+        })
+      }
+
+      if (rewards.items?.length) {
+        const items = await tx.item.findMany({
+          where: { slug: { in: rewards.items } },
+          select: { id: true, slug: true },
+        })
+        const itemIds = new Map(items.map((item: { id: number; slug: string }) => [item.slug, item.id]))
+        const missing = rewards.items.filter(slug => !itemIds.has(slug))
+        if (missing.length) throw new Error(`Achievement ${achievement.slug} references missing reward items: ${missing.join(", ")}`)
+        await tx.heroItem.createMany({
+          data: rewards.items.map(slug => ({ heroId, itemId: itemIds.get(slug)! })),
+        })
+      }
+
+      if (ep > 0) {
+        const { applyLevelUpInTransaction } = await import("@/lib/level-up")
+        await applyLevelUpInTransaction(tx, heroId)
+      }
+
+      const title = "🏅 ¡Logro desbloqueado!"
+      const body = achievement.name
+      await tx.notification.create({
+        data: {
+          heroId,
+          type: "achievement_unlock",
+          title,
+          body,
+          data: { achievementId: achievement.id, achievementName: achievement.name },
+          dedupeKey: `achievement:${heroId}:${achievement.id}`,
+        },
+      })
+      return { heroId, title, body, data: { achievementId: achievement.id, achievementName: achievement.name } }
     })
+
+    if (notification) {
+      newCompletions.push(achievement.name)
+      void sendNotificationPush(notification).catch(() => undefined)
+    }
   }
 
   return newCompletions
 }
 
-type AchievementEvent = Parameters<typeof checkAchievements>[1]
-
-async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent) {
+async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent): Promise<Record<string, number>> {
   const stats: Record<string, number> = {
     dungeon_complete: 0,
     level: hero.level,
@@ -74,13 +134,7 @@ async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent
   switch (event.type) {
     case "dungeon_complete":
       stats.dungeon_complete = event.value ?? await db.dungeonRun.count({
-        where: {
-          status: "done",
-          OR: [
-            { heroId },
-            { participants: { some: { heroId } } },
-          ],
-        },
+        where: { status: "done", OR: [{ heroId }, { participants: { some: { heroId } } }] },
       })
       break
     case "craft_items":
@@ -110,11 +164,10 @@ async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent
       break
     }
     case "login": {
-      const h = await db.hero.findFirst({ where: { id: heroId }, select: { loginStreak: true } })
-      stats.login = h?.loginStreak ?? 0
+      const currentHero = await db.hero.findFirst({ where: { id: heroId }, select: { loginStreak: true } })
+      stats.login = currentHero?.loginStreak ?? 0
       break
     }
   }
-
   return stats
 }
