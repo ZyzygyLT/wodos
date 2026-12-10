@@ -152,7 +152,7 @@ describe("checkAchievements durable rewards", () => {
       {
         id: "achievement-wolves",
         name: "Cazador de Lobos",
-        condition: { type: "kill_lobo_hambre", count: 3 },
+        condition: { type: "kill_lobo_hambre", count: 4 },
         rewards: { gold: 50 },
       },
       {
