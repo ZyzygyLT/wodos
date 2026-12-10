@@ -62,4 +62,51 @@ describe("checkAchievements notification durability", () => {
 
     expect(mocks.heroAchievementUpsert).not.toHaveBeenCalled()
   })
+
+  it("uses completed solo and group dungeon runs for count-based dungeon achievements", async () => {
+    mocks.achievementFindMany.mockResolvedValue([{
+      id: "achievement-dungeons-3",
+      name: "Explorador",
+      condition: { type: "dungeon_complete", count: 3 },
+    }])
+
+    await expect(checkAchievements("hero-1", { type: "dungeon_complete" }))
+      .resolves.toEqual(["Explorador"])
+
+    expect(mocks.dungeonRunCount).toHaveBeenCalledWith({
+      where: {
+        status: "done",
+        OR: [
+          { heroId: "hero-1" },
+          { participants: { some: { heroId: "hero-1" } } },
+        ],
+      },
+    })
+    expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        completed: true,
+        progress: { dungeon_complete: 3 },
+      }),
+    }))
+  })
+
+  it("supports the seeded count threshold instead of producing an undefined target", async () => {
+    mocks.achievementFindMany.mockResolvedValue([{
+      id: "achievement-dungeons-5",
+      name: "Explorador constante",
+      condition: { type: "dungeon_complete", count: 5 },
+    }])
+    mocks.dungeonRunCount.mockResolvedValue(2)
+
+    await expect(checkAchievements("hero-1", { type: "dungeon_complete" }))
+      .resolves.toEqual([])
+
+    expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        completed: false,
+        progress: { dungeon_complete: 2 },
+      }),
+    }))
+  })
+
 })
