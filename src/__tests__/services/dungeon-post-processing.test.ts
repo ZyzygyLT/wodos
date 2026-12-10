@@ -93,6 +93,8 @@ describe("dungeon post-processing outbox", () => {
   })
 
   it("only marks a failed task when the worker still owns its lease", async () => {
+    mockDb.dungeonRunPostProcessing.updateMany.mockClear()
+    mockDb.dungeonRunPostProcessing.findUnique.mockClear()
     mockDb.dungeonRunPostProcessing.updateMany.mockResolvedValue({ count: 1 })
     mockDb.dungeonRunPostProcessing.findUnique.mockResolvedValue({
       runId: "run-stale-worker", payload: {}, attempts: 2,
