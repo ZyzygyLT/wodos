@@ -2,7 +2,7 @@ import db from "@/lib/db"
 import { sendNotificationPush } from "@/lib/notifications/emitter"
 
 type AchievementEvent = {
-  type: "dungeon_complete" | "level" | "arena_wins" | "join_clan" | "craft_items" | "items_acquired" | "gold_accumulated" | "fame" | "enchant_level" | "socket_rune" | "skills_unlocked" | "skills_upgraded" | "login"
+  type: "create_hero" | "dungeon_complete" | "level" | "arena_wins" | "join_clan" | "craft_items" | "items_acquired" | "gold_accumulated" | "fame" | "enchant_level" | "socket_rune" | "skills_unlocked" | "skills_upgraded" | "login"
   value?: number
 }
 
@@ -117,6 +117,7 @@ export async function checkAchievements(heroId: string, event: AchievementEvent)
 
 async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent, needsUniqueItems: boolean): Promise<Record<string, number>> {
   const stats: Record<string, number> = {
+    create_hero: 0,
     dungeon_complete: 0,
     level: hero.level,
     arena_wins: hero.arenaWins,
@@ -143,6 +144,9 @@ async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent
   }
 
   switch (event.type) {
+    case "create_hero":
+      stats.create_hero = event.value ?? 0
+      break
     case "dungeon_complete":
       stats.dungeon_complete = event.value ?? await db.dungeonRun.count({
         where: { status: "done", OR: [{ heroId }, { participants: { some: { heroId } } }] },
