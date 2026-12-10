@@ -160,18 +160,24 @@ async function buildHeroStats(heroId: string, hero: AchievementHeroStats, event:
 
   switch (event.type) {
     case "enemy_kills": {
-      const previousRuns = await db.dungeonRunPostProcessing.findMany({
-        where: { status: "completed", ...(event.sourceRunId ? { runId: { not: event.sourceRunId } } : {}) },
-        select: { payload: true },
+      const previousRuns = await db.dungeonRun.findMany({
+        where: {
+          OR: [{ heroId }, { participants: { some: { heroId } } }],
+          postProcessing: {
+            is: {
+              status: "completed",
+              ...(event.sourceRunId ? { runId: { not: event.sourceRunId } } : {}),
+            },
+          },
+        },
+        select: { postProcessing: { select: { payload: true } } },
       })
       const killsByEnemyId: Record<string, number> = { ...(event.killsByEnemyId ?? {}) }
       for (const run of previousRuns) {
-        const payload = run.payload as {
-          heroIds?: unknown
+        const payload = run.postProcessing?.payload as {
           result?: { log?: Array<{ type?: string; targetEnemyId?: number }> }
-        }
-        if (!Array.isArray(payload?.heroIds) || !payload.heroIds.includes(heroId)) continue
-        for (const entry of payload.result?.log ?? []) {
+        } | undefined
+        for (const entry of payload?.result?.log ?? []) {
           if (entry.type !== "death" || !Number.isSafeInteger(entry.targetEnemyId) || (entry.targetEnemyId ?? 0) <= 0) continue
           const enemyId = String(entry.targetEnemyId)
           killsByEnemyId[enemyId] = (killsByEnemyId[enemyId] ?? 0) + 1
