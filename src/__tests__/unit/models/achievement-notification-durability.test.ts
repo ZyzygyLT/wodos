@@ -97,9 +97,11 @@ describe("checkAchievements durable rewards", () => {
 
     expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({
-        completed: undefined,
+        heroId: "hero-1",
+        achievementId: "achievement-1",
         progress: { level: 2 },
       }),
+      update: { progress: { level: 2 } },
     }))
     expect(mocks.heroAchievementUpdateMany).not.toHaveBeenCalled()
     expect(mocks.heroUpdate).not.toHaveBeenCalled()
