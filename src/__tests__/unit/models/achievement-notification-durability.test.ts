@@ -12,6 +12,7 @@ const mocks = {
   heroAchievementFindMany: db.heroAchievement.findMany as ReturnType<typeof vi.fn>,
   heroAchievementUpsert: db.heroAchievement.upsert as ReturnType<typeof vi.fn>,
   notify: notify as ReturnType<typeof vi.fn>,
+  dungeonRunCount: db.dungeonRun.count as ReturnType<typeof vi.fn>,
 }
 
 describe("checkAchievements notification durability", () => {
@@ -34,6 +35,7 @@ describe("checkAchievements notification durability", () => {
     mocks.heroAchievementFindMany.mockResolvedValue([])
     mocks.heroAchievementUpsert.mockResolvedValue({})
     mocks.notify.mockResolvedValue(undefined)
+    mocks.dungeonRunCount.mockResolvedValue(3)
   })
 
   it("persists the idempotent notification before marking the achievement complete", async () => {
