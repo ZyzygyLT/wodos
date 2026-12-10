@@ -639,4 +639,69 @@ describe("persistRunResult", () => {
     expect(postProcessingCreate).not.toHaveBeenCalled()
   })
 
+  it("rejects loot assigned to a hero outside the settled participant roster", async () => {
+    const createMany = vi.fn(async () => ({ count: 1 }))
+    const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
+      dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      hero: {
+        update: vi.fn(async () => ({})),
+        findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id, epTotal: 0, level: 1, hpMax: 100, mpMax: 40,
+          attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+        })),
+      },
+      heroItem: { deleteMany: vi.fn(async () => ({ count: 0 })), createMany },
+    }
+    const result = {
+      victory: true, levelsCleared: 1, totalRounds: 1,
+      epGained: 0, goldGained: 0, fameGained: 0,
+      loot: [{ itemId: 101, qty: 1, heroId: "outsider-hero" }],
+      heroesFinalState: [{ id: "hero-1", hp: 80, mp: 15 }],
+      consumedConsumables: [], log: [], levelReports: [],
+    } as unknown as RunResult
+
+    await expect(persistRunResult(tx as unknown as Parameters<typeof persistRunResult>[0], {
+      runId: "run-invalid-loot-owner", result,
+      heroesData: [{ id: "hero-1" } as HeroData], totalHeroes: 1, isGroup: true,
+    })).rejects.toThrow("DUNGEON_LOOT_OWNER_NOT_IN_PARTICIPANT_ROSTER")
+
+    expect(createMany).not.toHaveBeenCalled()
+  })
+
+  it("aborts settlement when the inventory insert count differs from the loot quantity", async () => {
+    const createMany = vi.fn(async () => ({ count: 1 }))
+    const tx = {
+      weeklyEvent: { findMany: vi.fn(async () => []) },
+      dungeonRun: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      hero: {
+        update: vi.fn(async () => ({})),
+        findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id, epTotal: 0, level: 1, hpMax: 100, mpMax: 40,
+          attrs: { st: 10, co: 10, in: 10, dx: 10, ch: 10, ag: 10, pe: 10, wi: 10 },
+        })),
+      },
+      heroItem: { deleteMany: vi.fn(async () => ({ count: 0 })), createMany },
+    }
+    const result = {
+      victory: true, levelsCleared: 1, totalRounds: 1,
+      epGained: 0, goldGained: 0, fameGained: 0,
+      loot: [{ itemId: 101, qty: 2, heroId: "hero-1" }],
+      heroesFinalState: [{ id: "hero-1", hp: 80, mp: 15 }],
+      consumedConsumables: [], log: [], levelReports: [],
+    } as unknown as RunResult
+
+    await expect(persistRunResult(tx as unknown as Parameters<typeof persistRunResult>[0], {
+      runId: "run-inventory-count-mismatch", result,
+      heroesData: [{ id: "hero-1" } as HeroData], totalHeroes: 1, isGroup: false,
+    })).rejects.toThrow("DUNGEON_LOOT_INVENTORY_MISMATCH")
+
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        { heroId: "hero-1", itemId: 101, equipped: false },
+        { heroId: "hero-1", itemId: 101, equipped: false },
+      ],
+    })
+  })
+
 })
