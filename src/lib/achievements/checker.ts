@@ -21,7 +21,8 @@ export async function checkAchievements(heroId: string, event: AchievementEvent)
     db.heroAchievement.findMany({ where: { heroId } }),
   ])
   const completedIds = new Set(heroAchievements.filter(h => h.completed).map(h => h.achievementId))
-  const stats = await buildHeroStats(heroId, hero, event)
+  const needsUniqueItems = achievements.some(achievement => (achievement.condition as AchievementCondition).type === "unique_items")
+  const stats = await buildHeroStats(heroId, hero, event, needsUniqueItems)
   const newCompletions: string[] = []
 
   for (const achievement of achievements) {
@@ -114,7 +115,7 @@ export async function checkAchievements(heroId: string, event: AchievementEvent)
   return newCompletions
 }
 
-async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent): Promise<Record<string, number>> {
+async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent, needsUniqueItems: boolean): Promise<Record<string, number>> {
   const stats: Record<string, number> = {
     dungeon_complete: 0,
     level: hero.level,
@@ -122,6 +123,7 @@ async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent
     join_clan: 0,
     craft_items: 0,
     items_acquired: hero._count.items,
+    unique_items: 0,
     gold_accumulated: hero.gold,
     fame: hero.fame,
     enchant_level: 0,
@@ -129,6 +131,15 @@ async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent
     skills_unlocked: 0,
     skills_upgraded: 0,
     login: 0,
+  }
+
+  if (needsUniqueItems) {
+    const uniqueItems = await db.heroItem.findMany({
+      where: { heroId },
+      distinct: ["itemId"],
+      select: { itemId: true },
+    })
+    stats.unique_items = uniqueItems.length
   }
 
   switch (event.type) {
