@@ -45,15 +45,25 @@ function validateRewardShares(
   rewardShares: DungeonRewardShare[],
 ): DungeonRewardShare[] {
   const finalIds = result.heroesFinalState.map(hero => hero.id)
-  if (
+  const totals = [result.epGained, result.goldGained, result.fameGained]
+  const dimensions = ["epGained", "goldGained", "fameGained"] as const
+  const hasInvalidRoster =
+    finalIds.length === 0 ||
+    finalIds.some(id => typeof id !== "string" || id.length === 0) ||
+    new Set(finalIds).size !== finalIds.length
+  const hasInvalidShares =
     rewardShares.length !== finalIds.length ||
     rewardShares.some((share, index) =>
       share.heroId !== finalIds[index] ||
-      !Number.isSafeInteger(share.epGained) || share.epGained < 0 ||
-      !Number.isSafeInteger(share.goldGained) || share.goldGained < 0 ||
-      !Number.isSafeInteger(share.fameGained) || share.fameGained < 0
+      dimensions.some(key => !Number.isSafeInteger(share[key]) || share[key] < 0)
     )
-  ) {
+  const sumsMatchTotals = dimensions.every((key, index) => {
+    const total = totals[index]
+    const sum = rewardShares.reduce((value, share) => value + share[key], 0)
+    return Number.isSafeInteger(total) && total >= 0 && Number.isSafeInteger(sum) && sum === total
+  })
+
+  if (hasInvalidRoster || hasInvalidShares || !sumsMatchTotals) {
     throw new Error("DUNGEON_REWARD_SHARES_INVALID")
   }
   return rewardShares
