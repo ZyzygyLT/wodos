@@ -166,25 +166,35 @@ export async function persistRunResult(tx: Parameters<Parameters<typeof db.$tran
 }
 
 async function persistLootToHeroes(tx: any, result: RunResult, isGroup: boolean) {
+  const participantIds = new Set(result.heroesFinalState.map(hero => hero.id))
   const lootByHero = new Map<string, Array<{ itemId: number; qty: number }>>()
-  for (const l of result.loot) {
+  for (const loot of result.loot) {
     // Unassigned legacy loot may fall back to the sole hero in a solo run,
     // but must never be attributed to the leader in a group expedition.
-    const hId = l.heroId ?? (!isGroup ? result.heroesFinalState[0]?.id : undefined)
-    if (!hId) continue
-    if (!lootByHero.has(hId)) lootByHero.set(hId, [])
-    lootByHero.get(hId)!.push({ itemId: l.itemId, qty: l.qty })
+    const heroId = loot.heroId ?? (!isGroup ? result.heroesFinalState[0]?.id : undefined)
+    if (!heroId) continue
+    if (!participantIds.has(heroId)) {
+      throw new Error("DUNGEON_LOOT_OWNER_NOT_IN_PARTICIPANT_ROSTER")
+    }
+    if (!Number.isSafeInteger(loot.itemId) || loot.itemId <= 0 ||
+      !Number.isSafeInteger(loot.qty) || loot.qty <= 0) {
+      throw new Error("DUNGEON_LOOT_ENTRY_INVALID")
+    }
+    if (!lootByHero.has(heroId)) lootByHero.set(heroId, [])
+    lootByHero.get(heroId)!.push({ itemId: loot.itemId, qty: loot.qty })
   }
-  for (const [hId, items] of lootByHero) {
-    await tx.heroItem.createMany({
-      data: items.flatMap(l =>
-        Array.from({ length: l.qty }, () => ({
-          heroId: hId,
-          itemId: l.itemId,
-          equipped: false,
-        }))
-      ),
-    })
+  for (const [heroId, items] of lootByHero) {
+    const data = items.flatMap(loot =>
+      Array.from({ length: loot.qty }, () => ({
+        heroId,
+        itemId: loot.itemId,
+        equipped: false,
+      }))
+    )
+    const inserted = await tx.heroItem.createMany({ data })
+    if (inserted.count !== data.length) {
+      throw new Error("DUNGEON_LOOT_INVENTORY_MISMATCH")
+    }
   }
 }
 
