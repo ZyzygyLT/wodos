@@ -322,6 +322,8 @@ export interface LogEntry {
   skill?: string
   target?: string
   targetId?: string
+  /** Canonical database enemy ID for idempotent achievement progression. */
+  targetEnemyId?: number
   /** Marks a defeated enemy as a boss for event progression. */
   isBoss?: boolean
   value?: number
@@ -787,6 +789,7 @@ function enemyToUnit(e: EnemyData, idx: number, random: RandomSource): CombatUni
     mp: Math.max(0, e.mp ?? 0), maxMp: Math.max(1, e.mp ?? 0),
     isHero: false, isAlly: false,
     isBoss: e.isBoss ?? false,
+    enemyId: e.id,
     trap: e.isTrap ?? false,
     passiveEffects: e.passiveEffects,
     position: e.position ?? 'front',
@@ -2434,6 +2437,7 @@ function processUnitDefeat(
   addLog(ctx.log, 'death', ctx.round, ctx.level, 'combat', message, {
     target: unit.name,
     targetId: unit.id,
+    ...(!unit.isHero && !unit.trap && unit.enemyId != null ? { targetEnemyId: unit.enemyId } : {}),
     ...(unit.isBoss ? { isBoss: true } : {}),
   })
   processPassiveEffects('on_death', unit, heroUnits, enemyUnits, attacker, ctx)
