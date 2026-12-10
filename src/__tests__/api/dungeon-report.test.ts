@@ -137,14 +137,21 @@ describe("GET /api/dungeon/report/[id]", () => {
 
   it("marks loot awarded to an owned group participant as personal loot", async () => {
     ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "hero-member", name: "Former member" }])
-    mockRun({ loot: [{ itemId: 1, qty: 1, heroId: "hero-member" }] })
+    mockRun({ loot: [
+      { itemId: 1, qty: 1, heroId: "hero-member", heroName: "Former member", name: "Potion" },
+      { itemId: 2, qty: 2, heroId: "hero-leader", heroName: "Leader", name: "Sword" },
+    ] })
 
     const { GET } = await import("@/app/api/dungeon/report/[id]/route")
     const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
       params: Promise.resolve({ id: RUN_ID }),
     })
+    const data = await response.json()
 
-    expect((await response.json()).hasOwnedLoot).toBe(true)
+    expect(data.hasOwnedLoot).toBe(true)
+    expect(data.loot).toEqual([
+      { itemId: 1, qty: 1, heroId: "hero-member", heroName: "Former member", name: "Item #1" },
+    ])
   })
 
   it("does not mark another participant's loot as personal loot", async () => {
@@ -155,8 +162,10 @@ describe("GET /api/dungeon/report/[id]", () => {
     const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
       params: Promise.resolve({ id: RUN_ID }),
     })
+    const data = await response.json()
 
-    expect((await response.json()).hasOwnedLoot).toBe(false)
+    expect(data.hasOwnedLoot).toBe(false)
+    expect(data.loot).toEqual([])
   })
 
   it("uses the run owner as the fallback for legacy loot without a heroId", async () => {
