@@ -22,10 +22,11 @@ export async function checkAchievements(heroId: string, event: {
   for (const ach of achievements) {
     if (completedSlugs.has(ach.id)) continue
 
-    const cond = ach.condition as { type: string; target: number }
+    const cond = ach.condition as { type: string; target?: number; count?: number }
+    const target = cond.target ?? cond.count ?? 1
     const current = heroStats[cond.type as keyof typeof heroStats] ?? 0
-    const progress = Math.min(current, cond.target)
-    const isComplete = current >= cond.target
+    const progress = Math.min(current, target)
+    const isComplete = current >= target
 
     if (isComplete) {
       // Persist the idempotent notice before marking the achievement complete.
@@ -55,7 +56,7 @@ type AchievementEvent = Parameters<typeof checkAchievements>[1]
 
 async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent) {
   const stats: Record<string, number> = {
-    dungeon_complete: event.type === "dungeon_complete" ? (event.value ?? 1) : 0,
+    dungeon_complete: 0,
     level: hero.level,
     arena_wins: hero.arenaWins,
     join_clan: 0,
@@ -71,6 +72,17 @@ async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent
   }
 
   switch (event.type) {
+    case "dungeon_complete":
+      stats.dungeon_complete = event.value ?? await db.dungeonRun.count({
+        where: {
+          status: "done",
+          OR: [
+            { heroId },
+            { participants: { some: { heroId } } },
+          ],
+        },
+      })
+      break
     case "craft_items":
       stats.craft_items = await db.heroItem.count({ where: { heroId } })
       break
