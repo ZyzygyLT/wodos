@@ -256,6 +256,47 @@ describe("GET /api/dungeon/report/[id]", () => {
     expect(mockDb.groupMember.findMany).toHaveBeenCalled()
   })
 
+  it("restores access for a former legacy group member from the persisted settlement roster", async () => {
+    ;(mockDb.hero.findMany as Mock)
+      .mockResolvedValueOnce([{ id: "hero-member", name: "Former member" }])
+      .mockResolvedValueOnce([
+        { id: "hero-leader", name: "Leader" },
+        { id: "hero-member", name: "Former member" },
+      ])
+    mockRun({
+      participants: [],
+      postProcessing: { payload: {
+        heroIds: ["hero-leader", "hero-member"],
+        result: {
+          epGained: 100,
+          goldGained: 50,
+          fameGained: 12,
+          heroesFinalState: [{ id: "hero-leader" }, { id: "hero-member" }],
+        },
+        levelUps: [],
+      } },
+    })
+    ;(mockDb.groupMember.findMany as Mock).mockResolvedValue([])
+
+    const { GET } = await import("@/app/api/dungeon/report/[id]/route")
+    const response = await GET(new NextRequest("http://localhost/api/dungeon/report/run-history"), {
+      params: Promise.resolve({ id: RUN_ID }),
+    })
+    const data = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(data.participants).toEqual([
+      { heroId: "hero-leader", name: "Leader" },
+      { heroId: "hero-member", name: "Former member" },
+    ])
+    expect(data.participantRewards).toEqual([
+      { heroId: "hero-leader", name: "Leader", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
+      { heroId: "hero-member", name: "Former member", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
+    ])
+    expect(mockDb.groupMember.findMany).not.toHaveBeenCalled()
+    expect(mockDb.clanGroup.findUnique).not.toHaveBeenCalled()
+  })
+
   it("reconstructs individual rewards for legacy group participants from the durable payload", async () => {
     ;(mockDb.hero.findMany as Mock).mockResolvedValue([{ id: "hero-member", name: "Former member" }])
     mockRun({
