@@ -68,6 +68,8 @@ export interface CombatUnit {
   isHero: boolean
   isAlly: boolean
   isBoss?: boolean
+  /** Stable database enemy ID; omitted for hero units. */
+  enemyId?: number
   trap?: boolean
   position: string
   condition: string
