@@ -106,7 +106,13 @@ export async function updateQuestProgress(heroId: string, event: QuestProgressEv
         const currentObjectives = current.quest.objectives as any[]
         const progress = { ...(current.progress as Record<string, number>) }
         let updated = false
-        const increment = event.kills ?? event.value ?? 1
+        // A completed dungeon is one objective event, regardless of how many enemies
+        // were defeated during it. Kill counts belong only to total_kills objectives.
+        const increment = event.type === "dungeon_complete"
+          ? 1
+          : event.type === "total_kills"
+            ? event.kills ?? event.value ?? 1
+            : event.value ?? 1
         for (const obj of currentObjectives) {
           if (obj.type !== event.type) continue
           if (obj.dungeonSlug && obj.dungeonSlug !== event.dungeonSlug) continue
