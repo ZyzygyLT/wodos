@@ -18,7 +18,7 @@ const mocks = {
   itemFindMany: db.item.findMany as ReturnType<typeof vi.fn>,
   heroItemCreateMany: db.heroItem.createMany as ReturnType<typeof vi.fn>,
   dungeonRunCount: db.dungeonRun.count as ReturnType<typeof vi.fn>,
-  postProcessingFindMany: db.dungeonRunPostProcessing.findMany as ReturnType<typeof vi.fn>,
+  dungeonRunFindMany: db.dungeonRun.findMany as ReturnType<typeof vi.fn>,
   sendPush: sendNotificationPush as ReturnType<typeof vi.fn>,
 }
 
@@ -49,7 +49,7 @@ describe("checkAchievements durable rewards", () => {
     mocks.itemFindMany.mockResolvedValue([])
     mocks.heroItemCreateMany.mockResolvedValue({ count: 0 })
     mocks.dungeonRunCount.mockResolvedValue(3)
-    mocks.postProcessingFindMany.mockResolvedValue([])
+    mocks.dungeonRunFindMany.mockResolvedValue([])
   })
 
   it("claims once and grants currency rewards with the durable notice in one transaction", async () => {
@@ -162,29 +162,20 @@ describe("checkAchievements durable rewards", () => {
         rewards: { gold: 100 },
       },
     ])
-    mocks.postProcessingFindMany.mockResolvedValue([
+    mocks.dungeonRunFindMany.mockResolvedValue([
       {
-        payload: {
+        postProcessing: { payload: {
           heroIds: ["hero-1"],
           result: {
             log: [
               { type: "death", targetEnemyId: 1 },
               { type: "death", targetEnemyId: 11 },
             ],
-          },
+          } },
         },
       },
       {
-        payload: {
-          heroIds: ["hero-1"],
-          result: { log: [{ type: "death", targetEnemyId: 1 }] },
-        },
-      },
-      {
-        payload: {
-          heroIds: ["another-hero"],
-          result: { log: [{ type: "death", targetEnemyId: 1 }] },
-        },
+        postProcessing: { payload: { result: { log: [{ type: "death", targetEnemyId: 1 }] } } },
       },
     ])
 
@@ -194,9 +185,12 @@ describe("checkAchievements durable rewards", () => {
       killsByEnemyId: { "1": 1, "11": 0 },
     })).resolves.toEqual(["Matadragones"])
 
-    expect(mocks.postProcessingFindMany).toHaveBeenCalledWith({
-      where: { status: "completed", runId: { not: "current-run" } },
-      select: { payload: true },
+    expect(mocks.dungeonRunFindMany).toHaveBeenCalledWith({
+      where: {
+        OR: [{ heroId: "hero-1" }, { participants: { some: { heroId: "hero-1" } } }],
+        postProcessing: { is: { status: "completed", runId: { not: "current-run" } } },
+      },
+      select: { postProcessing: { select: { payload: true } } },
     })
     expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { heroId_achievementId: { heroId: "hero-1", achievementId: "achievement-wolves" } },
