@@ -326,4 +326,61 @@ describe("dungeon post-processing outbox", () => {
       type: "ep_total", value: 17, sourceRunId: "run-persisted-shares",
     }))
   })
+  it("rejects persisted reward shares whose totals do not match the settlement", async () => {
+    const { updateQuestProgress } = await import("@/lib/quests/progress")
+    vi.mocked(updateQuestProgress).mockClear()
+
+    await expect(processPostRun({
+      result: {
+        victory: true,
+        log: [],
+        epGained: 20,
+        goldGained: 10,
+        fameGained: 2,
+        levelsCleared: 1,
+        loot: [],
+        heroesFinalState: [
+          { id: "hero-1", hp: 80, mp: 10 },
+          { id: "hero-2", hp: 70, mp: 8 },
+        ],
+      } as unknown as RunResult,
+      heroesData: [{ id: "hero-1" }, { id: "hero-2" }] as HeroData[],
+      rewardShares: [
+        { heroId: "hero-1", epGained: 3, goldGained: 2, fameGained: 1 },
+        { heroId: "hero-2", epGained: 16, goldGained: 8, fameGained: 1 },
+      ],
+      totalHeroes: 2,
+      dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
+      runId: "run-invalid-share-total",
+      levelUps: [],
+      clanMemberRec: null,
+    })).rejects.toThrow("DUNGEON_REWARD_SHARES_INVALID")
+
+    expect(updateQuestProgress).not.toHaveBeenCalled()
+  })
+
+  it("rejects duplicate participant IDs before processing durable rewards", async () => {
+    await expect(processPostRun({
+      result: {
+        victory: true,
+        log: [],
+        epGained: 20,
+        goldGained: 10,
+        fameGained: 2,
+        levelsCleared: 1,
+        loot: [],
+        heroesFinalState: [
+          { id: "hero-1", hp: 80, mp: 10 },
+          { id: "hero-1", hp: 70, mp: 8 },
+        ],
+      } as unknown as RunResult,
+      heroesData: [{ id: "hero-1" }] as HeroData[],
+      totalHeroes: 2,
+      dungeon: { id: 1, name: "Test Dungeon", slug: "test-dungeon" },
+      runId: "run-duplicate-participants",
+      levelUps: [],
+      clanMemberRec: null,
+    })).rejects.toThrow("DUNGEON_REWARD_SHARES_INVALID")
+  })
+
 })
