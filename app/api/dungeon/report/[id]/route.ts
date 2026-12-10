@@ -71,40 +71,40 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     // membership records where they still exist.
     if (respParticipants.length === 0) {
       const groupMembers = await db.groupMember.findMany({
-      where: { groupId: run.groupId, joinedAt: { lte: run.createdAt } },
-      orderBy: { joinedAt: "asc" },
-      include: { hero: { select: { id: true, name: true } } },
-    })
-    if (groupMembers.length > 0) {
-      const seen = new Set<string>()
-      respParticipants = groupMembers.flatMap(member => {
-        if (seen.has(member.hero.id)) return []
-        seen.add(member.hero.id)
-        return [{ heroId: member.hero.id, name: member.hero.name }]
+        where: { groupId: run.groupId, joinedAt: { lte: run.createdAt } },
+        orderBy: { joinedAt: "asc" },
+        include: { hero: { select: { id: true, name: true } } },
       })
-      authorized = authorized || respParticipants.some(participant => ownedHeroIds.has(participant.heroId))
-    } else {
-      const group = await db.clanGroup.findUnique({
-        where: { id: run.groupId },
-        include: {
-          members: {
-            where: { joinedAt: { lte: run.createdAt } },
-            include: { hero: { select: { id: true, name: true } } },
+      if (groupMembers.length > 0) {
+        const seen = new Set<string>()
+        respParticipants = groupMembers.flatMap(member => {
+          if (seen.has(member.hero.id)) return []
+          seen.add(member.hero.id)
+          return [{ heroId: member.hero.id, name: member.hero.name }]
+        })
+        authorized = authorized || respParticipants.some(participant => ownedHeroIds.has(participant.heroId))
+      } else {
+        const group = await db.clanGroup.findUnique({
+          where: { id: run.groupId },
+          include: {
+            members: {
+              where: { joinedAt: { lte: run.createdAt } },
+              include: { hero: { select: { id: true, name: true } } },
+            },
+            groupMembers: {
+              where: { joinedAt: { lte: run.createdAt } },
+              include: { hero: { select: { id: true, name: true } } },
+            },
           },
-          groupMembers: {
-            where: { joinedAt: { lte: run.createdAt } },
-            include: { hero: { select: { id: true, name: true } } },
-          },
-        },
-      })
-      if (group) {
-        respParticipants = [
-          ...group.members.map(member => ({ heroId: member.hero.id, name: member.hero.name })),
-          ...group.groupMembers.map(member => ({ heroId: member.hero.id, name: member.hero.name })),
-        ]
-        authorized = respParticipants.some(participant => ownedHeroIds.has(participant.heroId))
+        })
+        if (group) {
+          respParticipants = [
+            ...group.members.map(member => ({ heroId: member.hero.id, name: member.hero.name })),
+            ...group.groupMembers.map(member => ({ heroId: member.hero.id, name: member.hero.name })),
+          ]
+          authorized = respParticipants.some(participant => ownedHeroIds.has(participant.heroId))
+        }
       }
-    }
     }
   }
 
