@@ -42,11 +42,35 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     (run.heroId != null && ownedHeroIds.has(run.heroId)) ||
     historicalParticipants.some(participant => ownedHeroIds.has(participant.heroId))
 
+  const persistedPostPayload = run.postProcessing?.payload as {
+    heroIds?: unknown
+    levelUps?: Array<{ heroId: string; result?: { leveledUp?: boolean; levelsGained?: number; newLevel?: number; pointsAwarded?: number; effectiveHpMax?: number; effectiveMpMax?: number } }>
+  } | null
   if (run.participants.length === 0 && run.groupId) {
-    // Older independent groups stored membership in GroupMember rather than
-    // the expedition participant snapshot. Restore that historical roster
-    // before falling back to the legacy clan-group relation.
-    const groupMembers = await db.groupMember.findMany({
+    // Settled legacy runs already persist their exact roster in the durable
+    // post-processing payload. Prefer it over current membership, which may
+    // have changed since the expedition ended.
+    const durableHeroIds = Array.isArray(persistedPostPayload?.heroIds)
+      ? [...new Set(persistedPostPayload.heroIds.filter((heroId): heroId is string =>
+          typeof heroId === "string" && heroId.length > 0
+        ))]
+      : []
+    if (durableHeroIds.length > 0) {
+      const durableHeroes = await db.hero.findMany({
+        where: { id: { in: durableHeroIds } },
+        select: { id: true, name: true },
+      })
+      const namesById = new Map(durableHeroes.map(hero => [hero.id, hero.name]))
+      respParticipants = durableHeroIds.map(heroId => ({
+        heroId,
+        name: namesById.get(heroId) ?? "Héroe",
+      }))
+      authorized = authorized || respParticipants.some(participant => ownedHeroIds.has(participant.heroId))
+    }
+    // Older runs without a durable roster must fall back to historical
+    // membership records where they still exist.
+    if (respParticipants.length === 0) {
+      const groupMembers = await db.groupMember.findMany({
       where: { groupId: run.groupId, joinedAt: { lte: run.createdAt } },
       orderBy: { joinedAt: "asc" },
       include: { hero: { select: { id: true, name: true } } },
@@ -80,6 +104,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
         ]
         authorized = respParticipants.some(participant => ownedHeroIds.has(participant.heroId))
       }
+    }
     }
   }
 
@@ -131,9 +156,8 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   // is personal: never expose another player's assigned loot in this response.
   const visibleLootItems = lootItems.filter(isOwnedLoot)
 
-  const postPayload = run.postProcessing?.payload as { levelUps?: Array<{ heroId: string; result?: { leveledUp?: boolean; levelsGained?: number; newLevel?: number; pointsAwarded?: number; effectiveHpMax?: number; effectiveMpMax?: number } }> } | null
-  const levelUps = Array.isArray(postPayload?.levelUps)
-    ? postPayload.levelUps.flatMap(entry => {
+  const levelUps = Array.isArray(persistedPostPayload?.levelUps)
+    ? persistedPostPayload.levelUps!.flatMap(entry => {
         const result = entry?.result
         const participant = respParticipants.find(candidate => candidate.heroId === entry.heroId)
         if (!participant || result?.leveledUp !== true) return []
