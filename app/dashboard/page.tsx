@@ -173,10 +173,9 @@ export default function Dashboard() {
         setMessage(typeof result?.error === "string" ? result.error : "No se pudo cambiar el héroe activo.")
         return
       }
-      setSpending({})
-      await fetchData()
-      const selectedHero = heroRoster.find(entry => entry.id === heroId)
-      setMessage(`Ahora controlás a ${selectedHero?.name ?? "tu nuevo héroe"}.`)
+      // The game layout keeps its own active-hero snapshot for the header and sidebar.
+      // Reload after switching so every mounted game surface reads the same hero identity.
+      window.location.reload()
     } catch {
       setMessage("Error de conexión al cambiar de héroe.")
     } finally {
