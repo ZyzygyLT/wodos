@@ -616,7 +616,7 @@ async function seedAchievements() {
     { slug: 'cazador-lobos', name: 'Cazador de Lobos', description: 'Derrota 50 lobos.', icon: '🐺', category: 'combat', condition: { type: 'kill_lobo_hambre', count: 50 }, rewards: { gold: 500, ep: 100 }, order: 3 },
     { slug: 'coleccionista', name: 'Coleccionista', description: 'Consigue 10 items diferentes.', icon: '📦', category: 'items', condition: { type: 'unique_items', count: 10 }, rewards: { gold: 300 }, order: 4 },
     { slug: 'legendario', name: '¡Legendario!', description: 'Alcanza el nivel 20.', icon: '👑', category: 'general', condition: { type: 'level_reach', level: 20 }, rewards: { gold: 2000, items: ['anillo-poder'] }, order: 5 },
-    { slug: 'matadragones', name: 'Matadragones', description: 'Derrota al Dragón Joven.', icon: '🐉', category: 'combat', condition: { type: 'kill_enemy', enemy: 'dragon-joven', count: 1 }, rewards: { gold: 1000, items: ['escama-dragon'] }, order: 6 },
+    { slug: 'matadragones', name: 'Matadragones', description: 'Derrota al Dragón Joven.', icon: '🐉', category: 'combat', condition: { type: 'kill_enemy', enemy: 'dragon-joven', count: 1 }, rewards: { gold: 1000, items: ['armadura-cuero-mejorada'] }, order: 6 },
   ]
   for (const a of achievements) {
     await db.achievement.upsert({
