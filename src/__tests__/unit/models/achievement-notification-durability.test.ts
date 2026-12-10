@@ -7,6 +7,7 @@ const { checkAchievements } = await vi.importActual<typeof import("@/lib/achieve
 )
 
 const mocks = {
+  transaction: db.$transaction as ReturnType<typeof vi.fn>,
   heroFindFirst: db.hero.findFirst as ReturnType<typeof vi.fn>,
   achievementFindMany: db.achievement.findMany as ReturnType<typeof vi.fn>,
   heroAchievementFindMany: db.heroAchievement.findMany as ReturnType<typeof vi.fn>,
@@ -23,6 +24,7 @@ const mocks = {
 describe("checkAchievements durable rewards", () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    mocks.transaction.mockImplementation(async (callback: (tx: typeof db) => unknown) => callback(db))
     mocks.heroFindFirst.mockResolvedValue({
       id: "hero-1",
       level: 2,
@@ -119,6 +121,7 @@ describe("checkAchievements durable rewards", () => {
     })
 
     vi.resetAllMocks()
+    mocks.transaction.mockImplementation(async (callback: (tx: typeof db) => unknown) => callback(db))
     mocks.heroFindFirst.mockResolvedValue({
       id: "hero-1", level: 2, fame: 0, gold: 0, arenaWins: 0, _count: { items: 0 },
     })
