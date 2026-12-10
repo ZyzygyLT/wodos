@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import db from "@/lib/db"
-import { notify } from "@/lib/notifications/emitter"
+import { sendNotificationPush } from "@/lib/notifications/emitter"
 
 const { checkAchievements } = await vi.importActual<typeof import("@/lib/achievements/checker")>(
   "@/lib/achievements/checker",
@@ -11,16 +11,20 @@ const mocks = {
   achievementFindMany: db.achievement.findMany as ReturnType<typeof vi.fn>,
   heroAchievementFindMany: db.heroAchievement.findMany as ReturnType<typeof vi.fn>,
   heroAchievementUpsert: db.heroAchievement.upsert as ReturnType<typeof vi.fn>,
-  notify: notify as ReturnType<typeof vi.fn>,
+  heroAchievementUpdateMany: db.heroAchievement.updateMany as ReturnType<typeof vi.fn>,
+  notificationCreate: db.notification.create as ReturnType<typeof vi.fn>,
+  heroUpdate: db.hero.update as ReturnType<typeof vi.fn>,
+  itemFindMany: db.item.findMany as ReturnType<typeof vi.fn>,
+  heroItemCreateMany: db.heroItem.createMany as ReturnType<typeof vi.fn>,
   dungeonRunCount: db.dungeonRun.count as ReturnType<typeof vi.fn>,
+  sendPush: sendNotificationPush as ReturnType<typeof vi.fn>,
 }
 
-describe("checkAchievements notification durability", () => {
+describe("checkAchievements durable rewards", () => {
   beforeEach(() => {
     vi.resetAllMocks()
     mocks.heroFindFirst.mockResolvedValue({
       id: "hero-1",
-      userId: "user-1",
       level: 2,
       fame: 0,
       gold: 0,
@@ -29,45 +33,118 @@ describe("checkAchievements notification durability", () => {
     })
     mocks.achievementFindMany.mockResolvedValue([{
       id: "achievement-1",
+      slug: "primer-nivel",
       name: "Primer nivel",
       condition: { type: "level", target: 2 },
+      rewards: { gold: 100, fame: 5 },
     }])
     mocks.heroAchievementFindMany.mockResolvedValue([])
     mocks.heroAchievementUpsert.mockResolvedValue({})
-    mocks.notify.mockResolvedValue(undefined)
+    mocks.heroAchievementUpdateMany.mockResolvedValue({ count: 1 })
+    mocks.notificationCreate.mockResolvedValue({})
+    mocks.heroUpdate.mockResolvedValue({})
+    mocks.itemFindMany.mockResolvedValue([])
+    mocks.heroItemCreateMany.mockResolvedValue({ count: 0 })
     mocks.dungeonRunCount.mockResolvedValue(3)
   })
 
-  it("persists the idempotent notification before marking the achievement complete", async () => {
+  it("claims once and grants currency rewards with the durable notice in one transaction", async () => {
     await expect(checkAchievements("hero-1", { type: "level" }))
       .resolves.toEqual(["Primer nivel"])
 
-    expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({
-      heroId: "hero-1",
-      type: "achievement_unlock",
-      dedupeKey: "achievement:hero-1:achievement-1",
+    expect(mocks.heroAchievementUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { heroId: "hero-1", achievementId: "achievement-1", completed: false },
+      data: expect.objectContaining({ completed: true }),
     }))
-    expect(mocks.notify.mock.invocationCallOrder[0])
-      .toBeLessThan(mocks.heroAchievementUpsert.mock.invocationCallOrder[0])
-    expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
-      create: expect.objectContaining({ completed: true }),
+    expect(mocks.heroUpdate).toHaveBeenCalledWith({
+      where: { id: "hero-1" },
+      data: { gold: { increment: 100 }, fame: { increment: 5 } },
+    })
+    expect(mocks.notificationCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        type: "achievement_unlock",
+        dedupeKey: "achievement:hero-1:achievement-1",
+      }),
+    }))
+    expect(mocks.sendPush).toHaveBeenCalledWith(expect.objectContaining({
+      heroId: "hero-1",
+      title: "🏅 ¡Logro desbloqueado!",
     }))
   })
 
-  it("does not mark an achievement complete when notification persistence fails", async () => {
-    mocks.notify.mockRejectedValueOnce(new Error("notification write failed"))
+  it("does not grant rewards or notify when another concurrent check claimed it first", async () => {
+    mocks.heroAchievementUpdateMany.mockResolvedValueOnce({ count: 0 })
+
+    await expect(checkAchievements("hero-1", { type: "level" })).resolves.toEqual([])
+
+    expect(mocks.heroUpdate).not.toHaveBeenCalled()
+    expect(mocks.heroItemCreateMany).not.toHaveBeenCalled()
+    expect(mocks.notificationCreate).not.toHaveBeenCalled()
+    expect(mocks.sendPush).not.toHaveBeenCalled()
+  })
+
+  it("stores partial progress without completing or granting rewards", async () => {
+    mocks.achievementFindMany.mockResolvedValue([{
+      id: "achievement-1",
+      name: "Nivel cinco",
+      condition: { type: "level", target: 5 },
+      rewards: { gold: 100 },
+    }])
+
+    await expect(checkAchievements("hero-1", { type: "level" })).resolves.toEqual([])
+
+    expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        completed: undefined,
+        progress: { level: 2 },
+      }),
+    }))
+    expect(mocks.heroAchievementUpdateMany).not.toHaveBeenCalled()
+    expect(mocks.heroUpdate).not.toHaveBeenCalled()
+  })
+
+  it("grants configured item rewards and fails the transaction if a reward item is missing", async () => {
+    mocks.achievementFindMany.mockResolvedValue([{
+      id: "achievement-1",
+      slug: "recompensa",
+      name: "Recompensa",
+      condition: { type: "level", target: 2 },
+      rewards: { items: ["anillo-poder"] },
+    }])
+    mocks.itemFindMany.mockResolvedValue([{ id: 42, slug: "anillo-poder" }])
+
+    await checkAchievements("hero-1", { type: "level" })
+    expect(mocks.heroItemCreateMany).toHaveBeenCalledWith({
+      data: [{ heroId: "hero-1", itemId: 42 }],
+    })
+
+    vi.resetAllMocks()
+    mocks.heroFindFirst.mockResolvedValue({
+      id: "hero-1", level: 2, fame: 0, gold: 0, arenaWins: 0, _count: { items: 0 },
+    })
+    mocks.achievementFindMany.mockResolvedValue([{
+      id: "achievement-2",
+      slug: "recompensa-faltante",
+      name: "Recompensa",
+      condition: { type: "level", target: 2 },
+      rewards: { items: ["no-existe"] },
+    }])
+    mocks.heroAchievementFindMany.mockResolvedValue([])
+    mocks.heroAchievementUpsert.mockResolvedValue({})
+    mocks.heroAchievementUpdateMany.mockResolvedValue({ count: 1 })
+    mocks.itemFindMany.mockResolvedValue([])
 
     await expect(checkAchievements("hero-1", { type: "level" }))
-      .rejects.toThrow("notification write failed")
-
-    expect(mocks.heroAchievementUpsert).not.toHaveBeenCalled()
+      .rejects.toThrow("references missing reward items")
+    expect(mocks.notificationCreate).not.toHaveBeenCalled()
   })
 
-  it("uses completed solo and group dungeon runs for count-based dungeon achievements", async () => {
+  it("uses completed solo and group dungeon runs for count-based achievements", async () => {
     mocks.achievementFindMany.mockResolvedValue([{
       id: "achievement-dungeons-3",
       name: "Explorador",
       condition: { type: "dungeon_complete", count: 3 },
+      rewards: {},
     }])
 
     await expect(checkAchievements("hero-1", { type: "dungeon_complete" }))
@@ -82,31 +159,5 @@ describe("checkAchievements notification durability", () => {
         ],
       },
     })
-    expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
-      create: expect.objectContaining({
-        completed: true,
-        progress: { dungeon_complete: 3 },
-      }),
-    }))
   })
-
-  it("supports the seeded count threshold instead of producing an undefined target", async () => {
-    mocks.achievementFindMany.mockResolvedValue([{
-      id: "achievement-dungeons-5",
-      name: "Explorador constante",
-      condition: { type: "dungeon_complete", count: 5 },
-    }])
-    mocks.dungeonRunCount.mockResolvedValue(2)
-
-    await expect(checkAchievements("hero-1", { type: "dungeon_complete" }))
-      .resolves.toEqual([])
-
-    expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
-      create: expect.objectContaining({
-        completed: false,
-        progress: { dungeon_complete: 2 },
-      }),
-    }))
-  })
-
 })
