@@ -380,7 +380,7 @@ describe("dungeon post-processing outbox", () => {
       runId: "run-duplicate-participants",
       levelUps: [],
       clanMemberRec: null,
-    })).rejects.toThrow("DUNGEON_REWARD_SHARES_INVALID")
+    })).rejects.toThrow("DUNGEON_PARTICIPANT_ROSTER_INVALID")
   })
 
 })
