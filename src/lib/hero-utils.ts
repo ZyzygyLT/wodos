@@ -1,6 +1,8 @@
 import db from "@/lib/db"
 import type { Prisma } from "@/generated/prisma"
 import { calcHpMax, calcMpMax } from "@/lib/combat-engine/formulas"
+import { checkAchievements } from "@/lib/achievements/checker"
+import logger from "@/lib/logger"
 import {
   HERO_STARTER_GENERIC_SKILL_SLUGS,
   HERO_STARTER_LOADOUTS,
@@ -89,7 +91,7 @@ export async function createHero(userId: string, name: string, classId: number, 
   const hpMax = calcHpMax(attrs as any, 1)
   const mpMax = calcMpMax(attrs as any)
 
-  return db.$transaction(async (tx) => {
+  const creation = await db.$transaction(async (tx) => {
     // Serialize hero creation per account so maxHeroes and initial selection cannot race.
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId} FOR UPDATE`
     const user = await tx.user.findUnique({
@@ -208,8 +210,17 @@ export async function createHero(userId: string, name: string, classId: number, 
     // hero active even when the account already had another selected hero.
     await tx.user.update({ where: { id: userId }, data: { currentHeroId: hero.id } })
 
-    return hero
+    return { hero, isFirstHero: heroCount === 0 }
   })
+
+  if (creation.isFirstHero) {
+    try {
+      await checkAchievements(creation.hero.id, { type: "create_hero", value: 1 })
+    } catch (error) {
+      logger.error("achievements", "Failed to evaluate first-hero achievement", error)
+    }
+  }
+  return creation.hero
 }
 
 
