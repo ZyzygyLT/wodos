@@ -122,11 +122,14 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     const nameMap = new Map(items.map(item => [item.id, item.name]))
     lootItems = rawLoot.map(loot => ({ ...loot, name: nameMap.get(loot.itemId) ?? `Item #${loot.itemId}` }))
   }
-  const hasOwnedLoot = lootItems.some(loot =>
+  const isOwnedLoot = (loot: typeof lootItems[number]) =>
     loot.heroId
       ? ownedHeroIds.has(loot.heroId)
       : !isGroup && run.heroId != null && ownedHeroIds.has(run.heroId)
-  )
+  const hasOwnedLoot = lootItems.some(isOwnedLoot)
+  // Group reports are visible to every historical participant, but item ownership
+  // is personal: never expose another player's assigned loot in this response.
+  const visibleLootItems = lootItems.filter(isOwnedLoot)
 
   const postPayload = run.postProcessing?.payload as { levelUps?: Array<{ heroId: string; result?: { leveledUp?: boolean; levelsGained?: number; newLevel?: number; pointsAwarded?: number; effectiveHpMax?: number; effectiveMpMax?: number } }> } | null
   const levelUps = Array.isArray(postPayload?.levelUps)
@@ -161,7 +164,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     epGained: run.epGained,
     goldGained: run.goldGained,
     fameGained: run.fameGained,
-    loot: lootItems,
+    loot: visibleLootItems,
     hasOwnedLoot,
     recentLog: report ? report.slice(-20) : null,
     fullReport: report,
