@@ -148,14 +148,16 @@ describe("dungeon post-processing outbox", () => {
 
   it("counts defeated enemies but never fallen heroes as dungeon kills", async () => {
     const { updateQuestProgress } = await import("@/lib/quests/progress")
+    const { checkAchievements } = await import("@/lib/achievements/checker")
     vi.mocked(updateQuestProgress).mockClear()
+    vi.mocked(checkAchievements).mockClear()
 
     await processPostRun({
       result: {
         victory: false,
         log: [
           { type: "death", targetId: "hero-1", message: "Hero fallen" },
-          { type: "death", targetId: "enemy-1", message: "Enemy defeated" },
+          { type: "death", targetId: "enemy-1", targetEnemyId: 1, message: "Enemy defeated" },
         ],
         epGained: 0,
         goldGained: 0,
@@ -177,6 +179,11 @@ describe("dungeon post-processing outbox", () => {
       kills: 1,
       sourceRunId: "run-kill-count",
     }))
+    expect(checkAchievements).toHaveBeenCalledWith("hero-1", {
+      type: "enemy_kills",
+      sourceRunId: "run-kill-count",
+      killsByEnemyId: { "1": 1 },
+    })
   })
 
   it("continues independent optional effects and other heroes when one post-run integration fails", async () => {
