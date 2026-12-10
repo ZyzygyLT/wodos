@@ -18,6 +18,7 @@ const mocks = {
   itemFindMany: db.item.findMany as ReturnType<typeof vi.fn>,
   heroItemCreateMany: db.heroItem.createMany as ReturnType<typeof vi.fn>,
   dungeonRunCount: db.dungeonRun.count as ReturnType<typeof vi.fn>,
+  postProcessingFindMany: db.dungeonRunPostProcessing.findMany as ReturnType<typeof vi.fn>,
   sendPush: sendNotificationPush as ReturnType<typeof vi.fn>,
 }
 
@@ -48,6 +49,7 @@ describe("checkAchievements durable rewards", () => {
     mocks.itemFindMany.mockResolvedValue([])
     mocks.heroItemCreateMany.mockResolvedValue({ count: 0 })
     mocks.dungeonRunCount.mockResolvedValue(3)
+    mocks.postProcessingFindMany.mockResolvedValue([])
   })
 
   it("claims once and grants currency rewards with the durable notice in one transaction", async () => {
@@ -142,6 +144,67 @@ describe("checkAchievements durable rewards", () => {
     await expect(checkAchievements("hero-1", { type: "level" }))
       .rejects.toThrow("references missing reward items")
     expect(mocks.notificationCreate).not.toHaveBeenCalled()
+  })
+
+
+  it("tracks cumulative enemy kills by canonical ID across completed runs without counting the current run twice", async () => {
+    mocks.achievementFindMany.mockResolvedValue([
+      {
+        id: "achievement-wolves",
+        name: "Cazador de Lobos",
+        condition: { type: "kill_lobo_hambre", count: 3 },
+        rewards: { gold: 50 },
+      },
+      {
+        id: "achievement-dragon",
+        name: "Matadragones",
+        condition: { type: "kill_enemy", enemyId: 11, count: 1 },
+        rewards: { gold: 100 },
+      },
+    ])
+    mocks.postProcessingFindMany.mockResolvedValue([
+      {
+        payload: {
+          heroIds: ["hero-1"],
+          result: {
+            log: [
+              { type: "death", targetEnemyId: 1 },
+              { type: "death", targetEnemyId: 11 },
+            ],
+          },
+        },
+      },
+      {
+        payload: {
+          heroIds: ["hero-1"],
+          result: { log: [{ type: "death", targetEnemyId: 1 }] },
+        },
+      },
+      {
+        payload: {
+          heroIds: ["another-hero"],
+          result: { log: [{ type: "death", targetEnemyId: 1 }] },
+        },
+      },
+    ])
+
+    await expect(checkAchievements("hero-1", {
+      type: "enemy_kills",
+      sourceRunId: "current-run",
+      killsByEnemyId: { "1": 1, "11": 0 },
+    })).resolves.toEqual(["Matadragones"])
+
+    expect(mocks.postProcessingFindMany).toHaveBeenCalledWith({
+      where: { status: "completed", runId: { not: "current-run" } },
+      select: { payload: true },
+    })
+    expect(mocks.heroAchievementUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { heroId_achievementId: { heroId: "hero-1", achievementId: "achievement-wolves" } },
+      update: { progress: { kill_lobo_hambre: 3 } },
+    }))
+    expect(mocks.heroAchievementUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { heroId: "hero-1", achievementId: "achievement-dragon", completed: false },
+    }))
   })
 
   it("uses completed solo and group dungeon runs for count-based achievements", async () => {
