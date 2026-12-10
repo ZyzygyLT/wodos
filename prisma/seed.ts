@@ -621,7 +621,15 @@ async function seedAchievements() {
   for (const a of achievements) {
     await db.achievement.upsert({
       where: { slug: a.slug },
-      update: {},
+      update: {
+        name: a.name,
+        description: a.description,
+        icon: a.icon,
+        category: a.category,
+        condition: a.condition,
+        rewards: a.rewards,
+        order: a.order,
+      },
       create: a,
     })
   }
