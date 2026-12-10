@@ -348,11 +348,18 @@ export async function processPostRun(params: PostRunParams) {
   )
   const kills = enemyDeaths.length
   const bossKills = enemyDeaths.filter(entry => entry.isBoss === true).length
+  const enemyKillsById = enemyDeaths.reduce<Record<string, number>>((counts, entry) => {
+    if (Number.isSafeInteger(entry.targetEnemyId) && (entry.targetEnemyId ?? 0) > 0) {
+      const enemyId = String(entry.targetEnemyId)
+      counts[enemyId] = (counts[enemyId] ?? 0) + 1
+    }
+    return counts
+  }, {})
 
   for (const [index, fs] of result.heroesFinalState.entries()) {
     const share = rewardShares[index]
     await processPostRunForHero(fs.id, {
-      result, dungeon, runId, kills, bossKills,
+      result, dungeon, runId, kills, bossKills, enemyKillsById,
       epShare: share.epGained,
       goldShare: share.goldGained,
       levelUp: levelUps.find(entry => entry.heroId === fs.id)?.result,
@@ -383,6 +390,7 @@ interface PostRunHeroContext {
   weeklyEventIds?: string[]
   kills: number
   bossKills: number
+  enemyKillsById: Record<string, number>
   epShare: number
   goldShare: number
   levelUp?: LevelUpResult
@@ -404,7 +412,7 @@ async function runPostRunEffect(
 }
 
 async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext, failures: string[]) {
-  const { result, dungeon, runId, kills, bossKills, epShare, goldShare, levelUp, weeklyEventIds } = ctx
+  const { result, dungeon, runId, kills, bossKills, enemyKillsById, epShare, goldShare, levelUp, weeklyEventIds } = ctx
   if (levelUp) {
     await runPostRunEffect(failures, 'level-up effects', heroId, () =>
       publishLevelUpEffectsDurably(heroId, levelUp, runId)
@@ -430,6 +438,11 @@ async function processPostRunForHero(heroId: string, ctx: PostRunHeroContext, fa
   if (result.victory) {
     await runPostRunEffect(failures, 'achievement checks', heroId, () =>
       checkAchievements(heroId, { type: 'dungeon_complete' })
+    )
+  }
+  if (Object.keys(enemyKillsById).length > 0) {
+    await runPostRunEffect(failures, 'enemy achievement checks', heroId, () =>
+      checkAchievements(heroId, { type: 'enemy_kills', sourceRunId: runId, killsByEnemyId: enemyKillsById })
     )
   }
   if (kills > 0) {
