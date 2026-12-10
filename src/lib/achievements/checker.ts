@@ -2,11 +2,13 @@ import db from "@/lib/db"
 import { sendNotificationPush } from "@/lib/notifications/emitter"
 
 type AchievementEvent = {
-  type: "create_hero" | "dungeon_complete" | "level" | "arena_wins" | "join_clan" | "craft_items" | "items_acquired" | "gold_accumulated" | "fame" | "enchant_level" | "socket_rune" | "skills_unlocked" | "skills_upgraded" | "login"
+  type: "create_hero" | "dungeon_complete" | "enemy_kills" | "level" | "arena_wins" | "join_clan" | "craft_items" | "items_acquired" | "gold_accumulated" | "fame" | "enchant_level" | "socket_rune" | "skills_unlocked" | "skills_upgraded" | "login"
   value?: number
+  sourceRunId?: string
+  killsByEnemyId?: Record<string, number>
 }
 
-type AchievementCondition = { type: string; target?: number; count?: number; level?: number }
+type AchievementCondition = { type: string; target?: number; count?: number; level?: number; enemyId?: number }
 type AchievementRewards = { gold?: number; fame?: number; ep?: number; items?: string[] }
 
 export async function checkAchievements(heroId: string, event: AchievementEvent) {
@@ -29,7 +31,11 @@ export async function checkAchievements(heroId: string, event: AchievementEvent)
     if (completedIds.has(achievement.id)) continue
 
     const condition = achievement.condition as AchievementCondition
-    const statKey = condition.type === "level_reach" ? "level" : condition.type
+    const statKey = condition.type === "level_reach"
+      ? "level"
+      : condition.type === "kill_enemy"
+        ? `enemy_kills:${condition.enemyId ?? ""}`
+        : condition.type
     const target = condition.level ?? condition.target ?? condition.count ?? 1
     const current = stats[statKey] ?? 0
     const progress = Math.min(current, target)
@@ -115,7 +121,15 @@ export async function checkAchievements(heroId: string, event: AchievementEvent)
   return newCompletions
 }
 
-async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent, needsUniqueItems: boolean): Promise<Record<string, number>> {
+type AchievementHeroStats = {
+  level: number
+  fame: number
+  gold: number
+  arenaWins: number
+  _count: { items: number }
+}
+
+async function buildHeroStats(heroId: string, hero: AchievementHeroStats, event: AchievementEvent, needsUniqueItems: boolean): Promise<Record<string, number>> {
   const stats: Record<string, number> = {
     create_hero: 0,
     dungeon_complete: 0,
@@ -125,6 +139,7 @@ async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent
     craft_items: 0,
     items_acquired: hero._count.items,
     unique_items: 0,
+    kill_lobo_hambre: 0,
     gold_accumulated: hero.gold,
     fame: hero.fame,
     enchant_level: 0,
@@ -144,6 +159,32 @@ async function buildHeroStats(heroId: string, hero: any, event: AchievementEvent
   }
 
   switch (event.type) {
+    case "enemy_kills": {
+      const previousRuns = await db.dungeonRunPostProcessing.findMany({
+        where: { status: "completed", ...(event.sourceRunId ? { runId: { not: event.sourceRunId } } : {}) },
+        select: { payload: true },
+      })
+      const killsByEnemyId: Record<string, number> = { ...(event.killsByEnemyId ?? {}) }
+      for (const run of previousRuns) {
+        const payload = run.payload as {
+          heroIds?: unknown
+          result?: { log?: Array<{ type?: string; targetEnemyId?: number }> }
+        }
+        if (!Array.isArray(payload?.heroIds) || !payload.heroIds.includes(heroId)) continue
+        for (const entry of payload.result?.log ?? []) {
+          if (entry.type !== "death" || !Number.isSafeInteger(entry.targetEnemyId) || (entry.targetEnemyId ?? 0) <= 0) continue
+          const enemyId = String(entry.targetEnemyId)
+          killsByEnemyId[enemyId] = (killsByEnemyId[enemyId] ?? 0) + 1
+        }
+      }
+      for (const [enemyId, count] of Object.entries(killsByEnemyId)) {
+        stats[`enemy_kills:${enemyId}`] = count
+      }
+      // Enemy ID 1 is the seeded Lobo Hambriento. Keep the achievement's
+      // descriptive condition while deriving progress from canonical IDs.
+      stats.kill_lobo_hambre = stats["enemy_kills:1"] ?? 0
+      break
+    }
     case "create_hero":
       stats.create_hero = event.value ?? 0
       break
