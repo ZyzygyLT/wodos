@@ -75,6 +75,48 @@ describe("quest completion notification durability", () => {
       body: "The Crypt — +10 EP, +5 oro",
     }))
   })
+  it("increments a dungeon-complete objective once even when the run defeated multiple enemies", async () => {
+    mockDb.heroQuest.findMany.mockResolvedValue([{
+      id: "hero-quest-1",
+      status: "active",
+      progress: { objective: 0 },
+      quest: {
+        id: "quest-1",
+        name: "The Crypt",
+        type: "main",
+        objectives: [{ id: "objective", type: "dungeon_complete", required: 10 }],
+        rewards: { ep: 10, gold: 5 },
+        chainNext: null,
+      },
+    }])
+    mockDb.heroQuest.findUnique.mockResolvedValue({
+      id: "hero-quest-1",
+      status: "active",
+      progress: { objective: 0 },
+      quest: {
+        id: "quest-1",
+        name: "The Crypt",
+        type: "main",
+        objectives: [{ id: "objective", type: "dungeon_complete", required: 10 }],
+        rewards: { ep: 10, gold: 5 },
+        chainNext: null,
+      },
+    })
+
+    await updateQuestProgress("hero-1", {
+      type: "dungeon_complete",
+      dungeonSlug: "crypt",
+      kills: 7,
+      sourceRunId: "run-seven-kills",
+    })
+
+    expect(mockDb.heroQuest.update).toHaveBeenCalledWith({
+      where: { id: "hero-quest-1" },
+      data: { progress: { objective: 1 } },
+    })
+    expect(mockDb.notification.create).not.toHaveBeenCalled()
+  })
+
   it("persists a notification when a quest is completed manually", async () => {
     mockDb.heroQuest.findUnique
       .mockResolvedValueOnce({ id: "hero-quest-1" })
