@@ -70,6 +70,8 @@ describe("GET /api/dungeon/report/[id]", () => {
     vi.clearAllMocks()
     mockSession()
     ;(mockDb.item.findMany as Mock).mockResolvedValue([])
+    ;(mockDb.user.findUnique as Mock).mockResolvedValue({ currentHeroId: "hero-member" })
+    ;(mockDb.hero.findFirst as Mock).mockResolvedValue({ id: "hero-member", name: "Former member" })
   })
 
   it("authorizes a participant and exposes the settled individual reward breakdown", async () => {
@@ -84,7 +86,8 @@ describe("GET /api/dungeon/report/[id]", () => {
 
     expect(response.status).toBe(200)
     expect(data.fameGained).toBe(12)
-    expect(data.levelUps).toEqual([{ heroId: "hero-leader", name: "Leader", levelsGained: 1, newLevel: 2, pointsAwarded: 5, effectiveHpMax: 110, effectiveMpMax: 42 }])
+    expect(data.levelUps).toEqual([])
+    expect(data.viewerProgression).toEqual({ heroId: "hero-member", name: "Former member", epGained: 50, levelUps: [] })
     expect(data.participantRewards).toEqual([
       { heroId: "hero-leader", name: "Leader", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
       { heroId: "hero-member", name: "Former member", rewards: { epGained: 50, goldGained: 25, fameGained: 6 } },
