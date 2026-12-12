@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import AchievementsPage from "../../../app/(game)/achievements/page"
 
 afterEach(() => {
@@ -30,10 +30,11 @@ describe("AchievementsPage", () => {
 
     expect(await screen.findByText("17 / 50")).toBeTruthy()
     expect(screen.getByRole("progressbar", { name: "Progreso de Cazador de Lobos" }).getAttribute("aria-valuenow")).toBe("17")
-    expect(screen.getByText("+500 oro")).toBeTruthy()
-    expect(screen.getByText("+4 fama")).toBeTruthy()
-    expect(screen.getByText("+100 EP")).toBeTruthy()
-    expect(screen.getByText("🎁 1 objeto(s)")).toBeTruthy()
+    const rewards = screen.getByText("+").parentElement?.parentElement
+    expect(rewards?.textContent).toContain("+500 oro")
+    expect(rewards?.textContent).toContain("+4 fama")
+    expect(rewards?.textContent).toContain("+100 EP")
+    expect(rewards?.textContent).toContain("1 objeto(s)")
   })
 
   it("uses the level threshold for level-based achievements", async () => {
