@@ -74,7 +74,7 @@ describe("DungeonReport progression", () => {
 
     render(<DungeonReport />)
 
-    expect(await screen.findByText("Reporte por niveles").catch(() => null)).toBeNull()
+    expect(await screen.findByRole("button", { name: "Volver al mapa de expediciones →" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Mejorar atributos →" })).toBeNull()
   })
 })
