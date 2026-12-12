@@ -20,28 +20,39 @@ vi.mock("@/components/report", () => ({
 
 import DungeonReport from "../../../app/(game)/dungeon/report/[id]/page"
 
-const soloReport = (overrides: Record<string, unknown> = {}) => ({
-  id: "run-1",
-  dungeonName: "Bosque Oscuro",
-  status: "done",
-  result: "victory",
-  levelsCleared: 1,
-  epGained: 20,
-  goldGained: 50,
-  fameGained: 2,
-  loot: [],
-  hasOwnedLoot: false,
-  recentLog: [],
-  fullReport: [],
-  levelReports: [],
-  groupRun: false,
-  totalHeroes: 1,
-  participants: [{ heroId: "hero-1", name: "Héroe" }],
-  participantRewards: [],
-  levelUps: [],
-  finalResources: [],
-  ...overrides,
-})
+const soloReport = (overrides: Record<string, unknown> = {}) => {
+  const report = {
+    id: "run-1",
+    dungeonName: "Bosque Oscuro",
+    status: "done",
+    result: "victory",
+    levelsCleared: 1,
+    epGained: 20,
+    goldGained: 50,
+    fameGained: 2,
+    loot: [],
+    hasOwnedLoot: false,
+    recentLog: [],
+    fullReport: [],
+    levelReports: [],
+    groupRun: false,
+    totalHeroes: 1,
+    participants: [{ heroId: "hero-1", name: "Héroe" }],
+    participantRewards: [],
+    levelUps: [],
+    finalResources: [],
+    ...overrides,
+  }
+  return {
+    ...report,
+    viewerProgression: overrides.viewerProgression ?? {
+      heroId: "hero-1",
+      name: "Héroe",
+      epGained: report.epGained as number | null,
+      levelUps: report.levelUps as Array<{ heroId: string; name: string; levelsGained: number; newLevel: number | null; pointsAwarded: number; effectiveHpMax: number | null; effectiveMpMax: number | null }>,
+    },
+  }
+}
 
 afterEach(() => {
   cleanup()
