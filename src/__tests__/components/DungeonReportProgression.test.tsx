@@ -77,6 +77,62 @@ describe("DungeonReport progression", () => {
     expect(await screen.findByRole("button", { name: "Volver al mapa de expediciones →" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Mejorar atributos →" })).toBeNull()
   })
+
+  it("offers attribute improvement for the active hero's individual group reward", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => soloReport({
+        groupRun: true,
+        epGained: 80,
+        viewerProgression: { heroId: "hero-1", name: "Héroe", epGained: 20, levelUps: [] },
+      }),
+    }))
+
+    render(<DungeonReport />)
+
+    expect(await screen.findByText(/Ganaste 20 EP/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Mejorar atributos →" })).toBeTruthy()
+  })
+
+  it("does not show another group member's level-up as the active hero's progression", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => soloReport({
+        groupRun: true,
+        epGained: 80,
+        levelUps: [{ heroId: "other-hero", name: "Otro", levelsGained: 1, newLevel: 2, pointsAwarded: 5, effectiveHpMax: 80, effectiveMpMax: 20 }],
+        viewerProgression: { heroId: "hero-1", name: "Héroe", epGained: 20, levelUps: [] },
+      }),
+    }))
+
+    render(<DungeonReport />)
+
+    expect(await screen.findByRole("button", { name: "Mejorar atributos →" })).toBeTruthy()
+    expect(screen.queryByText(/Otro: nivel/)).toBeNull()
+    expect(screen.queryByRole("button", { name: "Distribuir puntos de atributo →" })).toBeNull()
+  })
+
+  it("does not offer progression actions when the active hero did not participate", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => soloReport({
+        groupRun: true,
+        epGained: 80,
+        levelUps: [{ heroId: "other-hero", name: "Otro", levelsGained: 1, newLevel: 2, pointsAwarded: 5, effectiveHpMax: 80, effectiveMpMax: 20 }],
+        viewerProgression: null,
+      }),
+    }))
+
+    render(<DungeonReport />)
+
+    expect(await screen.findByRole("button", { name: "Volver al mapa de expediciones →" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Distribuir puntos de atributo →" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Mejorar atributos →" })).toBeNull()
+  })
+
   it("shows the actual number of levels gained in the progression summary", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
