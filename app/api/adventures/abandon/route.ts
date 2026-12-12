@@ -7,8 +7,21 @@ export async function POST(req: NextRequest) {
   if ("error" in result) return result.error
   const { heroId } = result
 
-  const { heroAdventureId } = await req.json()
-  if (!heroAdventureId) return NextResponse.json({ error: "Falta heroAdventureId" }, { status: 400 })
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 })
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 })
+  }
+
+  const { heroAdventureId } = body as { heroAdventureId: string }
+  if (!heroAdventureId) {
+    return NextResponse.json({ error: "Falta heroAdventureId" }, { status: 400 })
+  }
 
   try {
     const adventures = await adventureService.abandonAdventure(heroId, heroAdventureId)

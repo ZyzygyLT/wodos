@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSeededRandom } from '@/engine/core/random/random-source'
-import { selectCombatTarget, getTargetPositionPriority, type TargetableUnit } from '@/engine/core/skills/target-selection'
+import { selectCombatTarget, getTargetPositionPriority, redirectToInterposingProtector, type TargetableUnit } from '@/engine/core/skills/target-selection'
 
 type Unit = TargetableUnit & { name: string }
 const unit = (id: string, hp: number, position: string, extra: Partial<Unit> = {}): Unit => ({
@@ -110,6 +110,50 @@ describe('pure combat target selection', () => {
     expect(frontPlan.target).toBe(frontB)
   })
 
+  it('considers center-position enemies before crossing to the opposite line', () => {
+    const center = unit('center', 35, 'center')
+    const rear = unit('rear', 10, 'rear')
+    const frontPreferred = selectCombatTarget({
+      actor, allies: [], enemies: [rear, center],
+      targetPosition: 'auto', targetType: 'enemy_ai',
+      random: (() => {
+        const values = [0.9, 0.1]
+        let index = 0
+        return { next: () => values[index++] ?? 0.1 }
+      })(),
+    })
+    expect(frontPreferred.target).toBe(center)
+    expect(frontPreferred.candidates).toEqual([center])
+
+    const rearPreferred = selectCombatTarget({
+      actor, allies: [], enemies: [center],
+      targetPosition: 'auto', targetType: 'enemy_ai',
+      random: { next: () => 0.9 },
+    })
+    expect(rearPreferred.target).toBe(center)
+    expect(rearPreferred.candidates).toEqual([center])
+  })
+
+  it('redirects a single-target melee attack to a living front-line interposing paladin', () => {
+    const rearAlly = unit('rear-ally', 35, 'rear')
+    const paladin = unit('paladin', 90, 'front', { defenseEffects: { melee: 'interpose' } })
+    const result = redirectToInterposingProtector(rearAlly, [rearAlly, paladin], 'melee')
+    expect(result).toEqual({ target: paladin, redirected: true })
+  })
+
+  it('does not redirect ranged, magical, or already-targeted attacks', () => {
+    const rearAlly = unit('rear-ally', 35, 'rear')
+    const paladin = unit('paladin', 90, 'front', { defenseEffects: { melee: 'interpose' } })
+    expect(redirectToInterposingProtector(rearAlly, [rearAlly, paladin], 'ranged'))
+      .toEqual({ target: rearAlly, redirected: false })
+    expect(redirectToInterposingProtector(rearAlly, [rearAlly, paladin], 'magic'))
+      .toEqual({ target: rearAlly, redirected: false })
+    expect(redirectToInterposingProtector(paladin, [rearAlly, paladin], 'melee'))
+      .toEqual({ target: paladin, redirected: false })
+    expect(redirectToInterposingProtector(rearAlly, [rearAlly, { ...paladin, hp: 0 }], 'melee'))
+      .toEqual({ target: rearAlly, redirected: false })
+  })
+
   it('returns null when no valid target exists', () => {
     const result = selectCombatTarget({
       actor, allies: [], enemies: [unit('dead', 0, 'front')],
@@ -138,12 +182,26 @@ describe('pure combat target selection', () => {
     expect(result.target?.id).toBe('ally-valid')
   })
 
-  it('preserves the legacy fallback for target type self', () => {
+  it('selects the acting unit for a self target instead of an enemy', () => {
     const enemy = unit('enemy', 10, 'front')
     const result = selectCombatTarget({
       actor, allies: [], enemies: [enemy],
       targetPosition: 'auto', targetType: 'self',
     })
-    expect(result.target).toBe(enemy)
+    expect(result.target).toBe(actor)
+    expect(result.candidates).toEqual([actor])
+    expect(result.reason).toBe('self')
+  })
+
+  it('does not fall back to an enemy when the acting unit is defeated', () => {
+    const defeatedActor = unit('defeated-hero', 0, 'center')
+    const enemy = unit('enemy', 10, 'front')
+    const result = selectCombatTarget({
+      actor: defeatedActor, allies: [], enemies: [enemy],
+      targetPosition: 'auto', targetType: 'self',
+    })
+    expect(result.target).toBeNull()
+    expect(result.candidates).toEqual([])
+    expect(result.reason).toBe('no_valid_target')
   })
 })

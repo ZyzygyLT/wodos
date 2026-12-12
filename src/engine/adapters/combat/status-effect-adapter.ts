@@ -118,6 +118,13 @@ export function calculateLegacyStatusDamage(statuses: readonly LegacyCombatStatu
   return calculatePeriodicStatusDamage(selectStatusEffectsForPhase(activeLegacyStatuses(statuses), 'round_start'))
 }
 
+/** Regeneration values are fixed HP amounts applied at the start of each remaining round. */
+export function calculateLegacyStatusHealing(statuses: readonly LegacyCombatStatusEffect[]): number {
+  return activeLegacyStatuses(statuses)
+    .filter(status => status.type === 'regen')
+    .reduce((total, status) => total + status.value, 0)
+}
+
 /** Stun and freeze skip the affected unit's turn. */
 export function isLegacyCombatUnitDisabled(statuses: readonly LegacyCombatStatusEffect[]): boolean {
   return isTurnPreventedByStatus(selectStatusEffectsForPhase(activeLegacyStatuses(statuses), 'actor_turn'))
@@ -142,16 +149,28 @@ export function advanceLegacyPeriodicStatusRound(
   statuses: readonly LegacyCombatStatusEffect[]
 ): readonly LegacyCombatStatusEffect[] {
   return advanceSelectedLegacyStatuses(statuses, status =>
-    status.type === 'poison' || status.type === 'burn' || status.type === 'bleed'
+    status.type === 'poison' || status.type === 'burn' || status.type === 'bleed' || status.type === 'regen'
   )
 }
 
-/** Non-periodic statuses retain their legacy end-of-round duration lifecycle. */
+/** Stun and freeze consume duration only when they actually prevent an actor turn. */
+export function consumeLegacyIncapacitatingStatusTurn(
+  statuses: readonly LegacyCombatStatusEffect[]
+): readonly LegacyCombatStatusEffect[] {
+  return statuses.flatMap(status => {
+    if ((status.type !== 'stun' && status.type !== 'freeze') || status.remainingRounds <= 0) return [status]
+    const remainingRounds = status.remainingRounds - 1
+    return remainingRounds > 0 ? [{ ...status, remainingRounds }] : []
+  })
+}
+
+/** Other non-periodic statuses retain their legacy end-of-round duration lifecycle. */
 export function advanceLegacyNonPeriodicStatusRound(
   statuses: readonly LegacyCombatStatusEffect[]
 ): readonly LegacyCombatStatusEffect[] {
   return advanceSelectedLegacyStatuses(statuses, status =>
-    status.type !== 'poison' && status.type !== 'burn' && status.type !== 'bleed'
+    status.type !== 'poison' && status.type !== 'burn' && status.type !== 'bleed' &&
+    status.type !== 'regen' && status.type !== 'stun' && status.type !== 'freeze'
   )
 }
 

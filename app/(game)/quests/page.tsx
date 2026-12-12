@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react"
 import { LevelUpCelebration } from "@/components/game/LevelUpCelebration"
 import { useToast } from "@/hooks/useToast"
 import logger from "@/lib/logger"
+import { getQuestObjectiveLabel } from "@/lib/quests/presentation"
 
 const QUEST_TYPE_BADGES: Record<string, { label: string; color: string }> = {
   main: { label: "📜 Principal", color: "border-amber-700/50 bg-amber-900/20 text-amber-400" },
@@ -35,6 +36,16 @@ function getQuestPct(quest: any, hq: any) {
   return total / objectives.length
 }
 
+function groupRewardItems(items: { slug: string; name: string; icon: string }[]) {
+  const grouped = new Map<string, { slug: string; name: string; icon: string; count: number }>()
+  for (const item of items) {
+    const existing = grouped.get(item.slug)
+    if (existing) existing.count += 1
+    else grouped.set(item.slug, { ...item, count: 1 })
+  }
+  return [...grouped.values()]
+}
+
 export default function QuestsPage() {
   const [hero, setHero] = useState<any>(null)
   const [quests, setQuests] = useState<{ active: any[]; available: any[] }>({ active: [], available: [] })
@@ -55,7 +66,9 @@ export default function QuestsPage() {
     } catch (e) { logger.error('quests', 'Error fetching data', e) }
   }, [])
 
-  useEffect(() => { fetchData() }, [fetchData])
+  useEffect(() => {
+    void Promise.resolve().then(fetchData)
+  }, [fetchData])
 
   async function acceptQuest(slug: string) {
     setAccepting(slug)
@@ -87,13 +100,26 @@ export default function QuestsPage() {
       setClaiming(null)
       const data = await res.json()
       if (res.ok) {
-        setMessage(`✅ Quest completada! Recompensa: ${data.rewards.ep} EP, ${data.rewards.gold} oro, ${data.rewards.fame} fama`)
+        const rewardItems = quests.active.find(hq => hq.quest.id === questId)?.quest.rewardItems ?? []
+        const itemCounts = new Map<string, { name: string; icon: string; count: number }>()
+        for (const item of rewardItems as { slug: string; name: string; icon: string }[]) {
+          const existing = itemCounts.get(item.slug)
+          if (existing) existing.count += 1
+          else itemCounts.set(item.slug, { name: item.name, icon: item.icon, count: 1 })
+        }
+        const itemSummary = [...itemCounts.values()]
+          .map(item => `${item.icon} ${item.name}${item.count > 1 ? ` ×${item.count}` : ""}`)
+          .join(", ")
+        setMessage(`✅ Quest completada! Recompensa: ${data.rewards.ep} EP, ${data.rewards.gold} oro, ${data.rewards.fame} fama${itemSummary ? ` · Objetos: ${itemSummary}` : ""}`)
         if (data.levelUp) setLevelUp(data.levelUp)
         fetchData()
     } else {
       setMessage(`❌ ${data.error}`)
       }
-    } catch { setClaiming(null) }
+    } catch {
+      setClaiming(null)
+      setMessage("❌ Error de conexión al reclamar la recompensa. Podés volver a intentarlo.")
+    }
   }
 
   if (!hero) return <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.2s]" /><div className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse [animation-delay:0.4s]" /></div></div>
@@ -161,7 +187,7 @@ export default function QuestsPage() {
                           <div key={obj.id} className="flex items-center gap-2 text-sm">
                             <span className={objDone ? "text-green-400" : "text-gray-500"}>{objDone ? "✅" : "⬜"}</span>
                             <div className="flex-1 min-w-0">
-                              <span className={objDone ? "text-gray-400 line-through" : "text-gray-300"}>{obj.text}</span>
+                              <span className={objDone ? "text-gray-400 line-through" : "text-gray-300"}>{getQuestObjectiveLabel(obj)}</span>
                               <div className="h-1 bg-gray-800 rounded-full overflow-hidden mt-1">
                                 <div
                                   className={`h-full rounded-full transition-all ${objDone ? "bg-green-500" : "bg-amber-600"}`}
@@ -187,6 +213,9 @@ export default function QuestsPage() {
                       {q.rewards?.gold > 0 && <span>💰 {q.rewards.gold} oro</span>}
                       {q.rewards?.fame > 0 && <span>🏆 {q.rewards.fame} fama</span>}
                       {q.chainNext && <span className="text-purple-400">🔗 Tiene continuación</span>}
+                      {groupRewardItems(q.rewardItems ?? []).map(item => (
+                        <span key={item.slug}>🎁 {item.icon} {item.name}{item.count > 1 ? ` ×${item.count}` : ""}</span>
+                      ))}
                     </div>
 
                     {/* Claim button */}
@@ -225,6 +254,9 @@ export default function QuestsPage() {
                       {q.rewards?.ep > 0 && <span>⭐ {q.rewards.ep} EP</span>}
                       {q.rewards?.gold > 0 && <span>💰 {q.rewards.gold} oro</span>}
                       {q.rewards?.fame > 0 && <span>🏆 {q.rewards.fame} fama</span>}
+                      {groupRewardItems(q.rewardItems ?? []).map(item => (
+                        <span key={item.slug}>🎁 {item.icon} {item.name}{item.count > 1 ? ` ×${item.count}` : ""}</span>
+                      ))}
                     </div>
 
                     <button onClick={() => acceptQuest(q.slug)} disabled={accepting === q.slug}

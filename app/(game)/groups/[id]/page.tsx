@@ -17,6 +17,7 @@ interface GroupMember {
     hpCurrent: number
     hpMax: number
     class?: { name: string }
+    combatProfiles?: { dungeonLevel: number | null; position: string }[]
   }
 }
 
@@ -29,12 +30,27 @@ interface GroupDetail {
   groupMembers: GroupMember[]
 }
 
+const POSITION_LABELS: Record<string, string> = {
+  front: "Frontal",
+  center: "Centro",
+  rear: "Trasera",
+  left_flank: "Flanco izquierdo",
+  right_flank: "Flanco derecho",
+  flexible: "Flexible",
+}
+
+function getDungeonPosition(member: GroupMember): string {
+  const profiles = member.hero.combatProfiles ?? []
+  const levelOne = profiles.find(profile => profile.dungeonLevel === 1)
+  const general = profiles.find(profile => profile.dungeonLevel === null)
+  return levelOne?.position ?? general?.position ?? profiles[0]?.position ?? "front"
+}
+
 export default function GroupDetailPage() {
   const params = useParams()
   const router = useRouter()
   const [group, setGroup] = useState<GroupDetail | null>(null)
   const [hero, setHero] = useState<{ id: string; name: string } | null>(null)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [inviteName, setInviteName] = useState("")
   const [inviting, setInviting] = useState(false)
@@ -43,36 +59,57 @@ export default function GroupDetailPage() {
 
   const groupId = params?.id as string | undefined
 
-  const fetchGroup = useCallback(async () => {
-    if (!groupId) return
-    try {
-      const [groupRes, heroRes] = await Promise.all([
-        fetch(`/api/groups/${groupId}`),
-        fetch("/api/hero"),
-      ])
-      if (groupRes.status === 401 || heroRes.status === 401) { router.push("/login"); return }
-      if (!groupRes.ok) {
-        const body = await groupRes.json().catch(() => ({}))
-        throw new Error(body.error || `Error ${groupRes.status}`)
-      }
-      const g = await groupRes.json()
-      setGroup(g)
-      if (heroRes.ok) {
-        const h = await heroRes.json()
-        setHero({ id: h.id, name: h.name })
-      }
-    } catch (e: any) {
-      setError(e.message || "Error al cargar")
-    } finally {
-      setLoading(false)
+  const loadGroupData = useCallback(async (): Promise<{
+    group: GroupDetail
+    hero: { id: string; name: string } | null
+  } | null> => {
+    if (!groupId) return null
+    const [groupRes, heroRes] = await Promise.all([
+      fetch(`/api/groups/${groupId}`),
+      fetch("/api/hero"),
+    ])
+    if (groupRes.status === 401 || heroRes.status === 401) {
+      router.push("/login")
+      return null
+    }
+    if (!groupRes.ok) {
+      const body = await groupRes.json().catch(() => ({}))
+      throw new Error(body.error || `Error ${groupRes.status}`)
+    }
+    const groupData = await groupRes.json() as GroupDetail
+    const heroData = heroRes.ok ? await heroRes.json() : null
+    return {
+      group: groupData,
+      hero: heroData ? { id: heroData.id, name: heroData.name } : null,
     }
   }, [groupId, router])
 
-  useEffect(() => { fetchGroup() }, [fetchGroup])
+  const refreshGroup = useCallback(() => {
+    void loadGroupData().then(data => {
+      if (!data) return
+      setGroup(data.group)
+      if (data.hero) setHero(data.hero)
+    }).catch((e: unknown) => {
+      setError(e instanceof Error ? e.message : "Error al cargar")
+    })
+  }, [loadGroupData])
+
+  useEffect(() => {
+    let active = true
+    loadGroupData().then(data => {
+      if (!active || !data) return
+      setGroup(data.group)
+      if (data.hero) setHero(data.hero)
+    }).catch((e: unknown) => {
+      if (active) setError(e instanceof Error ? e.message : "Error al cargar")
+    })
+    return () => { active = false }
+  }, [loadGroupData])
 
   const isLeader = group?.leaderId === hero?.id
   const isMember = group && hero && group.groupMembers.some(m => m.heroId === hero.id)
   const memberCount = group?.groupMembers.length ?? 0
+  const frontMemberCount = group?.groupMembers.filter(member => getDungeonPosition(member) === "front").length ?? 0
 
   async function inviteHero() {
     if (!inviteName.trim() || !groupId) return
@@ -86,7 +123,7 @@ export default function GroupDetailPage() {
       const data = await res.json()
       if (res.ok) {
         setInviteName("")
-        fetchGroup()
+        refreshGroup()
       } else {
         toast(data.error || "Error al invitar")
       }
@@ -104,7 +141,7 @@ export default function GroupDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ heroId }),
       })
-      if (res.ok) fetchGroup()
+      if (res.ok) refreshGroup()
       else {
         const data = await res.json().catch(() => ({}))
         toast(data.error || "Error")
@@ -123,7 +160,7 @@ export default function GroupDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ heroId }),
       })
-      if (res.ok) fetchGroup()
+      if (res.ok) refreshGroup()
       else {
         const data = await res.json().catch(() => ({}))
         toast(data.error || "Error")
@@ -163,7 +200,7 @@ export default function GroupDetailPage() {
     }
   }
 
-  if (loading) {
+  if (!group && !error) {
     return (
       <div className="min-h-screen bg-gray-950 flex items-center justify-center text-gray-400">Cargando...</div>
     )
@@ -214,6 +251,24 @@ export default function GroupDetailPage() {
         </div>
       )}
 
+      {/* Dungeon formation readiness */}
+      <div className={`rounded-xl border p-4 ${frontMemberCount > 0 ? "border-emerald-900/50 bg-emerald-950/20" : "border-amber-900/50 bg-amber-950/20"}`}>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-gray-200">
+            Formación para mazmorras: {frontMemberCount}/{memberCount} en posición frontal
+          </p>
+          {frontMemberCount > 0
+            ? <span className="text-xs text-emerald-300">Lista</span>
+            : <span className="text-xs text-amber-300">Incompleta</span>}
+        </div>
+        {frontMemberCount === 0 && (
+          <p className="mt-2 text-xs text-amber-200/80">
+            La expedición necesita al menos un héroe en posición Frontal. Cada integrante puede revisar su configuración en{" "}
+            <Link href="/tactics" className="underline hover:text-amber-100">Tácticas</Link>.
+          </p>
+        )}
+      </div>
+
       {/* Members */}
       <div className="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
         <div className="p-4 border-b border-gray-800">
@@ -243,6 +298,7 @@ export default function GroupDetailPage() {
                     <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
                       {m.hero.class && <span>{m.hero.class.name}</span>}
                       <span>Nv. {m.hero.level}</span>
+                      <span>Posición: {POSITION_LABELS[getDungeonPosition(m)] ?? getDungeonPosition(m)}</span>
                       <span className={hpColor}>
                         HP {m.hero.hpCurrent}/{m.hero.hpMax}
                       </span>

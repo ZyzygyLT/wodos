@@ -50,7 +50,7 @@ describe('SkillTree', () => {
     render(
       <SkillTree skills={mockSkills} epAvailable={500} gold={500} classId={1} onUnlock={vi.fn()} onUpgrade={vi.fn()} />
     )
-    fireEvent.click(screen.getByText('Golpe poderoso'))
+    fireEvent.click(screen.getByText('Golpe poder…'))
     expect(screen.getByText(/Desbloquear/)).toBeTruthy()
   })
 
@@ -67,7 +67,7 @@ describe('SkillTree', () => {
     render(
       <SkillTree skills={mockSkills} epAvailable={500} gold={500} classId={1} onUnlock={onUnlock} onUpgrade={vi.fn()} />
     )
-    fireEvent.click(screen.getByText('Golpe poderoso'))
+    fireEvent.click(screen.getByText('Golpe poder…'))
     fireEvent.click(screen.getByText(/Desbloquear/))
     expect(onUnlock).toHaveBeenCalledWith(2)
   })
@@ -98,7 +98,7 @@ describe('SkillTree', () => {
     render(
       <SkillTree skills={mockSkills} epAvailable={0} gold={0} classId={1} onUnlock={vi.fn()} onUpgrade={vi.fn()} />
     )
-    fireEvent.click(screen.getByText('Escudo de maná'))
+    fireEvent.click(screen.getByText('Escudo de m…'))
     expect(screen.getByText('Requiere desbloquear habilidades previas')).toBeTruthy()
   })
 
@@ -106,7 +106,7 @@ describe('SkillTree', () => {
     render(
       <SkillTree skills={mockSkills} epAvailable={50} gold={500} classId={1} onUnlock={vi.fn()} onUpgrade={vi.fn()} />
     )
-    fireEvent.click(screen.getByText('Golpe poderoso'))
+    fireEvent.click(screen.getByText('Golpe poder…'))
     expect(screen.getByText(/Faltan 50 EXP/)).toBeTruthy()
   })
 
@@ -114,7 +114,7 @@ describe('SkillTree', () => {
     render(
       <SkillTree skills={mockSkills} epAvailable={500} gold={20} classId={1} onUnlock={vi.fn()} onUpgrade={vi.fn()} />
     )
-    fireEvent.click(screen.getByText('Golpe poderoso'))
+    fireEvent.click(screen.getByText('Golpe poder…'))
     expect(screen.getByText(/Faltan 30/)).toBeTruthy()
   })
 
@@ -130,7 +130,7 @@ describe('SkillTree', () => {
     render(
       <SkillTree skills={mockSkills} epAvailable={500} gold={500} classId={1} onUnlock={vi.fn()} onUpgrade={vi.fn()} />
     )
-    fireEvent.click(screen.getByText('Golpe poderoso'))
+    fireEvent.click(screen.getByText('Golpe poder…'))
     expect(screen.getByText(/3×ST/)).toBeTruthy()
   })
 })

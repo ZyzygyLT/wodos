@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveStatusApplication } from '@/engine/core/effects/status-application'
+import { resolveStatusApplication, shouldApplyControlStatus } from '@/engine/core/effects/status-application'
 
 describe('pure status application rules', () => {
   it.each([
@@ -27,4 +27,16 @@ describe('pure status application rules', () => {
     expect(resolveStatusApplication('arcane', 100)).toBeNull()
     expect(resolveStatusApplication('healing', 100)).toBeNull()
   })
+  it('limits turn-preventing damage statuses to a 15% application chance', () => {
+    expect(shouldApplyControlStatus(0)).toBe(true)
+    expect(shouldApplyControlStatus(0.149999)).toBe(true)
+    expect(shouldApplyControlStatus(0.15)).toBe(false)
+    expect(shouldApplyControlStatus(0.99)).toBe(false)
+  })
+
+  it('rejects control status rolls outside the random source range', () => {
+    expect(() => shouldApplyControlStatus(-0.01)).toThrow(RangeError)
+    expect(() => shouldApplyControlStatus(1)).toThrow(RangeError)
+  })
+
 })

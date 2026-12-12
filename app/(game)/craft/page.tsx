@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useToast } from "@/hooks/useToast"
 import logger from "@/lib/logger"
 
@@ -30,22 +30,50 @@ export default function CraftPage() {
   const [rerollTarget, setRerollTarget] = useState<any>(null)
   const [rerolling, setRerolling] = useState(false)
 
-  async function loadData() {
-    setLoading(true)
+  const loadData = useCallback(async () => {
+    const [craftRes, invRes] = await Promise.all([
+      fetch("/api/craft").then(r => r.json()),
+      fetch("/api/hero/inventory").then(r => r.json()),
+    ])
+    return {
+      recipes: craftRes.recipes ?? [],
+      heroMats: craftRes.recipes?.[0]?.heroMaterials ?? [],
+      heroGold: craftRes.recipes?.[0]?.heroGold ?? 0,
+      heroItems: Array.isArray(invRes) ? invRes : invRes.items ?? [],
+    }
+  }, [])
+
+  const applyLoadedData = useCallback((data: Awaited<ReturnType<typeof loadData>>) => {
+    setRecipes(data.recipes)
+    setHeroMats(data.heroMats)
+    setHeroGold(data.heroGold)
+    setHeroItems(data.heroItems)
+  }, [])
+
+  async function refreshData() {
     try {
-      const [craftRes, invRes] = await Promise.all([
-        fetch("/api/craft").then(r => r.json()),
-        fetch("/api/hero/inventory").then(r => r.json()),
-      ])
-      setRecipes(craftRes.recipes ?? [])
-      setHeroMats(craftRes.recipes?.[0]?.heroMaterials ?? [])
-      setHeroGold(craftRes.recipes?.[0]?.heroGold ?? 0)
-      setHeroItems(invRes.items ?? [])
-    } catch (e) { logger.error('craft', 'Error fetching data', e) }
-    setLoading(false)
+      applyLoadedData(await loadData())
+    } catch (e) {
+      logger.error('craft', 'Error fetching data', e)
+    } finally {
+      setLoading(false)
+    }
   }
 
-  useEffect(() => { loadData() }, [])
+  useEffect(() => {
+    let cancelled = false
+    loadData()
+      .then(data => {
+        if (!cancelled) applyLoadedData(data)
+      })
+      .catch(e => {
+        if (!cancelled) logger.error('craft', 'Error fetching data', e)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [applyLoadedData, loadData])
 
   async function craftItem(itemId: number) {
     setCrafting(itemId)
@@ -59,7 +87,7 @@ export default function CraftPage() {
       const data = await res.json()
       if (res.ok) {
         setMessage(`🔨 ${data.name} crafteado!`)
-        loadData()
+        refreshData()
       } else {
         setMessage(`❌ ${data.error}`)
       }
@@ -79,7 +107,7 @@ export default function CraftPage() {
       if (res.ok) {
         const mats = data.materials.map((m: any) => `${m.icon}×${m.quantity}`).join(", ")
         setMessage(`♻️ Desmontado! +${data.gold}💰, ${mats}`)
-        loadData()
+        refreshData()
       } else {
         setMessage(`❌ ${data.error}`)
       }
@@ -100,7 +128,7 @@ export default function CraftPage() {
       if (res.ok) {
         setMessage(`🔄 ${rerollTarget.statKey.toUpperCase()}: ${data.oldValue} → ${data.newValue}`)
         setRerollTarget(null)
-        loadData()
+        refreshData()
       } else {
         setMessage(`❌ ${data.error}`)
       }

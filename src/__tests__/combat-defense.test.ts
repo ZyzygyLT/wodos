@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { calculateDefense } from '@/engine/core/combat/defense'
+import { calculateDefense, getDefenseReaction } from '@/engine/core/combat/defense'
 
 describe('calculateDefense', () => {
+  it('maps Interponerse to the target-redirection reaction', () => {
+    expect(getDefenseReaction('defense', 'interponer')).toBe('interpose')
+  })
+
   it('uses the neutral dice baseline instead of adding raw dice totals', () => {
     const result = calculateDefense({
       attributes: { st: 10, dx: 8 },

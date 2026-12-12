@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
+import { getActiveHeroByUserId } from "@/lib/hero-utils"
 import { $Enums } from '@/generated/prisma'
 import logger from "@/lib/logger"
 import { assertHeroItemNotListed } from "@/services/bazar-item-guard"
@@ -11,9 +12,7 @@ export async function GET() {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 })
   }
 
-  const hero = await db.hero.findFirst({
-    where: { userId: session.user.id },
-    orderBy: { createdAt: 'asc' },
+  const hero = await getActiveHeroByUserId(session.user.id, {
     include: {
       items: {
         include: { item: true },
@@ -51,9 +50,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 })
   }
 
-  const hero = await db.hero.findFirst({
-    where: { userId: session.user.id },
-    orderBy: { createdAt: 'asc' },
+  const hero = await getActiveHeroByUserId(session.user.id, {
     include: { skills: true, class: true, race: true },
   })
   if (!hero) {
@@ -67,6 +64,22 @@ export async function PUT(req: NextRequest) {
 
   try {
     return await db.$transaction(async tx => {
+      // Serialize equipment changes with dungeon registration and other hero mutations.
+      await tx.$queryRaw`SELECT "id" FROM "heroes" WHERE "id" = ${hero.id} FOR UPDATE`
+
+      // Registered expeditions use an immutable equipment snapshot.
+      const activeRun = await tx.dungeonRun.findFirst({
+        where: {
+          status: { in: ["registered", "running"] },
+          OR: [
+            { heroId: hero.id },
+            { participants: { some: { heroId: hero.id } } },
+          ],
+        },
+        select: { id: true },
+      })
+      if (activeRun) throw new Error("EQUIPMENT_EXPEDITION_ACTIVE")
+
       await assertHeroItemNotListed(tx, heroItemId, hero.id)
       const heroItem = await tx.heroItem.findFirst({
         where: { id: heroItemId, heroId: hero.id },
@@ -85,6 +98,9 @@ export async function PUT(req: NextRequest) {
     if (code === "ITEM_NOT_FOUND") {
       return NextResponse.json({ error: "Item no encontrado" }, { status: 404 })
     }
+    if (code === "EQUIPMENT_EXPEDITION_ACTIVE") {
+      return NextResponse.json({ error: "No podés cambiar el equipo mientras participás en una expedición activa." }, { status: 409 })
+    }
     logger.error('inventory', 'Error equip/unequip:', error)
     return NextResponse.json({ error: 'Error al equipar/desequipar' }, { status: 500 })
   }
@@ -92,6 +108,9 @@ export async function PUT(req: NextRequest) {
 
 async function handleEquip(tx: any, hero: any, heroItem: any) {
   const item = heroItem.item
+
+  // Repeated equip requests must not grant the backpack capacity bonus again.
+  if (heroItem.equipped) return NextResponse.json({ success: true })
 
   if (item.category === 'consumable') {
     return NextResponse.json({ error: "No podés equipar consumibles" }, { status: 400 })
@@ -102,6 +121,15 @@ async function handleEquip(tx: any, hero: any, heroItem: any) {
     return NextResponse.json({ error: errors.join('. ') }, { status: 400 })
   }
 
+  // Replacing an equipped backpack transfers its slot; it does not add
+  // another +15 capacity bonus.
+  const replacingBackpack = item.slot === 'backpack'
+    ? await tx.heroItem.findFirst({
+      where: { heroId: hero.id, equipped: true, slot: 'backpack', id: { not: heroItem.id } },
+      select: { id: true },
+    })
+    : null
+
   if (item.slot) {
     await resolveSlotConflict(tx, hero, item, heroItem)
   } else if (item.category === 'accessory') {
@@ -109,7 +137,7 @@ async function handleEquip(tx: any, hero: any, heroItem: any) {
     if (limitError) return limitError
   }
 
-  if (item.slot === 'backpack') {
+  if (item.slot === 'backpack' && !replacingBackpack) {
     await tx.hero.update({
       where: { id: hero.id },
       data: { inventoryMaxSize: Math.max(20, (hero.inventoryMaxSize ?? 20) + 15) },
@@ -173,7 +201,7 @@ async function resolveSlotConflict(tx: any, hero: any, item: any, heroItem: any)
   })
   if (conflicts.length > 0) {
     await tx.heroItem.updateMany({
-      where: { id: { in: conflicts.map(c => c.id) } },
+      where: { id: { in: conflicts.map((conflict: { id: string }) => conflict.id) } },
       data: { equipped: false, slot: null },
     })
   }

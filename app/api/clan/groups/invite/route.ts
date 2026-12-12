@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import logger from "@/lib/logger"
 import { auth } from "@/auth"
 import db from "@/lib/db"
+import { getActiveHeroByUserId } from "@/lib/hero-utils"
 import { notify } from "@/lib/notifications/emitter"
 
 export async function POST(req: NextRequest) {
@@ -10,14 +11,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 })
   }
 
-  const hero = await db.hero.findFirst({
-    where: { userId: session.user.id },
-    orderBy: { createdAt: 'asc' },
-    include: { clanMember: { include: { clan: true } } },
-  })
+  const hero = await getActiveHeroByUserId(session.user.id, { include: { clanMember: { include: { clan: true } } } })
   if (!hero?.clanMember) return NextResponse.json({ error: "No pertenecés a un clan" }, { status: 400 })
 
-  const { groupId, heroId } = await req.json()
+  let payload: unknown
+  try {
+    payload = await req.json()
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 })
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 })
+  }
+
+  const groupId = "groupId" in payload && typeof payload.groupId === "string" ? payload.groupId.trim() : ""
+  const heroId = "heroId" in payload && typeof payload.heroId === "string" ? payload.heroId.trim() : ""
   if (!groupId || !heroId) return NextResponse.json({ error: "Faltan groupId o heroId" }, { status: 400 })
 
   const group = await db.clanGroup.findUnique({
@@ -28,18 +36,15 @@ export async function POST(req: NextRequest) {
   if (group.clanId !== hero.clanMember.clanId) return NextResponse.json({ error: "No pertenecés a este clan" }, { status: 403 })
   if (group.leaderId !== hero.id) return NextResponse.json({ error: "Solo el líder del grupo puede invitar" }, { status: 403 })
 
-  // Verificar que el invitado pertenece al clan
   const targetMember = await db.clanMember.findUnique({ where: { heroId } })
   if (targetMember?.clanId !== hero.clanMember.clanId) {
     return NextResponse.json({ error: "El héroe no pertenece a tu clan" }, { status: 400 })
   }
   if (targetMember.groupId) return NextResponse.json({ error: "El héroe ya tiene un grupo" }, { status: 400 })
 
-  // Verificar límite de miembros del grupo (máx 10)
   const memberCount = await db.clanMember.count({ where: { groupId } })
   if (memberCount >= 10) return NextResponse.json({ error: "El grupo está lleno (máx 10)" }, { status: 400 })
 
-  // Verificar si ya hay una invitación pendiente
   const existing = await db.groupInvite.findUnique({
     where: { groupId_heroId: { groupId, heroId } },
   })

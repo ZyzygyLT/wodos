@@ -10,6 +10,8 @@ export function useInventory() {
   const [hero, setHero] = useState<any>(null)
   const [items, setItems] = useState<any[]>([])
   const [clan, setClan] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const { toast: message, show: setMessage, dismiss } = useToast()
   const [toggling, setToggling] = useState<string | null>(null)
   const [socketItem, setSocketItem] = useState<any>(null)
@@ -20,23 +22,67 @@ export function useInventory() {
   const [usingItem, setUsingItem] = useState<string | null>(null)
   const [sellingItem, setSellingItem] = useState<string | null>(null)
 
-  const fetchData = useCallback(async () => {
-    try {
-      const [heroRes, invRes, clanRes] = await Promise.all([
-        fetch("/api/hero"),
-        fetch("/api/hero/inventory"),
-        fetch("/api/clan"),
-      ])
-      if (heroRes.status === 401) return router.push("/login")
-      if (heroRes.status === 404) return router.push("/onboarding")
-      setHero(await heroRes.json())
-      setItems(await invRes.json())
-      if (clanRes.ok) setClan(await clanRes.json())
-    } catch { /* silently ignore network errors */ }
-    fetch("/api/hero/inventory/socket").then(r => r.json()).then(setRunes).catch(e => logger.error("useInventory", "Failed to fetch inventory data", e))
+  const loadData = useCallback(async () => {
+    const [heroRes, invRes, clanRes] = await Promise.all([
+      fetch("/api/hero"),
+      fetch("/api/hero/inventory"),
+      fetch("/api/clan"),
+    ])
+    if (heroRes.status === 401) {
+      router.push("/login")
+      return null
+    }
+    if (heroRes.status === 404) {
+      router.push("/onboarding")
+      return null
+    }
+    if (!heroRes.ok) throw new Error(`No se pudo cargar el héroe (HTTP ${heroRes.status})`)
+    if (!invRes.ok) throw new Error(`No se pudo cargar el inventario (HTTP ${invRes.status})`)
+
+    const [heroData, inventoryData, clanData] = await Promise.all([
+      heroRes.json(),
+      invRes.json(),
+      clanRes.ok ? clanRes.json() : Promise.resolve(null),
+    ])
+    return { hero: heroData, items: inventoryData, clan: clanData }
   }, [router])
 
-  useEffect(() => { fetchData() }, [fetchData])
+  const applyLoadedData = useCallback((data: Awaited<ReturnType<typeof loadData>>) => {
+    if (data) {
+      setHero(data.hero)
+      setItems(data.items)
+      setClan(data.clan)
+      setError(null)
+      fetch("/api/hero/inventory/socket")
+        .then(r => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`)
+          return r.json()
+        })
+        .then(setRunes)
+        .catch(e => logger.error("useInventory", "Failed to fetch inventory runes", e))
+    }
+    setLoading(false)
+  }, [])
+
+  const handleLoadError = useCallback((e: unknown) => {
+    logger.error("useInventory", "Failed to load inventory", e)
+    setError(e instanceof Error ? e.message : "No se pudo cargar el inventario. Comprueba tu conexión e inténtalo de nuevo.")
+    setLoading(false)
+  }, [])
+
+  const fetchData = useCallback(() => {
+    void loadData().then(applyLoadedData).catch(handleLoadError)
+  }, [loadData, applyLoadedData, handleLoadError])
+
+  const retry = useCallback(() => {
+    setLoading(true)
+    setError(null)
+    void loadData().then(applyLoadedData).catch(handleLoadError)
+  }, [loadData, applyLoadedData, handleLoadError])
+
+  useEffect(() => {
+    void loadData().then(applyLoadedData).catch(handleLoadError)
+  }, [loadData, applyLoadedData, handleLoadError])
 
   async function toggleEquip(heroItemId: string, currentlyEquipped: boolean) {
     setToggling(heroItemId)
@@ -167,6 +213,9 @@ export function useInventory() {
   return {
     hero,
     items,
+    loading,
+    error,
+    retry,
     clan,
     message,
     setMessage,

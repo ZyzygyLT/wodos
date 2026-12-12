@@ -70,6 +70,7 @@ describe('legacy combat status adapter', () => {
 
     expect(advanceLegacyNonPeriodicStatusRound(statuses)).toEqual([
       poison(2, 5),
+      { ...poison(1, 0), type: 'stun' },
     ])
   })
 
