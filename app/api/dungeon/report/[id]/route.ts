@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
 import { getIndividualDungeonRewards } from "@/lib/dungeon-run-rewards"
+import { getActiveHeroByUserId } from "@/lib/hero-utils"
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -156,14 +157,23 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   // is personal: never expose another player's assigned loot in this response.
   const visibleLootItems = lootItems.filter(isOwnedLoot)
 
-  const levelUps = Array.isArray(persistedPostPayload?.levelUps)
+  // Progression actions belong only to the account's selected hero, never to
+  // another group member (or a different hero owned by the same account).
+  const activeHero = await getActiveHeroByUserId(session.user.id, { select: { id: true, name: true } })
+  const viewerParticipant = activeHero
+    ? respParticipants.find(participant => participant.heroId === activeHero.id) ?? null
+    : null
+  const viewerRewards = viewerParticipant
+    ? getIndividualDungeonRewards(run, viewerParticipant.heroId)
+    : null
+
+  const levelUps = viewerParticipant && Array.isArray(persistedPostPayload?.levelUps)
     ? persistedPostPayload.levelUps!.flatMap(entry => {
         const result = entry?.result
-        const participant = respParticipants.find(candidate => candidate.heroId === entry.heroId)
-        if (!participant || result?.leveledUp !== true) return []
+        if (entry.heroId !== viewerParticipant.heroId || result?.leveledUp !== true) return []
         return [{
           heroId: entry.heroId,
-          name: participant.name,
+          name: viewerParticipant.name,
           levelsGained: Number.isInteger(result.levelsGained) ? result.levelsGained! : 0,
           newLevel: Number.isInteger(result.newLevel) ? result.newLevel! : null,
           pointsAwarded: Number.isInteger(result.pointsAwarded) ? result.pointsAwarded! : 0,
@@ -172,6 +182,15 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
         }]
       })
     : []
+
+  const viewerProgression = viewerParticipant
+    ? {
+        heroId: viewerParticipant.heroId,
+        name: viewerParticipant.name,
+        epGained: viewerRewards?.epGained ?? null,
+        levelUps,
+      }
+    : null
 
   const participantRewards = respParticipants.map(participant => ({
     ...participant,
@@ -198,6 +217,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     participants: respParticipants,
     participantRewards,
     levelUps,
+    viewerProgression,
     finalResources,
   })
 }
