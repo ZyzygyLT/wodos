@@ -45,7 +45,7 @@ const soloReport = (overrides: Record<string, unknown> = {}) => {
   }
   return {
     ...report,
-    viewerProgression: overrides.viewerProgression ?? {
+    viewerProgression: Object.prototype.hasOwnProperty.call(overrides, "viewerProgression") ? overrides.viewerProgression : {
       heroId: "hero-1",
       name: "Héroe",
       epGained: report.epGained as number | null,
