@@ -52,7 +52,7 @@ export async function checkAchievements(heroId: string, event: AchievementEvent)
     }
 
     const rewards = (achievement.rewards ?? {}) as AchievementRewards
-    const notification = await db.$transaction(async tx => {
+    const completion = await db.$transaction(async tx => {
       await tx.heroAchievement.upsert({
         where: { heroId_achievementId: { heroId, achievementId: achievement.id } },
         update: { progress: progressData },
@@ -92,10 +92,9 @@ export async function checkAchievements(heroId: string, event: AchievementEvent)
         })
       }
 
-      if (ep > 0) {
-        const { applyLevelUpInTransaction } = await import("@/lib/level-up")
-        await applyLevelUpInTransaction(tx, heroId)
-      }
+      const levelUp = ep > 0
+        ? await (await import("@/lib/level-up")).applyLevelUpInTransaction(tx, heroId)
+        : null
 
       const title = "🏅 ¡Logro desbloqueado!"
       const body = achievement.name
@@ -109,12 +108,19 @@ export async function checkAchievements(heroId: string, event: AchievementEvent)
           dedupeKey: `achievement:${heroId}:${achievement.id}`,
         },
       })
-      return { heroId, title, body, data: { achievementId: achievement.id, achievementName: achievement.name } }
+      return {
+        notification: { heroId, title, body, data: { achievementId: achievement.id, achievementName: achievement.name } },
+        levelUp,
+      }
     })
 
-    if (notification) {
+    if (completion?.notification) {
       newCompletions.push(achievement.name)
-      void sendNotificationPush(notification).catch(() => undefined)
+      void sendNotificationPush(completion.notification).catch(() => undefined)
+      if (completion.levelUp?.leveledUp) {
+        const { publishLevelUpEffects } = await import("@/lib/level-up")
+        publishLevelUpEffects(heroId, completion.levelUp)
+      }
     }
   }
 
