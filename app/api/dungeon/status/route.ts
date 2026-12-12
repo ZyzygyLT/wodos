@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
+import { getActiveHeroByUserId } from "@/lib/hero-utils"
+import { DUNGEON_SCHEDULE_TIMES, getNextScheduledTime } from "@/lib/dungeon-schedule"
+import { getIndividualDungeonRewards } from "@/lib/dungeon-run-rewards"
 
 export async function GET() {
   const session = await auth()
@@ -8,15 +11,24 @@ export async function GET() {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 })
   }
 
-  const hero = await db.hero.findFirst({ where: { userId: session.user.id } })
+  const hero = await getActiveHeroByUserId(session.user.id)
   if (!hero) {
     return NextResponse.json({ error: "No tenés un héroe" }, { status: 404 })
   }
 
   const lastRun = await db.dungeonRun.findFirst({
-    where: { heroId: hero.id },
+    where: {
+      OR: [
+        { heroId: hero.id },
+        { participants: { some: { heroId: hero.id } } },
+      ],
+    },
     orderBy: { createdAt: "desc" },
-    include: { dungeon: true }
+    include: {
+      dungeon: true,
+      participants: { select: { heroId: true } },
+      postProcessing: { select: { payload: true } },
+    },
   })
 
   if (!lastRun) {
@@ -24,8 +36,8 @@ export async function GET() {
   }
 
   if (lastRun.status === 'registered') {
-    const times = lastRun.dungeon.scheduledTimes as string[]
-    const nextTime = getNextScheduledTime(times)
+    const times = lastRun.dungeon.isInstant ? [] : DUNGEON_SCHEDULE_TIMES
+    const nextTime = getNextScheduledTime(times, lastRun.registeredAt)
     return NextResponse.json({
       status: 'registered',
       dungeon: lastRun.dungeon.name,
@@ -38,35 +50,31 @@ export async function GET() {
   if (lastRun.status === 'running') {
     return NextResponse.json({
       status: 'running',
+      runId: lastRun.id,
       dungeon: lastRun.dungeon.name,
+      completesAt: lastRun.completesAt,
     })
   }
+
+  const rewards = getIndividualDungeonRewards(lastRun, hero.id)
+  const isGroupRun = lastRun.groupId != null || (lastRun.participants?.length ?? 0) > 1
+  const rawLoot = Array.isArray(lastRun.loot)
+    ? lastRun.loot as Array<{ heroId?: string; itemId: number; qty: number }>
+    : []
+  const personalLoot = rawLoot.filter(loot =>
+    loot.heroId ? loot.heroId === hero.id : !isGroupRun && lastRun.heroId === hero.id
+  )
 
   return NextResponse.json({
     status: lastRun.status,
     runId: lastRun.id,
-    result: lastRun.result,
+    result: lastRun.result ?? (lastRun.status === 'failed' ? 'execution_failed' : null),
     dungeon: lastRun.dungeon.name,
     levelsCleared: lastRun.levelsCleared,
-    epGained: lastRun.epGained,
-    goldGained: lastRun.goldGained,
-    loot: lastRun.loot,
+    epGained: rewards?.epGained ?? null,
+    goldGained: rewards?.goldGained ?? null,
+    fameGained: rewards?.fameGained ?? null,
+    rewardsAvailable: rewards !== null,
+    loot: personalLoot,
   })
-}
-
-function getNextScheduledTime(times: string[]): Date | null {
-  if (!times || times.length === 0) return null
-  const now = new Date()
-  const todayStr = now.toISOString().slice(0, 10)
-
-  for (const t of times) {
-    const dt = new Date(`${todayStr}T${t}:00Z`)
-    if (dt > now) return dt
-  }
-
-  const first = [...times].sort((a, b) => a.localeCompare(b))[0]
-  const tomorrow = new Date(now)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  const tomorrowStr = tomorrow.toISOString().slice(0, 10)
-  return new Date(`${tomorrowStr}T${first}:00Z`)
 }

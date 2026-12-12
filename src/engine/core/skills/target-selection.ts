@@ -9,6 +9,8 @@ export interface TargetableUnit {
   readonly maxHp: number
   readonly position: string
   readonly trap?: boolean
+  /** Defensive reactions selected for each incoming attack category. */
+  readonly defenseEffects?: Readonly<Record<string, string>>
 }
 
 export interface TargetSelectionInput<T extends TargetableUnit> {
@@ -26,7 +28,7 @@ export interface TargetSelectionInput<T extends TargetableUnit> {
 export interface TargetSelectionResult<T> {
   readonly target: T | null
   readonly candidates: readonly T[]
-  readonly reason: 'most_injured_ally' | 'trap_priority' | 'exact_position' | 'position_priority' | 'fallback' | 'no_valid_target'
+  readonly reason: 'self' | 'most_injured_ally' | 'trap_priority' | 'exact_position' | 'position_priority' | 'fallback' | 'no_valid_target'
 }
 
 export function getTargetPositionPriority(actorPosition: string, isRanged: boolean): string[] {
@@ -73,11 +75,39 @@ function mostInjured<T extends TargetableUnit>(units: readonly T[]): T | null {
   }, null as T | null)
 }
 
+/**
+ * Redirects a single-target melee attack to a living front-line protector.
+ * Interpose is deliberately not applied to ranged, magical, or area attacks.
+ */
+export function redirectToInterposingProtector<T extends TargetableUnit>(
+  target: T,
+  protectors: readonly T[],
+  attackCategory: string,
+): { target: T; redirected: boolean } {
+  if (attackCategory !== 'melee' || target.defenseEffects?.melee === 'interpose') {
+    return { target, redirected: false }
+  }
+  const protector = protectors.find(unit =>
+    unit.id !== target.id &&
+    unit.hp > 0 &&
+    unit.position === 'front' &&
+    unit.defenseEffects?.melee === 'interpose'
+  )
+  return protector
+    ? { target: protector, redirected: true }
+    : { target, redirected: false }
+}
+
 /** Pure target resolution preserving Wodos' current positional and trap priorities. */
 export function selectCombatTarget<T extends TargetableUnit>(
   input: TargetSelectionInput<T>,
 ): TargetSelectionResult<T> {
   const { actor, allies, enemies, targetPosition, targetType, skillTags, random, globalTargeting } = input
+  if (targetType === 'self') {
+    const target = Number.isFinite(actor.hp) && actor.hp > 0 ? actor : null
+    return { target, candidates: target ? [target] : [], reason: target ? 'self' : 'no_valid_target' }
+  }
+
   if (targetType === 'most_injured_ally') {
     const candidates = [actor, ...allies].filter(unit => Number.isFinite(unit.hp) && unit.hp > 0)
     const target = mostInjured(candidates)
@@ -98,10 +128,11 @@ export function selectCombatTarget<T extends TargetableUnit>(
       return { target, candidates: aliveEnemies, reason: 'fallback' }
     }
     const front = aliveEnemies.filter(unit => unit.position === 'front')
+    const center = aliveEnemies.filter(unit => unit.position === 'center')
     const rear = aliveEnemies.filter(unit => unit.position === 'rear')
     const pool = nextRandom(random) < 0.7
-      ? (front.length > 0 ? front : rear)
-      : (rear.length > 0 ? rear : front)
+      ? (front.length > 0 ? front : center.length > 0 ? center : rear)
+      : (rear.length > 0 ? rear : center.length > 0 ? center : front)
     const candidates = pool.length > 0 ? pool : aliveEnemies
     return {
       target: candidates[randomIntInclusive(random, 0, candidates.length - 1)] ?? null,

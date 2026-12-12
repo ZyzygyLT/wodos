@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import db from "@/lib/db"
+import { getActiveHeroByUserId } from "@/lib/hero-utils"
+import { getDefaultCombatSkillId } from "@/engine/core/skills/skill-availability"
 import { z } from "zod"
 import { formatZodError } from "@/lib/zod-error"
 
@@ -51,6 +53,7 @@ const roundRuleSchema = z.object({
 const putSchema = z.object({
   dungeonLevel: z.number().int().positive().nullable().optional(),
   position: z.enum(POSITIONS).optional(),
+  initiativeSkill: z.string().max(80).optional(),
   defenseSkills: z.object({
     melee: z.number().int().positive().nullable().optional(),
     ranged: z.number().int().positive().nullable().optional(),
@@ -66,10 +69,7 @@ export async function GET() {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 })
   }
 
-  const hero = await db.hero.findFirst({
-    where: { userId: session.user.id },
-    include: { skills: { include: { skill: true } } },
-  })
+  const hero = await getActiveHeroByUserId(session.user.id, { include: { skills: { include: { skill: true } } } })
   if (!hero) {
     return NextResponse.json({ error: "No tenés un héroe" }, { status: 404 })
   }
@@ -100,11 +100,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 })
   }
 
-  const hero = await db.hero.findFirst({
-    where: { userId: session.user.id },
-    orderBy: { createdAt: 'asc' },
-    include: { skills: { include: { skill: true } }, items: { include: { item: true } } },
-  })
+  const hero = await getActiveHeroByUserId(session.user.id, { include: { skills: { include: { skill: true } }, items: { include: { item: true, bazarListing: true } } } })
   if (!hero) {
     return NextResponse.json({ error: "No tenés un héroe" }, { status: 404 })
   }
@@ -115,9 +111,15 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 })
   }
 
-  const ownedItems = hero.items.map(hi => hi.item)
-  const consumableIds = new Set(ownedItems.filter(item => item.category === 'consumable').map(item => item.id))
+  const consumableIds = new Set(hero.items
+    .filter(hi => hi.item.category === 'consumable' && hi.bazarListing?.status !== 'active')
+    .map(hi => hi.item.id))
   const skillsById = new Map(hero.skills.map(entry => [entry.skillId, entry.skill]))
+  if (parsed.data.initiativeSkill && !hero.skills.some(entry =>
+    entry.skill.slug === parsed.data.initiativeSkill && entry.skill.type === 'passive' && entry.skill.effect === 'speed_up'
+  )) {
+    return NextResponse.json({ error: 'La habilidad de iniciativa debe ser una pasiva desbloqueada por tu héroe' }, { status: 400 })
+  }
 
   function validatePrelimRule(r: z.infer<typeof prelimRuleSchema>): string | null {
     if (r.skillId !== undefined) {
@@ -165,6 +167,12 @@ export async function PUT(req: NextRequest) {
   }
 
   const dl = parsed.data.dungeonLevel ?? null
+  const defaultSkillId = getDefaultCombatSkillId(hero.skills.map(({ skill }) => ({
+    skillId: skill.id,
+    type: skill.type,
+    effect: skill.effect,
+    manaCost: skill.manaCost,
+  })))
 
   const existing = await db.combatProfile.findFirst({
     where: { heroId: hero.id, dungeonLevel: dl }
@@ -181,11 +189,12 @@ export async function PUT(req: NextRequest) {
           name: dl ? `Nivel ${dl}` : "Estándar",
           dungeonLevel: dl,
           position: parsed.data.position ?? 'front',
+          initiativeSkill: parsed.data.initiativeSkill ?? 'organization',
           defenseSkills: parsed.data.defenseSkills ?? {},
           prelimRules: parsed.data.prelimRules ?? [],
           roundRules: parsed.data.roundRules ?? [
-            { priority: 1, condition: { type: 'hp_self_lt', value: 30 }, action: { skillId: hero.skills[0]?.skill.id ?? 1, targetPos: 'auto', targetType: 'weakest' } },
-            { priority: 2, condition: { type: 'always' }, action: { skillId: hero.skills[0]?.skill.id ?? 1, targetPos: 'front', targetType: 'weakest' } },
+            { priority: 1, condition: { type: 'hp_self_lt', value: 30 }, action: { skillId: defaultSkillId, targetPos: 'auto', targetType: 'weakest' } },
+            { priority: 2, condition: { type: 'always' }, action: { skillId: defaultSkillId, targetPos: 'front', targetType: 'weakest' } },
           ],
         }
       })

@@ -1,4 +1,3 @@
-
 export interface CombatSkillFormula {
   readonly attrCoeffs?: Readonly<Record<string, number>>
   readonly skillRankCoeff?: number
@@ -32,6 +31,46 @@ export interface DefenseCalculationInput {
 export interface DefenseCalculationResult {
   readonly values: Readonly<Record<string, number>>
   readonly breakdown: Readonly<Record<string, readonly string[]>>
+}
+
+/** Selects the primary attribute for the kind of defense being resolved. */
+export function getDefenseBaseValue(attributes: Readonly<Record<string, number>>, category: string): number {
+  const attribute = category === 'ranged'
+    ? 'ag'
+    : category === 'magic'
+      ? 'wi'
+      : 'dx'
+  // Some adapters materialize absent attributes as zero. Treat those as
+  // unavailable so a hero with no AG/WI value falls back to their DX baseline.
+  const categoryValue = attributes[attribute]
+  const value = categoryValue !== undefined && categoryValue > 0
+    ? categoryValue
+    : attributes.dx > 0
+      ? attributes.dx
+      : 5
+  return Math.max(1, Math.round(value * 2))
+}
+
+/** Maps a generic class defense passive to the reaction supported by the damage resolver. */
+export function getDefenseReaction(effect: string | undefined, skillSlug: string | undefined): string | undefined {
+  if (effect !== 'defense') return effect
+  switch (skillSlug) {
+    case 'bloquear':
+    case 'resistir':
+    case 'piel-corteza':
+      return 'block'
+    case 'esquivar':
+    case 'esquivar-sombras':
+      return 'dodge'
+    case 'escudo-magico':
+    case 'bendicion':
+      return 'barrier'
+    case 'interponer':
+      return 'interpose'
+    // Interponerse redirects eligible melee attacks instead of reducing damage.
+    default:
+      return undefined
+  }
 }
 
 /** Pure expected defense calculation; combat-only random dice modifiers are applied during attack resolution. */
@@ -71,9 +110,12 @@ export function calculateDefense(input: DefenseCalculationInput): DefenseCalcula
       // The profile exposes the neutral (average-roll) base instead of rolling dice at page load.
       values[category] = Math.max(1, Math.round(Math.max(0, base)))
     } else {
-      const dexterity = input.attributes.dx ?? 5
-      const fallback = dexterity * 2
-      lines.push(`dx=${input.attributes.dx} × 2 = ${fallback}`)
+      const attribute = category === 'ranged' ? 'ag' : category === 'magic' ? 'wi' : 'dx'
+      const fallback = getDefenseBaseValue(input.attributes, category)
+      const displayedAttribute = input.attributes[attribute] !== undefined && input.attributes[attribute] > 0
+        ? input.attributes[attribute]
+        : input.attributes.dx ?? 5
+      lines.push(`${attribute}=${displayedAttribute} × 2 = ${fallback}`)
       values[category] = fallback
     }
 

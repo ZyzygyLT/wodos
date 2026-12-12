@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   applyLegacyStatusEffect,
   advanceLegacyStatusRound,
+  advanceLegacyNonPeriodicStatusRound,
+  consumeLegacyIncapacitatingStatusTurn,
   type LegacyCombatStatusEffect,
 } from '@/engine/adapters/combat/status-effect-adapter'
 import {
@@ -48,6 +50,24 @@ describe('legacy effect application through the shared lifecycle', () => {
       status('poison', 1, 5),
       status('burn', 3, 2),
     ])).toEqual([status('burn', 2, 2)])
+  })
+
+  it('consumes stun and freeze duration when they actually skip a turn', () => {
+    const statuses = [
+      status('stun', 1, 0),
+      status('freeze', 2, 0),
+      status('atk_up', 2, 15),
+    ]
+
+    expect(advanceLegacyNonPeriodicStatusRound(statuses)).toEqual([
+      status('stun', 1, 0),
+      status('freeze', 2, 0),
+      status('atk_up', 1, 15),
+    ])
+    expect(consumeLegacyIncapacitatingStatusTurn(statuses)).toEqual([
+      status('freeze', 1, 0),
+      status('atk_up', 2, 15),
+    ])
   })
 
   it('applies buffs using source/type/side identity and keeps legacy stronger-value rules', () => {
