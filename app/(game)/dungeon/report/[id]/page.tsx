@@ -158,7 +158,7 @@ export default function DungeonReport() {
               {report.levelUps.map(levelUp => (
                 <div key={levelUp.heroId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="font-semibold text-gray-100">{levelUp.name}: nivel {levelUp.newLevel ?? "actualizado"}</span>
-                  <span className="text-emerald-200">+{levelUp.pointsAwarded} puntos de atributo{levelUp.levelsGained > 1 ? ` · {levelUp.levelsGained} niveles` : ""}</span>
+                  <span className="text-emerald-200">+{levelUp.pointsAwarded} puntos de atributo{levelUp.levelsGained > 1 ? ` · ${levelUp.levelsGained} niveles` : ""}</span>
                 </div>
               ))}
               <p className="pt-1 text-xs text-gray-400">Podés distribuir los puntos desde la pantalla de atributos de tu héroe.</p>
