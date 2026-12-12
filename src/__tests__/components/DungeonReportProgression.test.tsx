@@ -77,4 +77,28 @@ describe("DungeonReport progression", () => {
     expect(await screen.findByRole("button", { name: "Volver al mapa de expediciones →" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Mejorar atributos →" })).toBeNull()
   })
+  it("shows the actual number of levels gained in the progression summary", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => soloReport({
+        epGained: 320,
+        levelUps: [{
+          heroId: "hero-1",
+          name: "Héroe",
+          levelsGained: 2,
+          newLevel: 4,
+          pointsAwarded: 10,
+          effectiveHpMax: 100,
+          effectiveMpMax: 50,
+        }],
+      }),
+    }))
+
+    render(<DungeonReport />)
+
+    expect(await screen.findByText("+10 puntos de atributo · 2 niveles")).toBeTruthy()
+    expect(screen.queryByText(/\{levelUp\.levelsGained\}/)).toBeNull()
+  })
+
 })
