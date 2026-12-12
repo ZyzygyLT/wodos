@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { signIn } from "next-auth/react"
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -16,20 +17,29 @@ export default function RegisterPage() {
     setLoading(true)
     setError("")
 
-    const res = await fetch("/api/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, name }),
-    })
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, name }),
+      })
 
-    if (res.ok) {
-      // Auto-login after register
-      const { signIn } = await import("next-auth/react")
-      await signIn("credentials", { email, password, redirect: false })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        setError(typeof data?.error === "string" ? data.error : "Error al registrarse")
+        return
+      }
+
+      const login = await signIn("credentials", { email, password, redirect: false })
+      if (login?.error) {
+        setError("La cuenta se creó, pero no se pudo iniciar sesión. Intentá ingresar desde la pantalla de acceso.")
+        return
+      }
+
       router.push("/")
-    } else {
-      const data = await res.json()
-      setError(typeof data.error === 'string' ? data.error : "Error al registrarse")
+    } catch {
+      setError("No se pudo conectar. Comprobá tu conexión e intentá nuevamente.")
+    } finally {
       setLoading(false)
     }
   }
