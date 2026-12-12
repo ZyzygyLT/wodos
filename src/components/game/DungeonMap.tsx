@@ -499,7 +499,7 @@ export default function DungeonMap({ dungeons, heroLevel, heroHp, selectedProfil
                 )}
               </div>
             )}
-            {!groups || groups.length === 0 && (
+            {(!groups || groups.length === 0) && (
               <div className="flex gap-2">
                 <div className="flex-1 text-xs text-gray-500 text-center py-1">👤 Modo individual</div>
                 {onCreateGroup && (
