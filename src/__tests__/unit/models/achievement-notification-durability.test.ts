@@ -2,6 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import db from "@/lib/db"
 import { sendNotificationPush } from "@/lib/notifications/emitter"
 
+const { applyLevelUpInTransaction, publishLevelUpEffects } = vi.hoisted(() => ({
+  applyLevelUpInTransaction: vi.fn(),
+  publishLevelUpEffects: vi.fn(),
+}))
+
+vi.mock("@/lib/level-up", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/level-up")>(),
+  applyLevelUpInTransaction,
+  publishLevelUpEffects,
+}))
+
 const { checkAchievements } = await vi.importActual<typeof import("@/lib/achievements/checker")>(
   "@/lib/achievements/checker",
 )
@@ -50,6 +61,10 @@ describe("checkAchievements durable rewards", () => {
     mocks.heroItemCreateMany.mockResolvedValue({ count: 0 })
     mocks.dungeonRunCount.mockResolvedValue(3)
     mocks.dungeonRunFindMany.mockResolvedValue([])
+    applyLevelUpInTransaction.mockResolvedValue({
+      leveledUp: false, levelsGained: 0, newLevel: 2, newHpMax: 100, newMpMax: 50,
+      effectiveHpMax: 100, effectiveMpMax: 50, pointsAwarded: 0,
+    })
   })
 
   it("claims once and grants currency rewards with the durable notice in one transaction", async () => {
@@ -73,6 +88,30 @@ describe("checkAchievements durable rewards", () => {
     expect(mocks.sendPush).toHaveBeenCalledWith(expect.objectContaining({
       heroId: "hero-1",
       title: "🏅 ¡Logro desbloqueado!",
+    }))
+  })
+
+  it("publishes progression effects when achievement EP causes a level-up", async () => {
+    mocks.achievementFindMany.mockResolvedValue([{
+      id: "achievement-ep",
+      slug: "primer-ascenso",
+      name: "Primer ascenso",
+      condition: { type: "level", target: 2 },
+      rewards: { ep: 200 },
+    }])
+    applyLevelUpInTransaction.mockResolvedValue({
+      leveledUp: true, levelsGained: 1, newLevel: 3, newHpMax: 120, newMpMax: 60,
+      effectiveHpMax: 120, effectiveMpMax: 60, pointsAwarded: 5,
+    })
+
+    await expect(checkAchievements("hero-1", { type: "level" }))
+      .resolves.toEqual(["Primer ascenso"])
+
+    expect(applyLevelUpInTransaction).toHaveBeenCalledWith(db, "hero-1")
+    expect(publishLevelUpEffects).toHaveBeenCalledWith("hero-1", expect.objectContaining({
+      leveledUp: true,
+      newLevel: 3,
+      pointsAwarded: 5,
     }))
   })
 
