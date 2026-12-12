@@ -20,6 +20,7 @@ interface RunReport {
   loot: any; hasOwnedLoot?: boolean; recentLog: string[] | null
   fullReport: any[] | null; levelReports: LevelReport[] | null
   groupRun?: boolean; totalHeroes?: number
+  viewerProgression?: { heroId: string; name: string; epGained: number | null; levelUps: NonNullable<RunReport["levelUps"]> } | null
   participants?: { heroId: string; name: string }[]
   participantRewards?: ParticipantReward[]
   levelUps?: Array<{ heroId: string; name: string; levelsGained: number; newLevel: number | null; pointsAwarded: number; effectiveHpMax: number | null; effectiveMpMax: number | null }>
@@ -148,14 +149,14 @@ export default function DungeonReport() {
   const totalRounds = report.levelReports?.reduce((sum, level) => sum + (level.rounds?.length ?? 0), 0) ?? null
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
-      {((report.levelUps?.length ?? 0) > 0 || (!report.groupRun && (report.epGained ?? 0) > 0)) && (
+      {report.viewerProgression && ((report.viewerProgression.levelUps.length ?? 0) > 0 || (report.viewerProgression.epGained ?? 0) > 0) && (
         <section aria-label="Progresión del héroe" className="rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-4">
           <h2 className="mb-3 text-sm font-bold text-emerald-300">
-            {(report.levelUps?.length ?? 0) > 0 ? "¡Progreso de nivel!" : "Tu héroe ha ganado experiencia"}
+            {report.viewerProgression.levelUps.length > 0 ? "¡Progreso de nivel!" : "Tu héroe ha ganado experiencia"}
           </h2>
-          {report.levelUps && report.levelUps.length > 0 ? (
+          {report.viewerProgression.levelUps.length > 0 ? (
             <div className="space-y-2">
-              {report.levelUps.map(levelUp => (
+              {report.viewerProgression.levelUps.map(levelUp => (
                 <div key={levelUp.heroId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="font-semibold text-gray-100">{levelUp.name}: nivel {levelUp.newLevel ?? "actualizado"}</span>
                   <span className="text-emerald-200">+{levelUp.pointsAwarded} puntos de atributo{levelUp.levelsGained > 1 ? ` · ${levelUp.levelsGained} niveles` : ""}</span>
@@ -165,12 +166,12 @@ export default function DungeonReport() {
             </div>
           ) : (
             <p className="text-xs text-gray-400">
-              Ganaste {report.epGained} EP. Podés invertir la experiencia disponible para mejorar los atributos de tu héroe.
+              Ganaste {report.viewerProgression.epGained} EP. Podés invertir la experiencia disponible para mejorar los atributos de tu héroe.
             </p>
           )}
           <button type="button" onClick={() => router.push("/hero/attrs")}
             className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-600">
-            {(report.levelUps?.length ?? 0) > 0 ? "Distribuir puntos de atributo →" : "Mejorar atributos →"}
+            {report.viewerProgression.levelUps.length > 0 ? "Distribuir puntos de atributo →" : "Mejorar atributos →"}
           </button>
         </section>
       )}
